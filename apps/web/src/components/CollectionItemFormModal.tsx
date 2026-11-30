@@ -1,0 +1,958 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { X, Plus, Edit3, Globe, Calendar } from 'lucide-react';
+import { GameCoverThumbnail } from './GameCoverThumbnail.js';
+import type { CollectionCategory } from '@videogames-db/shared';
+import {
+  offlineDb,
+  type CachedCatalogGame,
+  type CachedLookupBundle,
+  queueOrExecuteMutation,
+} from '../db/offline-db.js';
+
+interface CollectionItemFormModalProps {
+  isOpen: boolean;
+  mode: 'collection-item' | 'catalog-game' | 'game-override';
+  initialCategory?: CollectionCategory | 'wishlist';
+  preselectedGame?: CachedCatalogGame | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  editingItem?: any | null;
+  lookups: CachedLookupBundle | null;
+  catalogGames: CachedCatalogGame[];
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = ({
+  isOpen,
+  mode,
+  initialCategory = 'games',
+  preselectedGame,
+  editingItem,
+  lookups,
+  catalogGames,
+  onClose,
+  onSuccess,
+}) => {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === 'en' ? 'en' : 'es';
+  const isEditingCollectionItem = mode === 'collection-item' && Boolean(editingItem && editingItem.id);
+
+  const sortedCatalogGames = useMemo(() => {
+    return [...catalogGames].sort((a, b) => {
+      const titleA = a.localizedTitles?.[locale] ?? a.title;
+      const titleB = b.localizedTitles?.[locale] ?? b.title;
+      return titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+    });
+  }, [catalogGames, locale]);
+
+  const sortedStores = useMemo(() => {
+    return [...(lookups?.stores ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
+    );
+  }, [lookups?.stores, locale]);
+
+  const sortedSeries = useMemo(() => {
+    return [...(lookups?.series ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
+    );
+  }, [lookups?.series, locale]);
+
+  const sortedPlatforms = useMemo(() => {
+    return [...(lookups?.platforms ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
+    );
+  }, [lookups?.platforms, locale]);
+
+  const sortedGenres = useMemo(() => {
+    return [...(lookups?.genres ?? [])].sort((a, b) => {
+      const nameA = locale === 'en' ? a.nameEn : a.nameEs;
+      const nameB = locale === 'en' ? b.nameEn : b.nameEs;
+      return nameA.localeCompare(nameB, locale, { sensitivity: 'base' });
+    });
+  }, [lookups?.genres, locale]);
+
+  const [category, setCategory] = useState<CollectionCategory | 'wishlist'>(initialCategory);
+  const [gameId, setGameId] = useState<number>(
+    preselectedGame?.id ?? sortedCatalogGames[0]?.id ?? 1
+  );
+  const [platformId, setPlatformId] = useState<number | ''>(
+    preselectedGame?.originalPlatformId ?? lookups?.platforms[0]?.id ?? ''
+  );
+  const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [price, setPrice] = useState<string>('0');
+  const [storeId, setStoreId] = useState<number | ''>(lookups?.stores[0]?.id ?? '');
+  const [marketId, setMarketId] = useState<number | ''>(lookups?.markets[0]?.id ?? '');
+  const [conditionId, setConditionId] = useState<number | ''>(lookups?.conditions[0]?.id ?? '');
+  const [isSpecialEdition, setIsSpecialEdition] = useState(false);
+  const [isFamilyShared, setIsFamilyShared] = useState(false);
+  const [includedWithConsole, setIncludedWithConsole] = useState(false);
+  const [includedWithGame, setIncludedWithGame] = useState(false);
+  const [languageRaw, setLanguageRaw] = useState('español');
+  const [nfcTypeId, setNfcTypeId] = useState<number | ''>('');
+  const [nfcSeriesId, setNfcSeriesId] = useState<number | ''>('');
+  const [itemName, setItemName] = useState('');
+  const [barcode, setBarcode] = useState('');
+  const [notes, setNotes] = useState('');
+  const [gameFilterText, setGameFilterText] = useState('');
+
+  // Catalog Game / Override state (including 3 regional release dates: JP, US, EU + Bilingual titles)
+  const [title, setTitle] = useState(preselectedGame?.title ?? '');
+  const [titleEs, setTitleEs] = useState(preselectedGame?.localizedTitles?.es ?? '');
+  const [titleEn, setTitleEn] = useState(preselectedGame?.localizedTitles?.en ?? '');
+  const [titleJa, setTitleJa] = useState(preselectedGame?.localizedTitles?.ja ?? '');
+  const [shortCode, setShortCode] = useState(preselectedGame?.shortCode ?? '');
+  const [genreId, setGenreId] = useState<number | ''>(preselectedGame?.genreId ?? '');
+  const [seriesId, setSeriesId] = useState<number | ''>(preselectedGame?.seriesId ?? '');
+  const [companyId, setCompanyId] = useState<number | ''>(preselectedGame?.companyId ?? '');
+  const [developerId, setDeveloperId] = useState<number | ''>(preselectedGame?.developerId ?? '');
+  const [releaseDateJp, setReleaseDateJp] = useState(preselectedGame?.releaseDateJp ?? '');
+  const [releaseDateUs, setReleaseDateUs] = useState(preselectedGame?.releaseDateUs ?? '');
+  const [releaseDateEu, setReleaseDateEu] = useState(preselectedGame?.releaseDateEu ?? '');
+  const [coverUrl, setCoverUrl] = useState(preselectedGame?.coverUrl ?? '');
+  const [coverCandidates, setCoverCandidates] = useState<
+    Array<{ source: string; label: string; url: string }>
+  >([]);
+  const [searchingCovers, setSearchingCovers] = useState(false);
+  const [hasSearchedCovers, setHasSearchedCovers] = useState(false);
+  const [isPrivateCatalog, setIsPrivateCatalog] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setCategory(initialCategory);
+    if (editingItem && editingItem.id && mode === 'collection-item') {
+      setGameId(editingItem.gameId ?? editingItem.game?.id ?? sortedCatalogGames[0]?.id ?? 1);
+      setPlatformId(editingItem.platformId ?? editingItem.platform?.id ?? '');
+      setPurchaseDate(editingItem.purchaseDate ?? '');
+      setPrice(
+        editingItem.price !== null && editingItem.price !== undefined
+          ? String(editingItem.price)
+          : editingItem.targetPrice !== null && editingItem.targetPrice !== undefined
+          ? String(editingItem.targetPrice)
+          : '0'
+      );
+      setStoreId(editingItem.storeId ?? editingItem.store?.id ?? '');
+      setMarketId(editingItem.marketId ?? editingItem.market?.id ?? '');
+      setConditionId(editingItem.conditionId ?? editingItem.condition?.id ?? '');
+      setIsSpecialEdition(Boolean(editingItem.isSpecialEdition));
+      setIsFamilyShared(Boolean(editingItem.isFamilyShared));
+      setIncludedWithConsole(Boolean(editingItem.includedWithConsole));
+      setIncludedWithGame(Boolean(editingItem.includedWithGame));
+      setLanguageRaw(editingItem.languageRaw ?? 'español');
+      setNfcTypeId(editingItem.typeId ?? editingItem.nfcType?.id ?? '');
+      setNfcSeriesId(editingItem.seriesId ?? editingItem.nfcSeries?.id ?? '');
+      setItemName(editingItem.title ?? editingItem.name ?? editingItem.description ?? '');
+      setBarcode(editingItem.barcode ?? '');
+      setNotes(editingItem.notes ?? editingItem.details ?? editingItem.description ?? '');
+      return;
+    }
+
+    if (preselectedGame) {
+      setGameId(preselectedGame.id);
+      setPlatformId(preselectedGame.originalPlatformId ?? '');
+      setTitle(preselectedGame.title);
+      setTitleEs(preselectedGame.localizedTitles?.es ?? preselectedGame.title);
+      setTitleEn(preselectedGame.localizedTitles?.en ?? preselectedGame.title);
+      setTitleJa(preselectedGame.localizedTitles?.ja ?? '');
+      setShortCode(preselectedGame.shortCode ?? '');
+      setGenreId(preselectedGame.genreId ?? '');
+      setSeriesId(preselectedGame.seriesId ?? '');
+      setReleaseDateJp(preselectedGame.releaseDateJp ?? '');
+      setReleaseDateUs(preselectedGame.releaseDateUs ?? '');
+      setReleaseDateEu(preselectedGame.releaseDateEu ?? '');
+      setCoverUrl(preselectedGame.coverUrl ?? '');
+      setCoverCandidates([]);
+      setHasSearchedCovers(false);
+    } else if (sortedCatalogGames.length > 0) {
+      setGameId(sortedCatalogGames[0].id);
+      setItemName('');
+      setNotes('');
+      setBarcode('');
+      setCoverUrl('');
+      setCoverCandidates([]);
+      setHasSearchedCovers(false);
+    }
+  }, [initialCategory, preselectedGame, editingItem, mode, isOpen, sortedCatalogGames]);
+
+  const visibleGameOptions = useMemo(() => {
+    const q = gameFilterText.trim().toLowerCase();
+    const matched = q
+      ? sortedCatalogGames.filter((g) => {
+          const displayTitle = g.localizedTitles?.[locale] ?? g.title;
+          return (
+            displayTitle.toLowerCase().includes(q) ||
+            g.title.toLowerCase().includes(q) ||
+            (g.shortCode?.toLowerCase().includes(q) ?? false)
+          );
+        })
+      : sortedCatalogGames;
+    const sliced = matched.slice(0, 150);
+    if (!q && gameId && !sliced.some((g) => g.id === Number(gameId))) {
+      const selected = sortedCatalogGames.find((g) => g.id === Number(gameId));
+      if (selected) return [selected, ...sliced];
+    }
+    return sliced;
+  }, [sortedCatalogGames, gameFilterText, gameId, locale]);
+
+  useEffect(() => {
+    const q = gameFilterText.trim().toLowerCase();
+    if (!q) return;
+    if (
+      visibleGameOptions.length > 0 &&
+      !visibleGameOptions.some((g) => g.id === Number(gameId))
+    ) {
+      setGameId(visibleGameOptions[0].id);
+    }
+  }, [gameFilterText, visibleGameOptions, gameId]);
+
+  if (!isOpen) return null;
+
+  const handleFindCoverCandidates = async () => {
+    const searchTitle = (title || titleEn || titleEs).trim();
+    if (!searchTitle) return;
+    setSearchingCovers(true);
+    setHasSearchedCovers(true);
+    try {
+      const selectedPlat = lookups?.platforms.find((p) => p.id === Number(platformId));
+      const params = new URLSearchParams({ q: searchTitle });
+      if (selectedPlat?.abbreviation) params.set('platform', selectedPlat.abbreviation);
+      const res = await fetch(`/api/v1/metadata/covers/search?${params.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        const cands = data.candidates ?? [];
+        setCoverCandidates(cands);
+        if (cands.length > 0 && !coverUrl) {
+          setCoverUrl(cands[0].url);
+        }
+      }
+    } finally {
+      setSearchingCovers(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      if (mode === 'catalog-game') {
+        await fetch('/api/v1/catalog/games', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            localizedTitles: {
+              es: titleEs || title,
+              en: titleEn || title,
+              ...(titleJa ? { ja: titleJa } : {}),
+            },
+            shortCode: shortCode || null,
+            originalPlatformId: platformId ? Number(platformId) : null,
+            genreId: genreId ? Number(genreId) : null,
+            seriesId: seriesId ? Number(seriesId) : null,
+            companyId: companyId ? Number(companyId) : null,
+            developerId: developerId ? Number(developerId) : null,
+            releaseDateJp: releaseDateJp || null,
+            releaseDateUs: releaseDateUs || null,
+            releaseDateEu: releaseDateEu || null,
+            coverUrl: coverUrl.trim() || null,
+            isPrivate: isPrivateCatalog,
+          }),
+        });
+      } else if (mode === 'game-override' && preselectedGame) {
+        const cleanCover = coverUrl.trim() || null;
+        await offlineDb.catalogGames.update(preselectedGame.id, {
+          ...(title ? { title } : {}),
+          coverUrl: cleanCover,
+        });
+        await fetch(`/api/v1/catalog/games/${preselectedGame.id}/override`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title || null,
+            localizedTitles: {
+              ...(titleEs ? { es: titleEs } : {}),
+              ...(titleEn ? { en: titleEn } : {}),
+              ...(titleJa ? { ja: titleJa } : {}),
+            },
+            shortCode: shortCode || null,
+            coverUrl: cleanCover,
+            genreId: genreId ? Number(genreId) : null,
+            seriesId: seriesId ? Number(seriesId) : null,
+            releaseDateJp: releaseDateJp || null,
+            releaseDateUs: releaseDateUs || null,
+            releaseDateEu: releaseDateEu || null,
+          }),
+        });
+      } else if (category === 'games') {
+        const payload = {
+          gameId: Number(gameId),
+          platformId: platformId ? Number(platformId) : null,
+          purchaseDate: purchaseDate || null,
+          price: price !== '' ? Number(price) : null,
+          storeId: storeId ? Number(storeId) : null,
+          marketId: marketId ? Number(marketId) : null,
+          conditionId: conditionId ? Number(conditionId) : null,
+          isSpecialEdition,
+          isFamilyShared,
+          barcode: barcode || null,
+          notes: notes || null,
+        };
+        if (isEditingCollectionItem && editingItem?.id) {
+          await offlineDb.gameEntries.put({
+            id: Number(editingItem.id),
+            ...payload,
+          });
+          await fetch(`/api/v1/collection/games/${editingItem.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        } else if (!navigator.onLine) {
+          await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
+        } else {
+          await fetch('/api/v1/collection/games', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        }
+      } else {
+        const url =
+          isEditingCollectionItem && editingItem?.id
+            ? `/api/v1/collection/${category}/${editingItem.id}`
+            : `/api/v1/collection/${category}`;
+        await fetch(url, {
+          method: isEditingCollectionItem && editingItem?.id ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gameId: gameId ? Number(gameId) : null,
+            platformId: platformId ? Number(platformId) : null,
+            typeId: nfcTypeId ? Number(nfcTypeId) : null,
+            seriesId: nfcSeriesId ? Number(nfcSeriesId) : null,
+            name: itemName || 'Item',
+            title: itemName || 'Artbook',
+            description: notes || itemName,
+            details: notes,
+            notes,
+            purchaseDate: purchaseDate || null,
+            price: price !== '' ? Number(price) : null,
+            targetPrice: price !== '' ? Number(price) : null,
+            storeId: storeId ? Number(storeId) : null,
+            marketId: marketId ? Number(marketId) : null,
+            conditionId: conditionId ? Number(conditionId) : null,
+            includedWithConsole,
+            includedWithGame,
+            isFamilyShared,
+            languageRaw,
+          }),
+        });
+      }
+
+      onSuccess();
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm overflow-y-auto">
+      <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl my-8">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+            {isEditingCollectionItem || mode === 'game-override' ? (
+              <Edit3 className="h-5 w-5 text-indigo-400" />
+            ) : (
+              <Plus className="h-5 w-5 text-indigo-400" />
+            )}
+            {mode === 'catalog-game'
+              ? t('forms.addCatalogGame')
+              : mode === 'game-override'
+              ? t('forms.customizeOverride')
+              : isEditingCollectionItem
+              ? t('forms.editCollectionItem')
+              : t('forms.addCollectionItem')}
+          </h3>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5 text-sm">
+          {mode === 'catalog-game' || mode === 'game-override' ? (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-slate-400">{t('fields.title')}</label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+                {(locale === 'en'
+                  ? [
+                      {
+                        key: 'en',
+                        label: t('forms.titleEn'),
+                        value: titleEn,
+                        onChange: setTitleEn,
+                      },
+                      {
+                        key: 'es',
+                        label: t('forms.titleEs'),
+                        value: titleEs,
+                        onChange: setTitleEs,
+                      },
+                      {
+                        key: 'ja',
+                        label: t('forms.titleJa'),
+                        value: titleJa,
+                        onChange: setTitleJa,
+                      },
+                    ]
+                  : [
+                      {
+                        key: 'es',
+                        label: t('forms.titleEs'),
+                        value: titleEs,
+                        onChange: setTitleEs,
+                      },
+                      {
+                        key: 'en',
+                        label: t('forms.titleEn'),
+                        value: titleEn,
+                        onChange: setTitleEn,
+                      },
+                      {
+                        key: 'ja',
+                        label: t('forms.titleJa'),
+                        value: titleJa,
+                        onChange: setTitleJa,
+                      },
+                    ]
+                ).map((field) => (
+                  <div key={field.key}>
+                    <label className="flex items-center gap-1 text-xs font-medium text-indigo-300">
+                      <Globe className="h-3.5 w-3.5" /> {field.label}
+                    </label>
+                    <input
+                      type="text"
+                      value={field.value}
+                      onChange={(e) => field.onChange(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+                {(locale === 'en'
+                  ? [
+                      {
+                        key: 'us',
+                        label: t('fields.releaseDateUs'),
+                        value: releaseDateUs,
+                        onChange: setReleaseDateUs,
+                      },
+                      {
+                        key: 'eu',
+                        label: t('fields.releaseDateEu'),
+                        value: releaseDateEu,
+                        onChange: setReleaseDateEu,
+                      },
+                      {
+                        key: 'jp',
+                        label: t('fields.releaseDateJp'),
+                        value: releaseDateJp,
+                        onChange: setReleaseDateJp,
+                      },
+                    ]
+                  : [
+                      {
+                        key: 'eu',
+                        label: t('fields.releaseDateEu'),
+                        value: releaseDateEu,
+                        onChange: setReleaseDateEu,
+                      },
+                      {
+                        key: 'us',
+                        label: t('fields.releaseDateUs'),
+                        value: releaseDateUs,
+                        onChange: setReleaseDateUs,
+                      },
+                      {
+                        key: 'jp',
+                        label: t('fields.releaseDateJp'),
+                        value: releaseDateJp,
+                        onChange: setReleaseDateJp,
+                      },
+                    ]
+                ).map((field) => (
+                  <div key={field.key}>
+                    <label className="flex items-center gap-1 text-xs font-medium text-emerald-300">
+                      <Calendar className="h-3.5 w-3.5" /> {field.label}
+                    </label>
+                    <input
+                      type="date"
+                      value={field.value}
+                      onChange={(e) => field.onChange(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.shortCode')}</label>
+                  <input
+                    type="text"
+                    value={shortCode}
+                    onChange={(e) => setShortCode(e.target.value)}
+                    placeholder="D2:LoD, LAN..."
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.originalPlatform')}</label>
+                  <select
+                    value={platformId}
+                    onChange={(e) => setPlatformId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {sortedPlatforms.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.abbreviation})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.genre')}</label>
+                  <select
+                    value={genreId}
+                    onChange={(e) => setGenreId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {sortedGenres.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {locale === 'en' ? g.nameEn : g.nameEs} ({g.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.series')}</label>
+                  <select
+                    value={seriesId}
+                    onChange={(e) => setSeriesId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {sortedSeries.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Cover Art URL & Multi-Source Automatic Cover Finder */}
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <GameCoverThumbnail
+                    gameId={preselectedGame?.id}
+                    title={title || 'Game'}
+                    coverUrl={coverUrl || null}
+                    platformAbbreviation={
+                      lookups?.platforms.find((p) => p.id === Number(platformId))?.abbreviation
+                    }
+                    size="md"
+                    directUrl={true}
+                  />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-medium text-slate-300">
+                        {t('fields.coverUrl')}
+                      </label>
+                      <button
+                        type="button"
+                        disabled={searchingCovers || !(title || titleEn || titleEs).trim()}
+                        onClick={handleFindCoverCandidates}
+                        className="rounded-lg bg-indigo-600/30 border border-indigo-500/40 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+                      >
+                        {searchingCovers ? t('fields.searchingCovers') : t('fields.findCoverBtn')}
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={coverUrl}
+                      onChange={(e) => setCoverUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                {coverCandidates.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1">
+                    {coverCandidates.map((cand, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setCoverUrl(cand.url)}
+                        title={cand.label}
+                        className={`shrink-0 overflow-hidden rounded-lg border-2 transition ${
+                          coverUrl === cand.url
+                            ? 'border-indigo-400 ring-2 ring-indigo-500/40'
+                            : 'border-slate-700 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={cand.url}
+                          alt={cand.label}
+                          className="h-16 w-12 object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {hasSearchedCovers && !searchingCovers && coverCandidates.length === 0 && (
+                  <div className="text-[11px] text-amber-300">{t('fields.noCoversFound')}</div>
+                )}
+              </div>
+
+              {mode === 'catalog-game' && (
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={isPrivateCatalog}
+                    onChange={(e) => setIsPrivateCatalog(e.target.checked)}
+                    className="rounded border-slate-700"
+                  />
+                  {t('forms.privateCatalogEntry')}
+                </label>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">
+                    {t('fields.category')}
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as CollectionCategory | 'wishlist')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="games">{t('categories.games')}</option>
+                    <option value="platforms">{t('categories.platforms')}</option>
+                    <option value="controllers">{t('categories.controllers')}</option>
+                    <option value="accessories">{t('categories.accessories')}</option>
+                    <option value="emulation-consoles">{t('categories.emulation-consoles')}</option>
+                    <option value="nfc-figures">{t('categories.nfc-figures')}</option>
+                    <option value="steelbooks">{t('categories.steelbooks')}</option>
+                    <option value="guides">{t('categories.guides')}</option>
+                    <option value="artbooks">{t('categories.artbooks')}</option>
+                    <option value="wishlist">{t('categories.wishlist')}</option>
+                  </select>
+                </div>
+
+                {['games', 'steelbooks', 'guides', 'artbooks', 'nfc-figures', 'wishlist'].includes(
+                  category
+                ) && (
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-medium text-slate-400">
+                        {['artbooks', 'nfc-figures'].includes(category)
+                          ? t('fields.linkedGame')
+                          : t('fields.title')}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={gameFilterText}
+                          onChange={(e) => setGameFilterText(e.target.value)}
+                          placeholder="🔍 Filtrar título..."
+                          className="w-40 rounded-lg border border-slate-700 bg-slate-950 pl-2 pr-6 py-0.5 text-[11px] text-white"
+                        />
+                        {gameFilterText && (
+                          <button
+                            type="button"
+                            onClick={() => setGameFilterText('')}
+                            className="absolute right-1.5 top-1 text-slate-400 hover:text-white"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <select
+                      value={gameId}
+                      onChange={(e) => setGameId(Number(e.target.value))}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      {visibleGameOptions.map((g) => {
+                        const displayTitle = g.localizedTitles?.[locale] ?? g.title;
+                        return (
+                          <option key={g.id} value={g.id}>
+                            {displayTitle} {g.shortCode ? `(${g.shortCode})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {['emulation-consoles', 'nfc-figures', 'artbooks'].includes(category) && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.title')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={itemName}
+                    onChange={(e) => setItemName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+              )}
+
+              {category === 'nfc-figures' && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">
+                      {t('fields.nfcType')}
+                    </label>
+                    <select
+                      value={nfcTypeId}
+                      onChange={(e) => setNfcTypeId(e.target.value ? Number(e.target.value) : '')}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {lookups?.nfcFigureTypes.map((nt) => (
+                        <option key={nt.id} value={nt.id}>
+                          {nt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">
+                      {t('fields.nfcSeries')}
+                    </label>
+                    <select
+                      value={nfcSeriesId}
+                      onChange={(e) => setNfcSeriesId(e.target.value ? Number(e.target.value) : '')}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {[...(lookups?.nfcFigureSeries ?? [])]
+                        .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: 'base' }))
+                        .map((ns) => (
+                          <option key={ns.id} value={ns.id}>
+                            {ns.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {['games', 'platforms', 'controllers', 'accessories', 'steelbooks', 'wishlist'].includes(
+                  category
+                ) && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">{t('fields.platform')}</label>
+                    <select
+                      value={platformId}
+                      onChange={(e) => setPlatformId(e.target.value ? Number(e.target.value) : '')}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {sortedPlatforms.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.abbreviation})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.purchaseDate')}</label>
+                  <input
+                    type="date"
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.price')}</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.store')}</label>
+                  <select
+                    value={storeId}
+                    onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {sortedStores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {['games', 'wishlist'].includes(category) && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">{t('fields.market')}</label>
+                    <select
+                      value={marketId}
+                      onChange={(e) => setMarketId(e.target.value ? Number(e.target.value) : '')}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {lookups?.markets.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.code} ({locale === 'en' ? m.nameEn : m.nameEs})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {['games', 'platforms', 'controllers', 'accessories'].includes(category) && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">{t('fields.condition')}</label>
+                    <select
+                      value={conditionId}
+                      onChange={(e) => setConditionId(e.target.value ? Number(e.target.value) : '')}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {lookups?.conditions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {locale === 'en' ? c.nameEn : c.nameEs}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {category === 'guides' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.language')}</label>
+                  <input
+                    type="text"
+                    value={languageRaw}
+                    onChange={(e) => setLanguageRaw(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-4 pt-1">
+                {category === 'games' && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={isSpecialEdition}
+                      onChange={(e) => setIsSpecialEdition(e.target.checked)}
+                    />
+                    {t('fields.specialEdition')}
+                  </label>
+                )}
+                {['games', 'nfc-figures'].includes(category) && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={isFamilyShared}
+                      onChange={(e) => setIsFamilyShared(e.target.checked)}
+                    />
+                    {t('fields.familyShared')}
+                  </label>
+                )}
+                {['controllers', 'accessories'].includes(category) && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={includedWithConsole}
+                      onChange={(e) => setIncludedWithConsole(e.target.checked)}
+                    />
+                    {t('fields.includedWithConsole')}
+                  </label>
+                )}
+                {category === 'steelbooks' && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={includedWithGame}
+                      onChange={(e) => setIncludedWithGame(e.target.checked)}
+                    />
+                    {t('fields.includedWithGame')}
+                  </label>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-400">{t('fields.notes')}</label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-slate-800 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+            >
+              {t('forms.cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {t('forms.save')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

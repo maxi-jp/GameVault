@@ -1,0 +1,818 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import type { FastifyInstance } from 'fastify';
+import { eq } from 'drizzle-orm';
+import sharp from 'sharp';
+import { z } from 'zod';
+import { getDb } from '../db/client.js';
+import * as schema from '../db/schema.js';
+import { authenticateOrDefault } from './auth.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const COVERS_DIR = path.resolve(__dirname, '../../data/covers');
+
+/**
+ * Maximum cover download size (5 MB) and standardized thumbnail dimensions (400x560 px)
+ */
+const MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024; // 5 MB max input download stream
+const COVER_MAX_WIDTH = 400;
+const COVER_MAX_HEIGHT = 560;
+const COVER_JPEG_QUALITY = 82;
+
+// Ensure local cover cache directory exists
+fs.mkdirSync(COVERS_DIR, { recursive: true });
+
+/**
+ * Maps legacy Plataforma.Abreviatura codes to Libretro thumbnail repository system folders
+ */
+const LIBRETRO_SYSTEM_BY_ABBR: Record<string, string> = {
+  NES: 'Nintendo - Nintendo Entertainment System',
+  SNES: 'Nintendo - Super Nintendo Entertainment System',
+  N64: 'Nintendo - Nintendo 64',
+  NGC: 'Nintendo - GameCube',
+  WII: 'Nintendo - Wii',
+  WIIU: 'Nintendo - Wii U',
+  NS: 'Nintendo - Nintendo Switch',
+  GB: 'Nintendo - Game Boy',
+  GBC: 'Nintendo - Game Boy Color',
+  GBA: 'Nintendo - Game Boy Advance',
+  NDS: 'Nintendo - Nintendo DS',
+  '3DS': 'Nintendo - Nintendo 3DS',
+  PSX: 'Sony - PlayStation',
+  PS2: 'Sony - PlayStation 2',
+  PS3: 'Sony - PlayStation 3',
+  PS4: 'Sony - PlayStation 4',
+  PSP: 'Sony - PlayStation Portable',
+  'PS VITA': 'Sony - PlayStation Vita',
+  SMS: 'Sega - Master System - Mark III',
+  SMD: 'Sega - Mega Drive - Genesis',
+  SS: 'Sega - Saturn',
+  DC: 'Sega - Dreamcast',
+  GG: 'Sega - Game Gear',
+  XBOX: 'Microsoft - Xbox',
+  X360: 'Microsoft - Xbox 360',
+  A2600: 'Atari - 2600',
+  A5200: 'Atari - 5200',
+  A7800: 'Atari - 7800',
+  AJ: 'Atari - Jaguar',
+  NG: 'SNK - Neo Geo',
+  'N-GAGE': 'Nokia - N-Gage',
+};
+
+export interface CoverCandidate {
+  source: 'libretro' | 'steam' | 'wikipedia-es' | 'wikipedia-en' | 'rawg' | 'igdb';
+  label: string;
+  url: string;
+}
+
+function normalizeForComparison(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(the|el|la|los|las|a|an)\b/g, '')
+    .replace(/\((video game|videojuego|serie|series|franchise|game|juego|remake|hd|remastered)[^)]*\)/gi, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function getSignificantTokens(str: string): string[] {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 2 && !['the', 'el', 'la', 'los', 'las', 'of', 'de', 'del', 'and', 'for'].includes(w));
+}
+
+function titlesMatchStrictly(requestedTitle: string, candidateTitle: string): boolean {
+  const req = normalizeForComparison(requestedTitle);
+  const cand = normalizeForComparison(candidateTitle);
+  if (!req || !cand) return false;
+  if (req === cand) return true;
+  // Allow candidate if one starts with the other and length difference is reasonable
+  if (cand.startsWith(req) && cand.length <= req.length + 16) return true;
+  if (req.startsWith(cand) && req.length <= cand.length + 12) return true;
+
+  // Also check significant word overlap (e.g. "Pokemon Edicion Roja" vs "Pokemon Red" or "Zelda: Breath of the Wild")
+  const reqTokens = getSignificantTokens(requestedTitle);
+  const candTokens = getSignificantTokens(candidateTitle);
+  if (reqTokens.length >= 2 && candTokens.length >= 2) {
+    const candSet = new Set(candTokens);
+    const matched = reqTokens.filter((t) => candSet.has(t)).length;
+    if (matched === reqTokens.length && candTokens.length <= reqTokens.length + 2) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildLibretroTitleVariants(title: string): string[] {
+  // No-Intro convention replaces ": " or " - " with " - " and often moves leading "The "
+  const withDash = title
+    .replace(/:\s+/g, ' - ')
+    .replace(/\s+-\s+/g, ' - ')
+    .replace(/['’]/g, "'");
+  const withoutSub = withDash.includes(' - ') ? withDash.split(' - ')[0].trim() : withDash;
+  const asciiClean = withDash.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const variants = new Set<string>([
+    title,
+    withDash,
+    asciiClean,
+  ]);
+  for (const v of [withDash, asciiClean]) {
+    if (/^the\s+/i.test(v)) {
+      const withoutThe = v.replace(/^the\s+/i, '');
+      if (withoutThe.includes(' - ')) {
+        const [first, ...rest] = withoutThe.split(' - ');
+        variants.add(`${first}, The - ${rest.join(' - ')}`);
+      } else {
+        variants.add(`${withoutThe}, The`);
+      }
+    }
+  }
+  if (withoutSub.length >= 4) {
+    variants.add(withoutSub);
+  }
+
+  return Array.from(variants).map((v) =>
+    v
+      .replace(/[&*/:`<>?\\|"]/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 4500
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'GameVaultCollectionManager/1.0 (https://localhost)',
+        ...(options.headers ?? {}),
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 1. Search Libretro Boxart CDN for physical console box art (probes top regional variants in parallel)
+ */
+async function searchLibretroCovers(
+  title: string,
+  platformAbbr?: string | null
+): Promise<CoverCandidate[]> {
+  if (!platformAbbr) return [];
+  const sysFolder = LIBRETRO_SYSTEM_BY_ABBR[platformAbbr.trim().toUpperCase()];
+  if (!sysFolder) return [];
+
+  const baseVariants = buildLibretroTitleVariants(title).slice(0, 3);
+  const regionSuffixes = [
+    '(Europe)',
+    '(USA)',
+    '(Spain)',
+    '(Europe) (En,Fr,De,Es,It)',
+    '(Europe) (En,Fr,De,Es)',
+    '(USA, Europe)',
+    '(World)',
+    '(Japan)',
+    '',
+  ];
+
+  const candidateRequests: Array<{ nameVariant: string; url: string }> = [];
+  for (const base of baseVariants) {
+    for (const suffix of regionSuffixes) {
+      const nameVariant = suffix ? `${base} ${suffix}` : base;
+      const url = `https://thumbnails.libretro.com/${encodeURIComponent(
+        sysFolder
+      )}/Named_Boxarts/${encodeURIComponent(nameVariant)}.png`;
+      candidateRequests.push({ nameVariant, url });
+    }
+  }
+
+  // Probe all candidate URLs concurrently with a fast 1.5s timeout
+  const probeResults = await Promise.all(
+    candidateRequests.map(async (req) => {
+      try {
+        const res = await fetchWithTimeout(req.url, { method: 'HEAD' }, 1500);
+        return res.ok ? req : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  const firstHit = probeResults.find((r) => r !== null);
+  if (!firstHit) return [];
+
+  return [
+    {
+      source: 'libretro',
+      label: `Libretro (${platformAbbr} - ${firstHit.nameVariant})`,
+      url: firstHit.url,
+    },
+  ];
+}
+
+/**
+ * 2. Search Steam Public Store API — ONLY accepts candidates whose title matches!
+ */
+async function searchSteamCovers(title: string): Promise<CoverCandidate[]> {
+  const results: CoverCandidate[] = [];
+  try {
+    const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(
+      title
+    )}&l=english&cc=US`;
+    const res = await fetchWithTimeout(url, {}, 3500);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      items?: Array<{ id: number; name: string; tiny_image?: string }>;
+    };
+    for (const item of (data.items ?? []).slice(0, 5)) {
+      if (!titlesMatchStrictly(title, item.name)) continue;
+      // Add vertical box art primary, plus header capsule fallback if library_600x900 doesn't exist for older games
+      results.push({
+        source: 'steam',
+        label: `Steam (${item.name})`,
+        url: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.id}/library_600x900.jpg`,
+      });
+      results.push({
+        source: 'steam',
+        label: `Steam Header (${item.name})`,
+        url: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.id}/header.jpg`,
+      });
+    }
+  } catch {
+    // Ignore errors
+  }
+  return results;
+}
+
+/**
+ * 3. Search Wikipedia (ES & EN) with pilicense=any (required for fair-use video game box art!)
+ *    and article title matching so unrelated photos are never returned.
+ */
+async function searchWikipediaCovers(
+  title: string,
+  lang: 'es' | 'en'
+): Promise<CoverCandidate[]> {
+  const results: CoverCandidate[] = [];
+  try {
+    const suffix = lang === 'es' ? 'videojuego' : 'video game';
+    const query = `${title} ${suffix}`;
+    // CRITICAL: pilicense=any allows fair-use non-free video game box art infobox images!
+    const api = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      query
+    )}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pilicense=any&pithumbsize=450&format=json&origin=*`;
+    const res = await fetchWithTimeout(api, {}, 3500);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          { title: string; index?: number; thumbnail?: { source?: string } }
+        >;
+      };
+    };
+    const pages = Object.values(data.query?.pages ?? {}).sort(
+      (a, b) => (a.index ?? 99) - (b.index ?? 99)
+    );
+    for (const p of pages) {
+      if (!p.thumbnail?.source) continue;
+      // Strip "(video game)" / "(videojuego)" before comparing article title to game title
+      const cleanArticleTitle = p.title
+        .replace(/\((video game|videojuego|serie|series|franchise|game|juego)[^)]*\)/gi, '')
+        .trim();
+      if (!titlesMatchStrictly(title, cleanArticleTitle)) continue;
+
+      results.push({
+        source: lang === 'es' ? 'wikipedia-es' : 'wikipedia-en',
+        label: `Wikipedia ${lang.toUpperCase()} (${p.title})`,
+        url: p.thumbnail.source,
+      });
+    }
+  } catch {
+    // Ignore errors
+  }
+  return results;
+}
+
+/**
+ * 4. Optional RAWG API (when RAWG_API_KEY is configured in .env)
+ */
+async function searchRawgCovers(title: string): Promise<CoverCandidate[]> {
+  const apiKey = process.env.RAWG_API_KEY;
+  if (!apiKey) return [];
+  const results: CoverCandidate[] = [];
+  try {
+    const url = `https://api.rawg.io/api/games?key=${encodeURIComponent(
+      apiKey
+    )}&search=${encodeURIComponent(title)}&page_size=4`;
+    const res = await fetchWithTimeout(url, {}, 4000);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: Array<{ name: string; background_image?: string | null }>;
+    };
+    for (const g of data.results ?? []) {
+      if (g.background_image && titlesMatchStrictly(title, g.name)) {
+        results.push({
+          source: 'rawg',
+          label: `RAWG (${g.name})`,
+          url: g.background_image,
+        });
+      }
+    }
+  } catch {
+    // Ignore errors
+  }
+  return results;
+}
+
+/**
+ * Multi-source cover search aggregator
+ */
+export async function findCoverCandidates(
+  title: string,
+  platformAbbr?: string | null
+): Promise<CoverCandidate[]> {
+  const cleanTitle = title.trim();
+  if (!cleanTitle) return [];
+
+  const [libretro, wikiEn, wikiEs, steam, rawg] = await Promise.all([
+    searchLibretroCovers(cleanTitle, platformAbbr),
+    searchWikipediaCovers(cleanTitle, 'en'),
+    searchWikipediaCovers(cleanTitle, 'es'),
+    searchSteamCovers(cleanTitle),
+    searchRawgCovers(cleanTitle),
+  ]);
+
+  return [...libretro, ...wikiEn, ...wikiEs, ...steam, ...rawg];
+}
+
+function getUrlHash(remoteUrl: string): string {
+  return crypto.createHash('md5').update(remoteUrl.trim()).digest('hex').slice(0, 10);
+}
+
+function getCoverFilePath(gameId: number, remoteUrl?: string | null) {
+  if (!remoteUrl) {
+    return path.join(COVERS_DIR, `game-${gameId}.jpg`);
+  }
+  const hash = getUrlHash(remoteUrl);
+  return path.join(COVERS_DIR, `game-${gameId}-${hash}.jpg`);
+}
+
+export async function deleteCachedCoverFromDisk(gameId: number): Promise<void> {
+  try {
+    if (!fs.existsSync(COVERS_DIR)) return;
+    const prefix = `game-${gameId}`;
+    for (const f of fs.readdirSync(COVERS_DIR)) {
+      if (f === `${prefix}.jpg` || f === `${prefix}.url` || f.startsWith(`${prefix}-`)) {
+        try {
+          fs.unlinkSync(path.join(COVERS_DIR, f));
+        } catch {
+          // Ignore individual unlink error
+        }
+      }
+    }
+  } catch {
+    // Ignore unlink errors
+  }
+}
+
+/**
+ * Reads a fetch Response body up to MAX_DOWNLOAD_BYTES so oversized remote files are rejected early.
+ */
+async function readResponseWithSizeLimit(
+  res: Response,
+  maxBytes = MAX_DOWNLOAD_BYTES
+): Promise<Buffer | null> {
+  const contentLengthHeader = res.headers.get('content-length');
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return null;
+    }
+  }
+
+  if (!res.body) {
+    const ab = await res.arrayBuffer();
+    if (ab.byteLength > maxBytes) return null;
+    return Buffer.from(ab);
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+
+  return Buffer.concat(chunks, totalBytes);
+}
+
+/**
+ * Downscales and compresses an image buffer to max 400x560 px JPEG (82% quality, ~15-35 KB).
+ */
+async function resizeAndCompressCoverBuffer(inputBuffer: Buffer): Promise<Buffer> {
+  return await sharp(inputBuffer, { failOn: 'none' })
+    .rotate() // Auto-orient based on EXIF
+    .resize(COVER_MAX_WIDTH, COVER_MAX_HEIGHT, {
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .flatten({ background: { r: 15, g: 23, b: 42 } }) // Slate-900 background if source is transparent PNG
+    .jpeg({ quality: COVER_JPEG_QUALITY, mozjpeg: true })
+    .toBuffer();
+}
+
+/**
+ * Downloads a remote image URL (max 5 MB), resizes it to max 400x560 px JPEG,
+ * and caches it on disk at apps/api/data/covers/game-<id>-<urlhash>.jpg.
+ */
+export async function cacheCoverImageToDisk(
+  gameId: number,
+  remoteUrl: string
+): Promise<string | null> {
+  if (!remoteUrl || remoteUrl.startsWith('/api/')) return null;
+  const cleanUrl = remoteUrl.trim();
+  const imgPath = getCoverFilePath(gameId, cleanUrl);
+
+  // If this exact URL hash is already cached on disk, return it immediately
+  if (fs.existsSync(imgPath)) {
+    return imgPath;
+  }
+
+  // Delete any old cover files for this gameId (e.g., previous URL hashes or legacy game-<id>.jpg)
+  await deleteCachedCoverFromDisk(gameId);
+
+  try {
+    let originHeader: Record<string, string> = {};
+    try {
+      const parsedOrigin = new URL(cleanUrl).origin;
+      originHeader = { Referer: `${parsedOrigin}/` };
+    } catch {
+      // ignore URL parse error
+    }
+
+    const res = await fetchWithTimeout(
+      cleanUrl,
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+          ...originHeader,
+        },
+      },
+      5000
+    );
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.startsWith('image/')) return null;
+
+    const rawBuffer = await readResponseWithSizeLimit(res, MAX_DOWNLOAD_BYTES);
+    if (!rawBuffer || rawBuffer.length < 200) return null;
+
+    const optimizedBuffer = await resizeAndCompressCoverBuffer(rawBuffer);
+    fs.writeFileSync(imgPath, optimizedBuffer);
+    return imgPath;
+  } catch {
+    return null;
+  }
+}
+
+export async function registerMetadataRoutes(app: FastifyInstance) {
+  // 1. Serve cached cover image from disk (keyed by gameId + URL hash so any new URL never collides with an old file!)
+  app.get('/api/v1/covers/game/:gameId', async (request, reply) => {
+    const { gameId } = request.params as { gameId: string };
+    const query = request.query as { u?: string };
+    const id = Number(gameId);
+    let remoteUrl = query.u?.trim() ?? null;
+
+    if (!remoteUrl) {
+      const db = await getDb();
+      const [game] = await db.select().from(schema.games).where(eq(schema.games.id, id));
+      remoteUrl = game?.coverUrl ?? null;
+    }
+
+    if (remoteUrl) {
+      const urlHash = getUrlHash(remoteUrl);
+      const etag = `"cover-${id}-${urlHash}"`;
+      if (request.headers['if-none-match'] === etag) {
+        return reply.status(304).send();
+      }
+
+      const hashedPath = getCoverFilePath(id, remoteUrl);
+      if (fs.existsSync(hashedPath)) {
+        const buf = fs.readFileSync(hashedPath);
+        return reply
+          .header('Content-Type', 'image/jpeg')
+          .header('ETag', etag)
+          .header('Cache-Control', 'public, max-age=604800')
+          .send(buf);
+      }
+
+      const savedPath = await cacheCoverImageToDisk(id, remoteUrl);
+      if (savedPath && fs.existsSync(savedPath)) {
+        const buf = fs.readFileSync(savedPath);
+        return reply
+          .header('Content-Type', 'image/jpeg')
+          .header('ETag', etag)
+          .header('Cache-Control', 'public, max-age=604800')
+          .send(buf);
+      }
+      // If the remote server blocked Node.js fetch (e.g. Cloudflare/hotlink rule) but works in the browser, redirect to remoteUrl!
+      return reply.redirect(remoteUrl);
+    }
+
+    return reply.status(404).send({ error: 'Cover not cached' });
+  });
+
+  // 2. Clear all auto-cached covers so fresh searches can run cleanly
+  app.delete('/api/v1/metadata/covers/clear-all', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const db = await getDb();
+    await db.update(schema.games).set({ coverUrl: null });
+    await db.update(schema.userGameOverrides).set({ coverUrl: null });
+    if (fs.existsSync(COVERS_DIR)) {
+      for (const f of fs.readdirSync(COVERS_DIR)) {
+        if (f.startsWith('game-')) {
+          try {
+            fs.unlinkSync(path.join(COVERS_DIR, f));
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+    return { cleared: true };
+  });
+
+  // 3. Interactive Multi-Source Cover Search (for New Game / Edit Game dialog)
+  app.get('/api/v1/metadata/covers/search', async (request) => {
+    const query = request.query as { q?: string; platform?: string };
+    const q = (query.q ?? '').trim();
+    const candidates = await findCoverCandidates(q, query.platform);
+    return {
+      query: q,
+      total: candidates.length,
+      candidates,
+    };
+  });
+
+  // 4. Batch Auto-Resolver for existing games in the database (runs concurrently across all games in the batch!)
+  app.post('/api/v1/metadata/covers/resolve-batch', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const bodySchema = z.object({
+      gameIds: z.array(z.number().int()).max(25),
+    });
+    const parsed = bodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid gameIds batch' });
+    }
+
+    const db = await getDb();
+    const [allGames, allPlatforms] = await Promise.all([
+      db.select().from(schema.games),
+      db.select().from(schema.platforms),
+    ]);
+    const gameMap = new Map(allGames.map((g) => [g.id, g]));
+    const platMap = new Map(allPlatforms.map((p) => [p.id, p]));
+
+    const batchResults = await Promise.all(
+      parsed.data.gameIds.map(async (gid) => {
+        const game = gameMap.get(gid);
+        if (!game) return null;
+        if (game.coverUrl) {
+          return { gameId: gid, coverUrl: game.coverUrl, source: 'existing' };
+        }
+
+        const platAbbr = game.originalPlatformId
+          ? platMap.get(game.originalPlatformId)?.abbreviation ?? null
+          : null;
+
+        const candidates = await findCoverCandidates(game.title, platAbbr);
+        for (const candidate of candidates) {
+          const cachedFile = await cacheCoverImageToDisk(gid, candidate.url);
+          if (cachedFile) {
+            await db
+              .update(schema.games)
+              .set({ coverUrl: candidate.url })
+              .where(eq(schema.games.id, gid));
+            return {
+              gameId: gid,
+              coverUrl: candidate.url,
+              source: candidate.source,
+            };
+          }
+        }
+        return null;
+      })
+    );
+
+    const resolved = batchResults.filter(
+      (r): r is { gameId: number; coverUrl: string; source: string } => r !== null
+    );
+
+    return {
+      processed: parsed.data.gameIds.length,
+      resolvedCount: resolved.length,
+      resolved,
+    };
+  });
+
+  // 5. Lookup barcode in Shared Barcode Registry + user's game entries
+  app.get('/api/v1/metadata/barcode/:code', async (request, reply) => {
+    const jwtUser = await authenticateOrDefault(request, reply);
+    const { code } = request.params as { code: string };
+    const cleanCode = code.trim();
+    const db = await getDb();
+
+    const [registryMatch] = await db
+      .select()
+      .from(schema.catalogBarcodes)
+      .where(eq(schema.catalogBarcodes.barcode, cleanCode));
+
+    if (registryMatch && registryMatch.gameId) {
+      const [game] = await db
+        .select()
+        .from(schema.games)
+        .where(eq(schema.games.id, registryMatch.gameId));
+      const ownedCopies = await db
+        .select()
+        .from(schema.gameEntries)
+        .where(eq(schema.gameEntries.userId, jwtUser.id));
+      const userOwned = ownedCopies.filter((c) => c.gameId === registryMatch.gameId);
+
+      return {
+        found: true,
+        source: 'shared_registry',
+        barcode: cleanCode,
+        gameId: registryMatch.gameId,
+        platformId: registryMatch.platformId,
+        marketId: registryMatch.marketId,
+        editionTitle: registryMatch.editionTitle,
+        game: game ?? null,
+        ownedCopiesCount: userOwned.length,
+      };
+    }
+
+    return {
+      found: false,
+      source: 'none',
+      barcode: cleanCode,
+      message: 'Barcode not yet in registry. Link it to a game in the catalog to save it for future scans.',
+    };
+  });
+
+  // 6. Associate a scanned EAN/UPC barcode with a game + platform + market in Shared Registry
+  app.post('/api/v1/metadata/barcode', async (request, reply) => {
+    const jwtUser = await authenticateOrDefault(request, reply);
+    const bodySchema = z.object({
+      barcode: z.string().min(4).max(64),
+      gameId: z.number().int(),
+      platformId: z.number().int().nullable().optional(),
+      marketId: z.number().int().nullable().optional(),
+      editionTitle: z.string().max(127).nullable().optional(),
+    });
+    const parsed = bodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Invalid barcode mapping', details: parsed.error.flatten() });
+    }
+
+    const db = await getDb();
+    const cleanCode = parsed.data.barcode.trim();
+
+    const existing = await db
+      .select()
+      .from(schema.catalogBarcodes)
+      .where(eq(schema.catalogBarcodes.barcode, cleanCode));
+
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(schema.catalogBarcodes)
+        .set({
+          gameId: parsed.data.gameId,
+          platformId: parsed.data.platformId ?? null,
+          marketId: parsed.data.marketId ?? null,
+          editionTitle: parsed.data.editionTitle ?? null,
+        })
+        .where(eq(schema.catalogBarcodes.barcode, cleanCode))
+        .returning();
+      return updated;
+    }
+
+    const [created] = await db
+      .insert(schema.catalogBarcodes)
+      .values({
+        barcode: cleanCode,
+        itemType: 'game',
+        gameId: parsed.data.gameId,
+        platformId: parsed.data.platformId ?? null,
+        marketId: parsed.data.marketId ?? null,
+        editionTitle: parsed.data.editionTitle ?? null,
+        createdByUserId: jwtUser.id,
+      })
+      .returning();
+
+    return reply.status(201).send(created);
+  });
+
+  // 7. IGDB Metadata & Regional Release Date Enrichment (JP, US, EU + Localized Titles)
+  app.get('/api/v1/metadata/igdb/search', async (request) => {
+    const query = request.query as { q?: string };
+    const q = (query.q ?? '').trim();
+    const clientId = process.env.TWITCH_CLIENT_ID;
+    const clientSecret = process.env.TWITCH_CLIENT_SECRET;
+
+    if (!clientId || !clientSecret) {
+      return {
+        configured: false,
+        items: [],
+        message:
+          'IGDB integration is ready. Set TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in .env to fetch live cover art and regional release dates from IGDB.',
+        query: q,
+      };
+    }
+
+    try {
+      const tokenRes = await fetch(
+        `https://id.twitch.tv/oauth2/token?client_id=${clientId}&client_secret=${clientSecret}&grant_type=client_credentials`,
+        { method: 'POST' }
+      );
+      const tokenData = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenData.access_token) {
+        return { configured: true, items: [], error: 'Failed to obtain Twitch OAuth token' };
+      }
+
+      const igdbRes = await fetch('https://api.igdb.com/v4/games', {
+        method: 'POST',
+        headers: {
+          'Client-ID': clientId,
+          Authorization: `Bearer ${tokenData.access_token}`,
+          'Content-Type': 'text/plain',
+        },
+        body: `search "${q.replace(/"/g, '')}"; fields name,cover.url,release_dates.date,release_dates.region,alternative_names.name,alternative_names.comment; limit 10;`,
+      });
+      const igdbGames = (await igdbRes.json()) as Array<{
+        id: number;
+        name: string;
+        cover?: { url?: string };
+        release_dates?: Array<{ date?: number; region?: number }>;
+        alternative_names?: Array<{ name: string; comment?: string }>;
+      }>;
+
+      const mapped = igdbGames.map((g) => {
+        let releaseDateJp: string | null = null;
+        let releaseDateUs: string | null = null;
+        let releaseDateEu: string | null = null;
+
+        for (const rd of g.release_dates ?? []) {
+          if (!rd.date) continue;
+          const iso = new Date(rd.date * 1000).toISOString().slice(0, 10);
+          if (rd.region === 5 && !releaseDateJp) releaseDateJp = iso;
+          if (rd.region === 2 && !releaseDateUs) releaseDateUs = iso;
+          if ((rd.region === 1 || rd.region === 8) && !releaseDateEu) releaseDateEu = iso;
+        }
+
+        return {
+          igdbId: g.id,
+          title: g.name,
+          coverUrl: g.cover?.url
+            ? `https:${g.cover.url.replace('t_thumb', 't_cover_big')}`
+            : null,
+          releaseDateJp,
+          releaseDateUs,
+          releaseDateEu,
+          alternativeNames: (g.alternative_names ?? []).map((a) => a.name),
+        };
+      });
+
+      return { configured: true, items: mapped };
+    } catch (err) {
+      return { configured: true, items: [], error: String(err) };
+    }
+  });
+}

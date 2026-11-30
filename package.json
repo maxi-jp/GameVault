@@ -1,0 +1,21 @@
+{
+  "name": "videogames-db",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile-first bilingual video game collection manager PWA & REST API",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/web run build",
+    "db:export-access": "powershell -ExecutionPolicy Bypass -File ./scripts/export-access-to-json.ps1",
+    "db:import-access": "npm --workspace=apps/api run db:import-access",
+    "test": "npm --workspace=apps/api run test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

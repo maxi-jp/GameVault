@@ -1,0 +1,256 @@
+import Dexie, { type Table } from 'dexie';
+import type { LocalizedTitles, OfflineMutation, PlaylogStatus } from '@videogames-db/shared';
+
+export interface CachedCatalogGame {
+  id: number;
+  title: string;
+  canonicalTitle: string;
+  localizedTitles: LocalizedTitles;
+  shortCode: string | null;
+  originalPlatformId: number | null;
+  genreId: number | null;
+  releaseDateJp: string | null;
+  releaseDateUs: string | null;
+  releaseDateEu: string | null;
+  companyId: number | null;
+  developerId: number | null;
+  seriesId: number | null;
+  igdbId: number | null;
+  coverUrl: string | null;
+  hasUserOverride?: boolean;
+}
+
+export interface CachedGameEntry {
+  id: number;
+  gameId: number;
+  platformId: number | null;
+  purchaseDate: string | null;
+  price: number | null;
+  storeId: number | null;
+  marketId: number | null;
+  isSpecialEdition: boolean;
+  isFamilyShared: boolean;
+  conditionId: number | null;
+  barcode: string | null;
+  notes: string | null;
+}
+
+export interface CachedPlatform {
+  id: number;
+  abbreviation: string;
+  name: string;
+  companyId: number | null;
+  releaseDateJp: string | null;
+  releaseDateUs: string | null;
+  releaseDateEu: string | null;
+  generation: number | null;
+}
+
+export interface CachedGamePlaylog {
+  id: number;
+  gameId: number;
+  platformId: number | null;
+  status: PlaylogStatus;
+  startedDate: string | null;
+  finishedDate: string | null;
+  hoursPlayed: number | null;
+  score: number | null;
+  comments: string | null;
+}
+
+export interface CachedLookupBundle {
+  id: string;
+  syncedAt: string;
+  platforms: CachedPlatform[];
+  genres: Array<{ id: number; code: string; nameEs: string; nameEn: string }>;
+  conditions: Array<{ id: number; nameEs: string; nameEn: string; gradeOrder: number }>;
+  markets: Array<{ id: number; code: string; nameEs: string; nameEn: string; regionGroup: string }>;
+  stores: Array<{ id: number; name: string; websiteUrl: string | null }>;
+  series: Array<{ id: number; name: string; companyId?: number | null; developerId?: number | null }>;
+  companies: Array<{ id: number; name: string; websiteUrl?: string | null }>;
+  developers: Array<{ id: number; name: string; websiteUrl?: string | null }>;
+  nfcFigureTypes: Array<{ id: number; name: string; companyId?: number | null }>;
+  nfcFigureSeries: Array<{ id: number; name: string; typeId: number | null; companyId?: number | null }>;
+  barcodes: Array<{ barcode: string; gameId: number | null; platformId: number | null; marketId: number | null }>;
+  ancillaryCountsByGame: Record<
+    number,
+    { steelbooks: number; guides: number; artbooks: number; nfcFigures: number }
+  >;
+  wishlistGameIds: number[];
+  playlogs?: CachedGamePlaylog[];
+  // Cached raw items for all non-game categories so tab & category switching is 100% instant (0 network requests)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  otherCategories?: Record<string, any[]>;
+}
+
+export class GameVaultOfflineDB extends Dexie {
+  catalogGames!: Table<CachedCatalogGame, number>;
+  gameEntries!: Table<CachedGameEntry, number>;
+  lookupBundles!: Table<CachedLookupBundle, string>;
+  mutationQueue!: Table<OfflineMutation, string>;
+
+  constructor() {
+    super('GameVaultOfflineDB');
+    this.version(1).stores({
+      catalogGames: 'id, title, shortCode, originalPlatformId, genreId, seriesId',
+      gameEntries: 'id, gameId, platformId, marketId, conditionId, barcode',
+      lookupBundles: 'id',
+      mutationQueue: 'clientMutationId, action, createdAt',
+    });
+  }
+}
+
+export const offlineDb = new GameVaultOfflineDB();
+
+export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promise<{
+  syncedAt: string;
+  gamesCount: number;
+  entriesCount: number;
+}> {
+  // First push any queued offline mutations
+  await flushOfflineMutationQueue();
+
+  const res = await fetch(`/api/v1/sync/snapshot?locale=${locale}`);
+  if (!res.ok) {
+    throw new Error(`Snapshot sync failed with status ${res.status}`);
+  }
+  const data = await res.json();
+
+  const ancillaryCountsByGame: CachedLookupBundle['ancillaryCountsByGame'] = {};
+  const ensureGameAnc = (gid: number) => {
+    if (!ancillaryCountsByGame[gid]) {
+      ancillaryCountsByGame[gid] = { steelbooks: 0, guides: 0, artbooks: 0, nfcFigures: 0 };
+    }
+    return ancillaryCountsByGame[gid];
+  };
+
+  for (const s of data.collection.steelbooks ?? []) {
+    if (s.gameId) ensureGameAnc(s.gameId).steelbooks += 1;
+  }
+  for (const g of data.collection.guides ?? []) {
+    if (g.gameId) ensureGameAnc(g.gameId).guides += 1;
+  }
+  for (const a of data.collection.artbooks ?? []) {
+    if (a.gameId) ensureGameAnc(a.gameId).artbooks += 1;
+  }
+  for (const n of data.collection.nfcFigures ?? []) {
+    if (n.gameId) ensureGameAnc(n.gameId).nfcFigures += 1;
+  }
+
+  const wishlistGameIds = (data.collection.wishlist ?? [])
+    .map((w: { gameId?: number | null }) => w.gameId)
+    .filter(Boolean);
+
+  await offlineDb.transaction(
+    'rw',
+    offlineDb.catalogGames,
+    offlineDb.gameEntries,
+    offlineDb.lookupBundles,
+    async () => {
+      await offlineDb.catalogGames.clear();
+      await offlineDb.catalogGames.bulkPut(data.catalogGames ?? []);
+
+      await offlineDb.gameEntries.clear();
+      await offlineDb.gameEntries.bulkPut(data.collection.games ?? []);
+
+      await offlineDb.lookupBundles.put({
+        id: 'current',
+        syncedAt: data.syncedAt,
+        platforms: data.lookups.platforms ?? [],
+        genres: data.lookups.genres ?? [],
+        conditions: data.lookups.conditions ?? [],
+        markets: data.lookups.markets ?? [],
+        stores: data.lookups.stores ?? [],
+        series: data.lookups.series ?? [],
+        companies: data.lookups.companies ?? [],
+        developers: data.lookups.developers ?? [],
+        nfcFigureTypes: data.lookups.nfcFigureTypes ?? [],
+        nfcFigureSeries: data.lookups.nfcFigureSeries ?? [],
+        barcodes: data.lookups.barcodes ?? [],
+        ancillaryCountsByGame,
+        wishlistGameIds,
+        playlogs: data.collection.playlogs ?? [],
+        otherCategories: {
+          platforms: data.collection.platforms ?? [],
+          controllers: data.collection.controllers ?? [],
+          accessories: data.collection.accessories ?? [],
+          'emulation-consoles': data.collection.emulationConsoles ?? [],
+          'nfc-figures': data.collection.nfcFigures ?? [],
+          steelbooks: data.collection.steelbooks ?? [],
+          guides: data.collection.guides ?? [],
+          artbooks: data.collection.artbooks ?? [],
+          wishlist: data.collection.wishlist ?? [],
+        },
+      });
+    }
+  );
+
+  return {
+    syncedAt: data.syncedAt,
+    gamesCount: (data.catalogGames ?? []).length,
+    entriesCount: (data.collection.games ?? []).length,
+  };
+}
+
+export async function queueOrExecuteMutation(
+  action: OfflineMutation['action'],
+  payload: Record<string, unknown>
+): Promise<{ queuedOffline: boolean }> {
+  const mutation: OfflineMutation = {
+    clientMutationId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    action,
+    payload,
+    createdAt: new Date().toISOString(),
+  };
+
+  // Apply optimistic update to local IndexedDB immediately so offline store searches reflect the new purchase!
+  if (action === 'CREATE_GAME_ENTRY') {
+    const tempId = -Math.floor(Math.random() * 1_000_000);
+    await offlineDb.gameEntries.put({
+      id: tempId,
+      gameId: Number(payload.gameId),
+      platformId: payload.platformId ? Number(payload.platformId) : null,
+      purchaseDate: payload.purchaseDate ? String(payload.purchaseDate) : new Date().toISOString().slice(0, 10),
+      price: payload.price !== undefined && payload.price !== null ? Number(payload.price) : null,
+      storeId: payload.storeId ? Number(payload.storeId) : null,
+      marketId: payload.marketId ? Number(payload.marketId) : null,
+      conditionId: payload.conditionId ? Number(payload.conditionId) : null,
+      isSpecialEdition: Boolean(payload.isSpecialEdition),
+      isFamilyShared: Boolean(payload.isFamilyShared),
+      barcode: payload.barcode ? String(payload.barcode) : null,
+      notes: payload.notes ? String(payload.notes) : null,
+    });
+  }
+
+  await offlineDb.mutationQueue.put(mutation);
+
+  if (navigator.onLine) {
+    try {
+      await flushOfflineMutationQueue();
+      return { queuedOffline: false };
+    } catch {
+      return { queuedOffline: true };
+    }
+  }
+  return { queuedOffline: true };
+}
+
+export async function flushOfflineMutationQueue(): Promise<number> {
+  const pending = await offlineDb.mutationQueue.toArray();
+  if (pending.length === 0) return 0;
+
+  const res = await fetch('/api/v1/sync/push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mutations: pending }),
+  });
+
+  if (!res.ok) {
+    throw new Error('Failed to push offline mutations');
+  }
+  const result = (await res.json()) as { appliedIds: string[] };
+  if (result.appliedIds?.length) {
+    await offlineDb.mutationQueue.bulkDelete(result.appliedIds);
+  }
+  return result.appliedIds?.length ?? 0;
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+apps/api/data/pglite/
+apps/api/data/access-export/
+apps/api/data/covers/
+*.log
+.env
+.env.local

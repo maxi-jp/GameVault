@@ -1,0 +1,192 @@
+# GameVault — Multilingual Mobile-First Video Game Collection Manager (PWA & API)
+
+GameVault modernizes a legacy **Microsoft Access** video game collection database (my own `Videojuegos.accdb`) into a multi-user, bilingual (**Spanish & English**), offline-first **Progressive Web Application (PWA)** backed by a TypeScript REST API and **PostgreSQL (via Drizzle ORM)**.
+
+Built specifically for collectors both **at home on desktop** and **on the go inside physical stores** (where cellular reception is often weak or unavailable), GameVault caches the entire catalog and collection locally in **IndexedDB (`Dexie.js`)** for instant `<5ms` offline ownership checks, barcode scanning, and queued offline additions.
+
+---
+
+## Key Features
+
+- **Quick Check (`Consulta rápida` / `Quick Check`)**:
+  - Instant offline-first fuzzy search by localized title (`ES`, `EN`, `JA`), short code / abbreviation (`Diminutivo`, e.g., `D2:LoD`, `LAN`), franchise/series, or platform, with sorting by **Last Copy Bought** (default), **Launch Date (EU)**, or **Name**.
+  - Blurred cover art background on each game card (`filter: blur(2px)`, `66%` opacity) with regional launch dates displayed in **`EU -> USA -> JP`** order.
+  - In-browser **EAN-13 / UPC-A Barcode Scanner** (`html5-qrcode`) connected to a shared barcode registry.
+  - Immediate visual ownership status badges:
+    - **Owned on This Platform** (Green)
+    - **Owned on Another Platform** (Amber — lists every platform owned)
+    - **Family / Household Copy (`Familia`)** (Blue)
+    - **On Wishlist** (Purple)
+    - **Not in Collection** (Neutral)
+  - Displays owned ancillary items linked to that game (*Steelbooks*, *Strategy Guides*, *Artbooks*, *NFC Figures*).
+  - **Hide Prices (Discreet Mode)** toggle to mask all euro values when showing your phone screen in a store.
+  - **Include Family (`Familia`)** toggle to include or exclude family-shared items from searches and totals.
+- **Backlog & Playthrough Tracker (`Backlog y Jugados` / `Backlog & Played`)**:
+  - Tracks games across 6 color-coded statuses: **Pendiente (`To Play`)**, **Jugando (`Playing`)**, **Completado (`Completed`)**, **★ Al 100% / Platino (`100% / Mastered`)**, **Pausado (`On Hold`)**, and **Abandonado (`Dropped`)**.
+  - Records **Platform played on**, **Started On (`Empezado el`)**, **Finished On (`Terminado el`)**, **Hours Played (`Horas`)**, **Score (`0.0–10.0` with `0.5` steps)**, and a free-text **Comments / Review** section.
+  - Supports multiple playthroughs per game and live summary metrics (**Total Hours Played** and **Average Score**).
+- **Multi-Source Automatic Cover Art & Local Resized Cache (`sharp`)**:
+  - Zero-key multi-source cover resolver querying **Libretro Boxart CDN**, **Wikipedia (`ES` & `EN` with `pilicense=any`)**, and **Steam Store Search** (plus optional **RAWG** / **IGDB**) with strict title verification.
+  - Automatically caps remote image downloads at **5 MB** and resizes/compresses every cached cover to **`400 × 560 px` JPEG (`82%` quality, ~15–35 KB)** stored on disk as `apps/api/data/covers/game-<id>-<urlhash>.jpg` with 7-day browser caching (`ETag` + `Cache-Control`).
+- **All 9 Collection Categories + Wishlist**:
+  - Dedicated relational tables and tailored UI columns matching the exact schema of each legacy Access table:
+    1. **Video Games (`EntradaVideojuego` — 4,027 records)** — includes `Platform`, `Market / Region`, `Collector's Edition` (`EdicionEspecial`), `Purchase Date`, `Store`, `Condition`, `Price`, `Family Shared`, and `Notes`.
+    2. **Consoles (`EntradaPlataforma` — 176 records)**
+    3. **Controllers (`Mandos` — 229 records)** — includes `Included with Console`
+    4. **Accessories (`Accesorios` — 84 records)** — includes `Included with Console`
+    5. **Emulation Consoles (`ConsolaEmuladora` — 14 records)**
+    6. **NFC Figures (`Figura NFC` — 261 records)** — Amiibo, Disney Infinity, LEGO Dimensions (`NFC Type`, `NFC Series`, `Linked Game`)
+    7. **Steelbooks (`Steelbooks` — 86 records)** — includes `Included with Game` (`ConJuego`)
+    8. **Strategy Guides (`Guia` — 99 records)** — includes dedicated sortable `Language` (`Idioma`) column
+    9. **Artbooks (`Libro de Arte` — 83 records)** — includes `Linked Game`
+    10. **Wishlist (`wishlist_items`)**
+- **Interactive Sorting & Official Hardware/Flag Color Schemes**:
+  - Every column across all collection and catalog tables is interactively sortable (`asc` / `desc`) with null-last ordering and semantic condition grade ordering (`1..7`).
+  - **Official Platform Hardware Colors** across all 38 platforms (e.g., Xbox 360 green, GameCube indigo purple, PSP piano black, Nintendo DS metallic silver-grey, Nintendo Switch neon red, PS2/PS4 blues, PS5 white & blue, Dreamcast orange, Neo Geo black & gold, Atari 2600 woodgrain amber).
+  - **Region (`Mercado`) Flag Gradients** (`PAL-ESP` Spanish flag gradient, `PAL-UK` Union Jack, `USA` Stars & Stripes, `JP` Rising Sun, `PAL-FR`, `PAL-IT`, `PAL-DE`, `PAL-otro`, `Asia`).
+  - **Semantic Condition (`Estado`) Badges** from `1: Nuevo (precintado)` (teal-emerald) to `7: Muy mal` (dark crimson).
+- **Hybrid Shared Catalog + Per-User Overrides & Split Regional Launch Dates**:
+  - Shared base catalog (`2,565` games, `38` platforms, `337` series, `292` developers, `63` companies, `75` bilingual genres, `53` stores, `3` NFC types, `31` NFC series) with full creation and inline row editing.
+  - **Three Regional Launch Dates** (`releaseDateJp`, `releaseDateUs`, `releaseDateEu`) on both **Platforms** and **Games**.
+  - Per-user override layer (`user_game_overrides`) allowing any user to customize titles, localized names, short codes, cover art, or regional launch dates without mutating other users' catalog view.
+- **Full Bilingual Support (`ES` / `EN`)**:
+  - Instant UI language switching (`react-i18next`), bilingual lookup tables (`Estado`, `Mercado`, `Generos`), localized game titles (`localizedTitles: { es, en, ja, aliases }`), and locale-aware form field ordering (`ES`: Spanish -> English -> Japanese & EU -> USA -> JP; `EN`: English -> Spanish -> Japanese & USA -> EU -> JP).
+- **Spending Analytics & Public Read-Only Profile**:
+  - Yearly and category-level spending breakdowns (`2011`–`2026+`) replacing legacy Access queries.
+  - Public collection showcase (`/u/:username`) that automatically strips purchase prices, stores, and private notes at the API boundary.
+
+---
+
+## Architecture & Tech Stack
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Monorepo** | npm Workspaces (`packages/shared`, `apps/api`, `apps/web`) | End-to-end TypeScript type safety & shared Zod contracts |
+| **Database** | **PostgreSQL** (`@electric-sql/pglite` locally / Neon or Supabase in cloud) | Zero-install embedded Postgres for local dev; standard Postgres in production |
+| **ORM** | **Drizzle ORM** (`drizzle-orm`) | Type-safe SQL queries, schema definitions, and JSONB support |
+| **Backend API** | **Fastify 5** + `@fastify/jwt` + `@fastify/cors` + `bcryptjs` | High-performance REST API, JWT auth, delta sync, and IGDB proxy |
+| **Frontend PWA** | **React 19** + **Vite 6** + **Tailwind CSS 4** + `vite-plugin-pwa` | Mobile-first responsive UI with Workbox service worker precaching |
+| **Offline Engine** | **Dexie.js** (IndexedDB) | Local-first catalog/collection snapshot storage & offline mutation queue |
+| **i18n** | **i18next** + **react-i18next** | Runtime Spanish (`es`) and English (`en`) localization |
+| **Testing** | **Vitest** | Full-stack integration testing against in-memory PGlite migrations |
+
+---
+
+## Repository Structure
+
+```text
+videogames_db/
+├── Videojuegos.accdb                 # Source Microsoft Access database (20 tables)
+├── package.json                      # Root monorepo workspace scripts
+├── tsconfig.base.json                # Shared TypeScript compiler configuration
+├── scripts/
+│   └── export-access-to-json.ps1     # PowerShell OLEDB exporter (Access -> UTF-8 JSON)
+├── docs/
+│   ├── API_CONTRACTS.md              # Detailed REST API endpoint contracts & payloads
+│   ├── DATABASE_AND_MIGRATION.md     # PostgreSQL schema, ER diagram & Access ETL guide
+│   └── FRONTEND_AND_OFFLINE_PWA.md   # IndexedDB offline sync, i18n & badge color system
+├── packages/
+│   └── shared/                       # @videogames-db/shared
+│       └── src/schemas/index.ts      # Zod validation schemas & bilingual lookup dictionaries
+└── apps/
+    ├── api/                          # @videogames-db/api (Fastify + Drizzle ORM)
+    │   ├── src/
+    │   │   ├── db/
+    │   │   │   ├── schema.ts         # 23 PostgreSQL table definitions
+    │   │   │   └── client.ts         # Dual PGlite / PostgreSQL connection factory
+    │   │   ├── routes/
+    │   │   │   ├── auth.ts           # Multi-user registration, login & preferences
+    │   │   │   ├── catalog.ts        # Hybrid catalog, overrides & lookup CRUD/PATCH
+    │   │   │   ├── collection.ts     # 9 categories + wishlist CRUD, sorting & store check
+    │   │   │   ├── analytics.ts      # Yearly, platform, store & category spending stats
+    │   │   │   ├── sync.ts           # Offline snapshot pull & idempotent mutation push
+    │   │   │   ├── metadata.ts       # Shared barcode registry & IGDB Twitch OAuth proxy
+    │   │   │   └── public.ts         # Price-stripped public profile endpoint
+    │   │   ├── scripts/
+    │   │   │   └── import-access.ts  # Idempotent PostgreSQL seeder from Access JSON export
+    │   │   ├── server.ts             # Fastify app builder
+    │   │   └── index.ts              # HTTP server entrypoint (default port 3001)
+    │   └── test/
+    │       └── api.test.ts           # Vitest integration & migration verification suite
+    └── web/                          # @videogames-db/web (React 19 + Vite PWA)
+        └── src/
+            ├── db/offline-db.ts      # Dexie.js IndexedDB schema & sync queue manager
+            ├── i18n/index.ts         # Complete ES & EN translation dictionaries
+            ├── utils/badges.ts       # Platform hardware, region flag & condition styles
+            ├── components/
+            │   ├── BarcodeScannerModal.tsx
+            │   ├── CollectionItemFormModal.tsx
+            │   └── CatalogEntityEditModal.tsx
+            └── App.tsx               # Main mobile-first application & 5-tab navigation
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+- **Node.js** `>= 20.0.0` (tested with Node.js v26)
+- **Windows PowerShell** with `Microsoft.ACE.OLEDB.12.0` (only required when re-exporting directly from `Videojuegos.accdb`; the exported JSON files in `apps/api/data/access-export/` can be imported on any OS).
+
+### 1. Install Dependencies
+```powershell
+npm.cmd install
+```
+
+### 2. Export & Migrate Data from `Videojuegos.accdb`
+If you update `Videojuegos.accdb` and want to refresh the JSON export and re-seed the local PostgreSQL (`PGlite`) database:
+
+```powershell
+# Step A: Export all 20 tables from Videojuegos.accdb to apps/api/data/access-export/*.json
+npm.cmd run db:export-access
+
+# Step B: Import all 20 tables into PostgreSQL (idempotent)
+npm.cmd run db:import-access
+```
+
+### 3. Run the Application in Development Mode
+Open two terminals at the project root:
+
+```powershell
+# Terminal 1: Start the Fastify Backend API on http://localhost:3001
+npm.cmd run dev:api
+
+# Terminal 2: Start the Vite React PWA on http://localhost:5173
+npm.cmd run dev:web
+```
+*(The Vite dev server automatically proxies `/api/*` requests to `http://localhost:3001`.)*
+
+### 4. Run Tests & Production Build
+```powershell
+# Run the Vitest migration & API integration test suite
+npm.cmd test
+
+# Typecheck all workspaces and build the production PWA bundle
+npm.cmd run build
+```
+
+---
+
+## Environment Variables
+
+No `.env` file is required for local development—by default, the API persists data to an embedded PostgreSQL instance at `apps/api/data/pglite`.
+
+For production deployment or external IGDB metadata enrichment, you can configure the following environment variables:
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `3001` | Port for the Fastify API server |
+| `DATABASE_URL` | *(uses local PGlite)* | Standard PostgreSQL connection string (e.g., `postgresql://user:pass@host/db` for Neon/Supabase) |
+| `PGLITE_DATA_DIR` | `apps/api/data/pglite` | Directory path for embedded PGlite storage (use `memory://` for ephemeral in-memory testing) |
+| `JWT_SECRET` | `gamevault-local-dev-secret-key-2026` | Secret key used to sign JWT authentication tokens |
+| `TWITCH_CLIENT_ID` | *(optional)* | Twitch Developer Client ID for live IGDB cover art & regional release dates |
+| `TWITCH_CLIENT_SECRET` | *(optional)* | Twitch Developer Client Secret for IGDB OAuth token generation |
+
+---
+
+## Detailed Technical Documentation
+
+For deep-dive architectural references and maintenance guides, see:
+- **[API Contracts & Endpoint Reference](file:///c:/Users/mmira/Dev/videogames_db/docs/API_CONTRACTS.md)** — Complete REST API documentation (`/api/v1/*`), query parameters, and payload schemas.
+- **[Database Schema & Access Migration Guide](file:///c:/Users/mmira/Dev/videogames_db/docs/DATABASE_AND_MIGRATION.md)** — Full 23-table PostgreSQL schema, ER relationships, Access `.accdb` table mapping, and hybrid catalog override design.
+- **[Frontend PWA, Offline Sync & Styling Guide](file:///c:/Users/mmira/Dev/videogames_db/docs/FRONTEND_AND_OFFLINE_PWA.md)** — IndexedDB (`Dexie.js`) offline synchronization lifecycle, bilingual i18n architecture, and official platform/region/condition badge color palettes.

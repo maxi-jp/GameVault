@@ -1,0 +1,72 @@
+# Database Schema & Microsoft Access Migration Guide
+
+This document describes the PostgreSQL schema defined in [apps/api/src/db/schema.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/db/schema.ts), the dual PGlite/PostgreSQL client in [apps/api/src/db/client.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/db/client.ts), and the automated migration pipeline from [Videojuegos.accdb](file:///c:/Users/mmira/Dev/videogames_db/Videojuegos.accdb).
+
+---
+
+## 1. Legacy Access (`.accdb`) to PostgreSQL Table Mapping
+
+All 20 tables from `Videojuegos.accdb` are mapped 1:1 into strongly-typed PostgreSQL tables, preserving original primary keys (`id`) so foreign keys remain 100% intact and re-imports are idempotent.
+
+| Legacy Access Table | Legacy Rows | PostgreSQL Table | Scope | Key Transformations & Notes |
+| :--- | :---: | :--- | :--- | :--- |
+| *(New)* | 1 | `users` | Per-User | Primary collector seeded as `id = 1` (`username: "mmira"`) |
+| `Compañia` | 63 | `companies` | Shared | Cleans `#http://...#` Access hyperlink wrappers into plain URLs |
+| `Desarroladora` | 292 | `developers` | Shared | Fixes legacy table name spelling; cleans `#http://...#` URLs |
+| `Plataforma` | 38 | `platforms` | Shared | Splits `Lanzamiento` into `release_date_jp`, `release_date_us`, `release_date_eu` (legacy `Lanzamiento` mapped to `release_date_eu`) |
+| `Generos` | 75 | `genres` | Shared | `Abreviatura` -> `code`; `Nombre` -> `name_es`; seeded English translation -> `name_en` |
+| `Estado` | 7 | `conditions` | Shared | Bilingual `name_es` / `name_en` + numeric `grade_order` (`1` = Nuevo precintado .. `7` = Muy mal) |
+| `Mercado` | 9 | `markets` | Shared | `code` (`PAL-ESP`, `PAL-UK`, `USA`, `JP`, etc.) + bilingual `name_es` / `name_en` + `region_group` |
+| `Tienda` | 53 | `stores` | Shared + User | Cleans `#http://...#` URLs |
+| `Serie` | 337 | `series` | Shared + User | Adds `localized_names` (`JSONB`) |
+| `Videojuego` | 2,565 | `games` | Shared + User | Adds `localized_titles` (`JSONB`), splits `Lanzamiento` into `release_date_jp`, `release_date_us`, `release_date_eu`, maps `Diminutivo` -> `short_code` |
+| *(New)* | 0 | `user_game_overrides` | Per-User | Unique `(user_id, game_id)` override row for custom titles, short codes, genres, series, cover URLs, and regional launch dates |
+| *(New)* | 0 | `catalog_barcodes` | Shared | Global EAN/UPC -> `(game_id, platform_id, market_id)` registry |
+| `TiposFiguraNFC` | 3 | `nfc_figure_types` | Shared | Amiibo, Disney Infinity, LEGO Dimensions |
+| `SerieFiguraNFC` | 31 | `nfc_figure_series` | Shared | Linked to `nfc_figure_types` and `companies` |
+| `EntradaVideojuego` | 4,027 | `game_entries` | Per-User | Maps `EdicionEspecial` -> `is_special_edition` (Collector's Edition), `Familia` -> `is_family_shared` (`196` rows) |
+| `EntradaPlataforma` | 176 | `platform_entries` | Per-User | Hardware console units owned |
+| `Mandos` | 229 | `controller_entries` | Per-User | Maps `Incluido con consola` -> `included_with_console` |
+| `Accesorios` | 84 | `accessory_entries` | Per-User | Maps `Incluido con consola` -> `included_with_console` |
+| `ConsolaEmuladora` | 14 | `emulation_console_entries` | Per-User | Dedicated emulation handhelds table (no `platform_id` or `condition_id`) |
+| `Figura NFC` | 261 | `nfc_figure_entries` | Per-User | Maps `Familia` -> `is_family_shared` (`124` rows); linked to `type_id`, `series_id`, `game_id` |
+| `Steelbooks` | 86 | `steelbook_entries` | Per-User | Maps `ConJuego` -> `included_with_game` |
+| `Guia` | 99 | `guide_entries` | Per-User | Maps `Idioma` -> `language_raw` + normalized ISO `language_code` (`es`, `en`, etc.) |
+| `Libro de Arte` | 83 | `artbook_entries` | Per-User | Maps `Título` -> `title`, `Juego` -> `game_id` |
+| *(New)* | 0 | `wishlist_items` | Per-User | In-store wanted list with `target_price` and `priority` |
+| *(New)* | 0 | `game_playlogs` | Per-User | Backlog & playthrough tracker (`status`, `started_date`, `finished_date`, `hours_played`, `score` `0.0–10.0`, `comments`) |
+| *(New)* | 0 | `processed_mutations` | Per-User | Idempotency log (`client_mutation_id`) for offline mutation sync |
+
+---
+
+## 2. Regional Launch Dates (`JP` / `USA` / `EU`)
+
+Both `platforms` and `games` (as well as `user_game_overrides`) store three separate ISO date strings (`YYYY-MM-DD`):
+- `releaseDateJp` (`release_date_jp`)
+- `releaseDateUs` (`release_date_us`)
+- `releaseDateEu` (`release_date_eu`)
+
+Because the dates recorded in `Videojuegos.accdb` (such as NES `1986-09-01` and PS3 `2007-03-23`) reflect European release dates, the importer maps legacy `Lanzamiento` values to `releaseDateEu`. The IGDB enrichment service ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts)) populates all three fields by inspecting IGDB region codes (`5` = Japan, `2` = North America, `1`/`8` = Europe/Worldwide).
+
+---
+
+## 3. Hybrid Global Catalog & Per-User Override Resolution
+
+To allow multiple users to share the 2,565+ base catalog games while retaining complete freedom to customize titles, regional names, or release dates:
+1. Base catalog rows live in `games` (`is_private = false` for global entries, or `is_private = true` + `created_by_user_id` for user-private entries).
+2. When a user edits a game in the UI, `PUT /api/v1/catalog/games/:id/override` upserts a row in `user_game_overrides` keyed by `(user_id, game_id)`.
+3. `resolveEffectiveGame(game, override, locale)` in [catalog.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/catalog.ts) merges `game.localizedTitles` with `override.localizedTitles` and selects the display title for the active locale (`es` or `en`).
+
+---
+
+## 4. Two-Stage Access Migration Pipeline
+
+### Stage 1: PowerShell OLEDB Extraction ([scripts/export-access-to-json.ps1](file:///c:/Users/mmira/Dev/videogames_db/scripts/export-access-to-json.ps1))
+- Connects to `Videojuegos.accdb` via `Provider=Microsoft.ACE.OLEDB.12.0`.
+- Reads all 20 tables ordered by `Id`, formats `DateTime` columns to `yyyy-MM-dd`, converts `DBNull` to `null`, and writes UTF-8 JSON files (without BOM) to `apps/api/data/access-export/*.json`.
+
+### Stage 2: Drizzle PostgreSQL Importer ([apps/api/src/scripts/import-access.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/scripts/import-access.ts))
+- Reads `apps/api/data/access-export/*.json`.
+- Inserts rows in chunks of 250 using `.onConflictDoNothing()` for idempotency.
+- Strips `#...#` wrappers from Access hyperlink fields (`Compañia.Web`, `Desarroladora.Web`, `Tienda.Web`).
+- Resets PostgreSQL `SERIAL` sequences via `setval(pg_get_serial_sequence(...), MAX(id), true)` so subsequent `POST` requests auto-increment cleanly from the highest imported Access `Id`.
