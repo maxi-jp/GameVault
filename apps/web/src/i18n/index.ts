@@ -38,6 +38,7 @@ export const resources = {
         sortByLaunchDate: 'Ordenar: Fecha lanzamiento (UE)',
         sortByLastBought: 'Ordenar: Última copia comprada',
         status: {
+          OWNED: 'YA LO TIENES',
           OWNED_ON_PLATFORM: 'YA LO TIENES (Esta Plataforma)',
           OWNED_OTHER_PLATFORM: 'LO TIENES EN OTRA PLATAFORMA',
           FAMILY_ONLY: 'COPIA FAMILIAR',
@@ -84,6 +85,9 @@ export const resources = {
         clearAllCovers: 'Limpiar Auto-Portadas',
         coversProgress: 'Portadas: {{withCover}} / {{total}}',
       },
+      placeholders: {
+        searchCatalog: 'Buscar en el catálogo...',
+      },
       fields: {
         cover: 'Portada',
         coverUrl: 'URL de Portada / Thumbnail',
@@ -98,6 +102,7 @@ export const resources = {
         genre: 'Género',
         series: 'Serie',
         company: 'Compañía / Editor',
+        publisher: 'Editor',
         developer: 'Desarrolladora',
         releaseDateJp: 'Lanzamiento Japón (JP)',
         releaseDateUs: 'Lanzamiento USA',
@@ -245,6 +250,7 @@ export const resources = {
         sortByLaunchDate: 'Sort: Launch Date (EU)',
         sortByLastBought: 'Sort: Last Copy Bought',
         status: {
+          OWNED: 'OWNED',
           OWNED_ON_PLATFORM: 'OWNED (On This Platform)',
           OWNED_OTHER_PLATFORM: 'OWNED ON OTHER PLATFORM',
           FAMILY_ONLY: 'FAMILY COPY',
@@ -291,6 +297,9 @@ export const resources = {
         clearAllCovers: 'Clear Auto-Covers',
         coversProgress: 'Covers: {{withCover}} / {{total}}',
       },
+      placeholders: {
+        searchCatalog: 'Search catalog...',
+      },
       fields: {
         cover: 'Cover',
         coverUrl: 'Cover / Thumbnail URL',
@@ -305,6 +314,7 @@ export const resources = {
         genre: 'Genre',
         series: 'Series',
         company: 'Company / Publisher',
+        publisher: 'Publisher',
         developer: 'Developer',
         releaseDateJp: 'Release Date Japan (JP)',
         releaseDateUs: 'Release Date USA',

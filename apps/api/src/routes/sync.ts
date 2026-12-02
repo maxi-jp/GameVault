@@ -5,7 +5,7 @@ import {
   CreateGameEntrySchema,
   CreateWishlistItemSchema,
 } from '@videogames-db/shared';
-import { getDb } from '../db/client.js';
+import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import { authenticateOrDefault } from './auth.js';
 import { resolveEffectiveGame } from './catalog.js';
@@ -16,6 +16,10 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const jwtUser = await authenticateOrDefault(request, reply);
     const query = request.query as { locale?: string };
     const locale: 'es' | 'en' = query.locale === 'en' ? 'en' : 'es';
+    const etag = `"snap-${jwtUser.id}-${locale}-${getDataVersion()}"`;
+    if (request.headers['if-none-match'] === etag) {
+      return reply.status(304).send();
+    }
     const db = await getDb();
 
     const [
@@ -75,6 +79,8 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       .filter((g) => !g.isPrivate || g.createdByUserId === jwtUser.id)
       .map((g) => resolveEffectiveGame(g, overrideMap.get(g.id), locale));
 
+    reply.header('ETag', etag);
+    reply.header('Cache-Control', 'no-cache');
     return {
       syncedAt: new Date().toISOString(),
       catalogGames,

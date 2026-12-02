@@ -108,13 +108,31 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
   syncedAt: string;
   gamesCount: number;
   entriesCount: number;
+  unchanged?: boolean;
 }> {
   // First push any queued offline mutations
   await flushOfflineMutationQueue();
 
-  const res = await fetch(`/api/v1/sync/snapshot?locale=${locale}`);
+  const etagKey = `gamevault_snapshot_etag_${locale}`;
+  const prevEtag = typeof localStorage !== 'undefined' ? localStorage.getItem(etagKey) : null;
+
+  const res = await fetch(`/api/v1/sync/snapshot?locale=${locale}`, {
+    headers: prevEtag ? { 'If-None-Match': prevEtag } : undefined,
+  });
+  if (res.status === 304) {
+    return {
+      syncedAt: new Date().toISOString(),
+      gamesCount: 0,
+      entriesCount: 0,
+      unchanged: true,
+    };
+  }
   if (!res.ok) {
     throw new Error(`Snapshot sync failed with status ${res.status}`);
+  }
+  const newEtag = res.headers.get('etag');
+  if (newEtag && typeof localStorage !== 'undefined') {
+    localStorage.setItem(etagKey, newEtag);
   }
   const data = await res.json();
 

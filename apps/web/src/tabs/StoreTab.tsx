@@ -1,0 +1,553 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Barcode,
+  Plus,
+  Edit3,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowUp,
+  ArrowDown,
+  Trophy,
+} from 'lucide-react';
+import type { CachedGameEntry } from '../db/offline-db.js';
+import { useAppData } from '../context/AppDataContext.js';
+import { SearchInput } from '../components/SearchInput.js';
+import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
+
+interface StoreTabProps {
+  externalQuery?: string;
+}
+
+export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
+  const { t } = useTranslation();
+  const {
+    locale,
+    collator,
+    catalogGames,
+    gameEntries,
+    lookups,
+    lookupMaps,
+    searchKeyByGameId,
+    includeFamily,
+    showDigital,
+    setShowDigital,
+    formatPrice,
+    renderPlatformBadge,
+    renderConditionBadge,
+    renderMarketBadge,
+    scheduleVisibleCoverResolution,
+    openCollectionModal,
+    openPlaylogModal,
+    openScannerModal,
+    setLightboxCover,
+  } = useAppData();
+
+  const [storeQuery, setStoreQuery] = useState(externalQuery ?? '');
+  const [storePlatformId, setStorePlatformId] = useState<number | ''>('');
+  const [storeSortBy, setStoreSortBy] = useState<'title' | 'launchDate' | 'lastBought'>('lastBought');
+  const [storeSortDir, setStoreSortDir] = useState<'asc' | 'desc'>('desc');
+
+  useEffect(() => {
+    if (externalQuery !== undefined) {
+      setStoreQuery(externalQuery);
+    }
+  }, [externalQuery]);
+
+  const sortedPlatforms = useMemo(() => {
+    return [...(lookups?.platforms ?? [])].sort((a, b) =>
+      collator.compare(a.abbreviation, b.abbreviation)
+    );
+  }, [lookups?.platforms, collator]);
+
+  const entriesAndDates = useMemo(() => {
+    const entriesByGame = new Map<number, CachedGameEntry[]>();
+    const latestPurchaseByGame = new Map<number, string>();
+    for (const e of gameEntries) {
+      if (!includeFamily && e.isFamilyShared) continue;
+      if (!showDigital && (e.ownershipType ?? 'physical') !== 'physical') continue;
+      const list = entriesByGame.get(e.gameId) ?? [];
+      list.push(e);
+      entriesByGame.set(e.gameId, list);
+      if (e.purchaseDate) {
+        const prev = latestPurchaseByGame.get(e.gameId) ?? '';
+        if (e.purchaseDate > prev) {
+          latestPurchaseByGame.set(e.gameId, e.purchaseDate);
+        }
+      }
+    }
+    return { entriesByGame, latestPurchaseByGame };
+  }, [gameEntries, includeFamily, showDigital]);
+
+  const sortedCatalogGames = useMemo(() => {
+    const { latestPurchaseByGame } = entriesAndDates;
+    const mult = storeSortDir === 'desc' ? -1 : 1;
+    return [...catalogGames].sort((a, b) => {
+      const titleA = a.localizedTitles?.[locale] ?? a.title;
+      const titleB = b.localizedTitles?.[locale] ?? b.title;
+
+      if (storeSortBy === 'launchDate') {
+        const da = a.releaseDateEu || a.releaseDateUs || a.releaseDateJp || '';
+        const db = b.releaseDateEu || b.releaseDateUs || b.releaseDateJp || '';
+        if (!da && !db) return collator.compare(titleA, titleB);
+        if (!da) return 1;
+        if (!db) return -1;
+        const cmp = da.localeCompare(db) * mult;
+        return cmp !== 0 ? cmp : collator.compare(titleA, titleB);
+      }
+
+      if (storeSortBy === 'lastBought') {
+        const pa = latestPurchaseByGame.get(a.id) ?? '';
+        const pb = latestPurchaseByGame.get(b.id) ?? '';
+        if (!pa && !pb) return collator.compare(titleA, titleB);
+        if (!pa) return 1;
+        if (!pb) return -1;
+        const cmp = pa.localeCompare(pb) * mult;
+        return cmp !== 0 ? cmp : collator.compare(titleA, titleB);
+      }
+
+      return collator.compare(titleA, titleB) * mult;
+    });
+  }, [catalogGames, entriesAndDates, storeSortBy, storeSortDir, locale, collator]);
+
+  const storeResults = useMemo(() => {
+    const q = storeQuery
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const { platMap, condMap, mktMap, stMap, seriesMap } = lookupMaps;
+    const { entriesByGame } = entriesAndDates;
+
+    let candidateGames = sortedCatalogGames;
+    if (q) {
+      candidateGames = candidateGames.filter((g) => {
+        const key = searchKeyByGameId.get(g.id) ?? '';
+        return key.includes(q);
+      });
+    }
+    if (storePlatformId) {
+      const targetId = Number(storePlatformId);
+      candidateGames = candidateGames.filter((g) => {
+        const copies = entriesByGame.get(g.id) ?? [];
+        return g.originalPlatformId === targetId || copies.some((c) => c.platformId === targetId);
+      });
+    }
+
+    return candidateGames.slice(0, 24).map((game) => {
+      const allCopies = entriesByGame.get(game.id) ?? [];
+      const visibleCopies = includeFamily
+        ? allCopies
+        : allCopies.filter((c) => !c.isFamilyShared);
+
+      const targetPlat = storePlatformId ? Number(storePlatformId) : null;
+      const ownedOnTarget = targetPlat
+        ? visibleCopies.some((c) => c.platformId === targetPlat && !c.isFamilyShared)
+        : visibleCopies.some((c) => !c.isFamilyShared);
+      const ownedOtherPlat = targetPlat
+        ? visibleCopies.some((c) => c.platformId !== targetPlat && !c.isFamilyShared)
+        : false;
+      const hasFamilyCopy = allCopies.some((c) => c.isFamilyShared);
+      const onWishlist = lookups?.wishlistGameIds?.includes(game.id) ?? false;
+
+      let status:
+        | 'OWNED'
+        | 'OWNED_ON_PLATFORM'
+        | 'OWNED_OTHER_PLATFORM'
+        | 'FAMILY_ONLY'
+        | 'ON_WISHLIST'
+        | 'NOT_OWNED' = 'NOT_OWNED';
+
+      if (ownedOnTarget) status = targetPlat ? 'OWNED_ON_PLATFORM' : 'OWNED';
+      else if (ownedOtherPlat) status = 'OWNED_OTHER_PLATFORM';
+      else if (hasFamilyCopy) status = 'FAMILY_ONLY';
+      else if (onWishlist) status = 'ON_WISHLIST';
+
+      const ancillary = lookups?.ancillaryCountsByGame?.[game.id] ?? {
+        steelbooks: 0,
+        guides: 0,
+        artbooks: 0,
+        nfcFigures: 0,
+      };
+
+      return {
+        game,
+        displayTitle: game.localizedTitles?.[locale] ?? game.title,
+        originalPlatform: game.originalPlatformId ? platMap.get(game.originalPlatformId) : null,
+        seriesName: game.seriesId ? seriesMap.get(game.seriesId)?.name : null,
+        status,
+        ancillary,
+        copies: visibleCopies.map((c) => ({
+          ...c,
+          platform: c.platformId ? platMap.get(c.platformId) : null,
+          condition: c.conditionId ? condMap.get(c.conditionId) : null,
+          market: c.marketId ? mktMap.get(c.marketId) : null,
+          store: c.storeId ? stMap.get(c.storeId) : null,
+        })),
+      };
+    });
+  }, [
+    catalogGames,
+    gameEntries,
+    lookups,
+    lookupMaps,
+    searchKeyByGameId,
+    storeQuery,
+    storePlatformId,
+    storeSortBy,
+    storeSortDir,
+    includeFamily,
+    showDigital,
+    locale,
+    collator,
+  ]);
+
+  useEffect(() => {
+    const missingIds = storeResults.filter((r) => !r.game.coverUrl).map((r) => r.game.id);
+    scheduleVisibleCoverResolution(missingIds);
+  }, [storeResults, scheduleVisibleCoverResolution]);
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/70 p-4 sm:p-5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-white">{t('storeMode.title')}</h2>
+            <p className="text-xs text-slate-300 mt-0.5">{t('storeMode.subtitle')}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openScannerModal}
+              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500"
+            >
+              <Barcode className="h-4 w-4" />
+              {t('storeMode.scanBarcode')}
+            </button>
+            <button
+              type="button"
+              onClick={() => openCollectionModal({ mode: 'collection-item', category: 'games' })}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
+            >
+              <Plus className="h-4 w-4" />
+              {t('storeMode.quickAdd')}
+            </button>
+          </div>
+        </div>
+
+        {/* Search & Platform Filter Bar */}
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+          <SearchInput
+            value={storeQuery}
+            onChange={setStoreQuery}
+            placeholder={t('storeMode.searchPlaceholder')}
+            inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+          />
+          <select
+            value={storePlatformId}
+            onChange={(e) => setStorePlatformId(e.target.value ? Number(e.target.value) : '')}
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none sm:w-52"
+          >
+            <option value="">{t('storeMode.allPlatforms')}</option>
+            {sortedPlatforms.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.abbreviation} — {p.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex items-center gap-1.5">
+            <select
+              value={storeSortBy}
+              onChange={(e) => {
+                const val = e.target.value as 'title' | 'launchDate' | 'lastBought';
+                setStoreSortBy(val);
+                setStoreSortDir(val === 'title' ? 'asc' : 'desc');
+              }}
+              className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none sm:w-56"
+            >
+              <option value="title">{t('storeMode.sortByTitle')}</option>
+              <option value="launchDate">{t('storeMode.sortByLaunchDate')}</option>
+              <option value="lastBought">{t('storeMode.sortByLastBought')}</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setStoreSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              className="rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+              title={storeSortDir === 'asc' ? 'Asc' : 'Desc'}
+            >
+              {storeSortDir === 'asc' ? (
+                <ArrowUp className="h-4 w-4 text-indigo-400" />
+              ) : (
+                <ArrowDown className="h-4 w-4 text-indigo-400" />
+              )}
+            </button>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 select-none hover:border-slate-600">
+            <input
+              type="checkbox"
+              checked={showDigital}
+              onChange={(e) => setShowDigital(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 accent-indigo-500"
+            />
+            <span>{t('toggles.showDigital')}</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Instant Ownership Cards Grid */}
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+        {storeResults.map((item) => {
+          const badgeStyles: Record<string, string> = {
+            OWNED: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+            OWNED_ON_PLATFORM: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+            OWNED_OTHER_PLATFORM: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+            FAMILY_ONLY: 'border-blue-500/40 bg-blue-500/15 text-blue-300',
+            ON_WISHLIST: 'border-purple-500/40 bg-purple-500/15 text-purple-300',
+            NOT_OWNED: 'border-slate-700 bg-slate-800/80 text-slate-400',
+          };
+
+          const totalAncillary =
+            item.ancillary.steelbooks +
+            item.ancillary.guides +
+            item.ancillary.artbooks +
+            item.ancillary.nfcFigures;
+
+          const trimmedCover = item.game.coverUrl?.trim() ?? '';
+          const cardBgUrl = trimmedCover
+            ? trimmedCover.startsWith('/api/')
+              ? trimmedCover
+              : `/api/v1/covers/game/${item.game.id}?u=${encodeURIComponent(trimmedCover)}`
+            : null;
+
+          return (
+            <div
+              key={item.game.id}
+              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 p-4 transition hover:border-slate-700"
+            >
+              {cardBgUrl && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      backgroundImage: `url("${cardBgUrl}")`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                      filter: 'blur(2px)',
+                      opacity: 0.66,
+                    }}
+                    className="pointer-events-none absolute -inset-1 z-0 scale-105 transition-opacity duration-300"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-b from-slate-950/55 via-slate-900/65 to-slate-950/85"
+                  />
+                </>
+              )}
+
+              <div className="relative z-10">
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                      badgeStyles[item.status]
+                    }`}
+                  >
+                    {item.status === 'OWNED' || item.status === 'OWNED_ON_PLATFORM' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : item.status === 'OWNED_OTHER_PLATFORM' ? (
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                    ) : null}
+                    {t(`storeMode.status.${item.status}`)}
+                  </span>
+
+                  {item.game.shortCode && (
+                    <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-indigo-300">
+                      {item.game.shortCode}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-2.5 flex items-start gap-3">
+                  <GameCoverThumbnail
+                    gameId={item.game.id}
+                    title={item.displayTitle}
+                    coverUrl={item.game.coverUrl}
+                    platformAbbreviation={item.originalPlatform?.abbreviation}
+                    size="md"
+                    onClickZoom={(url, title) => setLightboxCover({ url, title })}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-base font-bold text-white leading-snug">
+                      {item.displayTitle}
+                    </h3>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      {item.originalPlatform &&
+                        renderPlatformBadge(
+                          item.originalPlatform.abbreviation,
+                          item.originalPlatform.name
+                        )}
+                      {item.seriesName && <span>• {item.seriesName}</span>}
+                    </div>
+
+                    {/* 3 Regional Release Dates (EU -> USA -> JP) */}
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-slate-400">
+                      <span className="rounded bg-slate-950/70 px-1.5 py-0.5">
+                        🇪🇺 {locale === 'en' ? 'EU' : 'UE'}:{' '}
+                        <strong className="text-slate-200">{item.game.releaseDateEu ?? '—'}</strong>
+                      </span>
+                      <span className="rounded bg-slate-950/70 px-1.5 py-0.5">
+                        🇺🇸 USA:{' '}
+                        <strong className="text-slate-200">{item.game.releaseDateUs ?? '—'}</strong>
+                      </span>
+                      <span className="rounded bg-slate-950/70 px-1.5 py-0.5">
+                        🇯🇵 JP:{' '}
+                        <strong className="text-slate-200">{item.game.releaseDateJp ?? '—'}</strong>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Owned copies list */}
+                {item.copies.length > 0 && (
+                  <div className="mt-3 space-y-1.5 border-t border-slate-800/80 pt-2.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {t('storeMode.copiesOwned', { count: item.copies.length })}
+                    </div>
+                    {item.copies.map((copy) => (
+                      <div
+                        key={copy.id}
+                        className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {renderPlatformBadge(
+                            copy.platform?.abbreviation,
+                            copy.platform?.name
+                          )}
+                          {copy.market &&
+                            renderMarketBadge(
+                              copy.market.code,
+                              locale === 'en' ? copy.market.nameEn : copy.market.nameEs
+                            )}
+                          {copy.condition &&
+                            renderConditionBadge(
+                              copy.condition.id,
+                              locale === 'en' ? copy.condition.nameEn : copy.condition.nameEs
+                            )}
+                          {copy.isSpecialEdition && (
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                              {t('fields.specialEdition')}
+                            </span>
+                          )}
+                          {copy.isFamilyShared && (
+                            <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">
+                              {t('fields.familyShared')}
+                            </span>
+                          )}
+                          {copy.ownershipType && copy.ownershipType !== 'physical' && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                copy.ownershipType === 'subscription'
+                                  ? 'bg-sky-500/20 text-sky-300'
+                                  : 'bg-cyan-500/20 text-cyan-300'
+                              }`}
+                            >
+                              {t(`fields.ownershipTypes.${copy.ownershipType}`)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-semibold text-emerald-400">
+                            {formatPrice(copy.price)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCollectionModal({
+                                mode: 'collection-item',
+                                category: 'games',
+                                editingItem: copy,
+                                preselectedGame: item.game,
+                              })
+                            }
+                            title={t('forms.editCollectionItem')}
+                            className="rounded-md border border-slate-700/80 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {totalAncillary > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-indigo-300">
+                    <span className="text-slate-400">{t('storeMode.ancillary')}</span>
+                    {item.ancillary.steelbooks > 0 && (
+                      <span className="rounded bg-indigo-950 px-1.5 py-0.5">
+                        {item.ancillary.steelbooks} Steelbook
+                      </span>
+                    )}
+                    {item.ancillary.guides > 0 && (
+                      <span className="rounded bg-indigo-950 px-1.5 py-0.5">
+                        {item.ancillary.guides} Guía
+                      </span>
+                    )}
+                    {item.ancillary.artbooks > 0 && (
+                      <span className="rounded bg-indigo-950 px-1.5 py-0.5">
+                        {item.ancillary.artbooks} Artbook
+                      </span>
+                    )}
+                    {item.ancillary.nfcFigures > 0 && (
+                      <span className="rounded bg-indigo-950 px-1.5 py-0.5">
+                        {item.ancillary.nfcFigures} NFC
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Card Quick Actions */}
+              <div className="relative z-10 mt-3.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCollectionModal({
+                      mode: 'collection-item',
+                      category: 'games',
+                      preselectedGame: item.game,
+                    })
+                  }
+                  className="flex-1 rounded-xl bg-indigo-600/20 px-3 py-1.5 text-xs font-semibold text-indigo-300 hover:bg-indigo-600 hover:text-white transition"
+                >
+                  {t('storeMode.quickAdd')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPlaylogModal({ preselectedGame: item.game })}
+                  title={t('backlog.addEntry')}
+                  className="rounded-xl border border-slate-700 p-1.5 text-amber-400 hover:bg-slate-800 hover:text-amber-300"
+                >
+                  <Trophy className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCollectionModal({
+                      mode: 'game-override',
+                      preselectedGame: item.game,
+                    })
+                  }
+                  title={t('forms.customizeOverride')}
+                  className="rounded-xl border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <Edit3 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

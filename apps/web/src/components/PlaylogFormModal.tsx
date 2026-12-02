@@ -16,7 +16,11 @@ interface PlaylogFormModalProps {
   catalogGames: CachedCatalogGame[];
   lookups: CachedLookupBundle | null;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (result?: {
+    action: 'upsert' | 'delete';
+    playlog?: CachedGamePlaylog;
+    deletedId?: number;
+  }) => void;
 }
 
 export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
@@ -43,19 +47,22 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
   const [comments, setComments] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const collator = useMemo(
+    () => new Intl.Collator(locale, { sensitivity: 'base' }),
+    [locale]
+  );
+
   const sortedCatalogGames = useMemo(() => {
     return [...catalogGames].sort((a, b) => {
       const ta = a.localizedTitles?.[locale] ?? a.title;
       const tb = b.localizedTitles?.[locale] ?? b.title;
-      return ta.localeCompare(tb, locale, { sensitivity: 'base' });
+      return collator.compare(ta, tb);
     });
-  }, [catalogGames, locale]);
+  }, [catalogGames, locale, collator]);
 
   const sortedPlatforms = useMemo(() => {
-    return [...(lookups?.platforms ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
-    );
-  }, [lookups?.platforms, locale]);
+    return [...(lookups?.platforms ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.platforms, collator]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -150,12 +157,13 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
       };
 
       const url = isEditing ? `/api/v1/playlogs/${editingPlaylog!.id}` : '/api/v1/playlogs';
-      await fetch(url, {
+      const res = await fetch(url, {
         method: isEditing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      onSuccess();
+      const saved = res.ok ? ((await res.json()) as CachedGamePlaylog) : undefined;
+      onSuccess(saved ? { action: 'upsert', playlog: saved } : undefined);
       onClose();
     } finally {
       setSubmitting(false);
@@ -168,7 +176,7 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
     setSubmitting(true);
     try {
       await fetch(`/api/v1/playlogs/${editingPlaylog.id}`, { method: 'DELETE' });
-      onSuccess();
+      onSuccess({ action: 'delete', deletedId: editingPlaylog.id });
       onClose();
     } finally {
       setSubmitting(false);

@@ -1258,17 +1258,19 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     }
 
     const db = await getDb();
-    for (let idx = 0; idx < orderedIds.length; idx++) {
-      await db
-        .update(schema.gamePlaylogs)
-        .set({ sortOrder: idx, updatedAt: new Date() })
-        .where(
-          and(
-            eq(schema.gamePlaylogs.id, orderedIds[idx]),
-            eq(schema.gamePlaylogs.userId, jwtUser.id)
-          )
-        );
-    }
+    await db.transaction(async (tx) => {
+      for (let idx = 0; idx < orderedIds.length; idx++) {
+        await tx
+          .update(schema.gamePlaylogs)
+          .set({ sortOrder: idx, updatedAt: new Date() })
+          .where(
+            and(
+              eq(schema.gamePlaylogs.id, orderedIds[idx]),
+              eq(schema.gamePlaylogs.userId, jwtUser.id)
+            )
+          );
+      }
+    });
 
     return { reordered: orderedIds.length };
   });

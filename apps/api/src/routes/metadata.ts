@@ -530,7 +530,7 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
         return reply
           .header('Content-Type', 'image/jpeg')
           .header('ETag', etag)
-          .header('Cache-Control', 'public, max-age=604800')
+          .header('Cache-Control', 'public, max-age=604800, immutable')
           .send(buf);
       }
 
@@ -540,7 +540,7 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
         return reply
           .header('Content-Type', 'image/jpeg')
           .header('ETag', etag)
-          .header('Cache-Control', 'public, max-age=604800')
+          .header('Cache-Control', 'public, max-age=604800, immutable')
           .send(buf);
       }
       // If the remote server blocked Node.js fetch (e.g. Cloudflare/hotlink rule) but works in the browser, redirect to remoteUrl!

@@ -14,6 +14,16 @@ export type AppDatabase = PgliteDatabase<typeof schema>;
 
 let dbInstance: AppDatabase | null = null;
 let pgliteClient: PGlite | null = null;
+let dataVersion = 1;
+
+export function getDataVersion(): number {
+  return dataVersion;
+}
+
+export function bumpDataVersion(): number {
+  dataVersion += 1;
+  return dataVersion;
+}
 
 export const INIT_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
@@ -304,6 +314,18 @@ CREATE TABLE IF NOT EXISTS game_playlogs (
 );
 
 ALTER TABLE game_playlogs ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS idx_game_playlogs_user_game ON game_playlogs(user_id, game_id);
+CREATE INDEX IF NOT EXISTS idx_game_playlogs_user_status ON game_playlogs(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_platform_entries_user ON platform_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_controller_entries_user ON controller_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_accessory_entries_user ON accessory_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_emulation_console_entries_user ON emulation_console_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_nfc_figure_entries_user ON nfc_figure_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_steelbook_entries_user ON steelbook_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_guide_entries_user ON guide_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_artbook_entries_user ON artbook_entries(user_id);
+CREATE INDEX IF NOT EXISTS idx_wishlist_items_user ON wishlist_items(user_id);
 
 CREATE TABLE IF NOT EXISTS processed_mutations (
   client_mutation_id TEXT PRIMARY KEY,

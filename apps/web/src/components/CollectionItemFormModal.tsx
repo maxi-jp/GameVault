@@ -38,32 +38,30 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const isEditingCollectionItem = mode === 'collection-item' && Boolean(editingItem && editingItem.id);
+  const collator = useMemo(
+    () => new Intl.Collator(locale, { sensitivity: 'base' }),
+    [locale]
+  );
 
   const sortedCatalogGames = useMemo(() => {
     return [...catalogGames].sort((a, b) => {
       const titleA = a.localizedTitles?.[locale] ?? a.title;
       const titleB = b.localizedTitles?.[locale] ?? b.title;
-      return titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+      return collator.compare(titleA, titleB);
     });
-  }, [catalogGames, locale]);
+  }, [catalogGames, locale, collator]);
 
   const sortedStores = useMemo(() => {
-    return [...(lookups?.stores ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
-    );
-  }, [lookups?.stores, locale]);
+    return [...(lookups?.stores ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.stores, collator]);
 
   const sortedSeries = useMemo(() => {
-    return [...(lookups?.series ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
-    );
-  }, [lookups?.series, locale]);
+    return [...(lookups?.series ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.series, collator]);
 
   const sortedPlatforms = useMemo(() => {
-    return [...(lookups?.platforms ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
-    );
-  }, [lookups?.platforms, locale]);
+    return [...(lookups?.platforms ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.platforms, collator]);
 
   const sortedGenres = useMemo(() => {
     return [...(lookups?.genres ?? [])].sort((a, b) => {

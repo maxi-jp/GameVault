@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, startTransition } from 'react';
 import { Search, X } from 'lucide-react';
 
 interface SearchInputProps {
@@ -20,13 +20,17 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   placeholder,
   className = 'relative flex-1',
   inputClassName = 'w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-9 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none',
-  debounceMs = 150,
+  debounceMs = 250,
 }) => {
   const [localValue, setLocalValue] = useState(value);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastEmittedRef = useRef(value);
 
   useEffect(() => {
-    setLocalValue(value);
+    if (value !== lastEmittedRef.current) {
+      lastEmittedRef.current = value;
+      setLocalValue(value);
+    }
   }, [value]);
 
   useEffect(() => {
@@ -35,22 +39,29 @@ export const SearchInput: React.FC<SearchInputProps> = ({
     };
   }, []);
 
+  const commitChange = (next: string) => {
+    lastEmittedRef.current = next;
+    startTransition(() => {
+      onChange(next);
+    });
+  };
+
   const handleInputChange = (next: string) => {
     setLocalValue(next);
     if (timerRef.current) clearTimeout(timerRef.current);
     if (next === '') {
-      onChange('');
+      commitChange('');
       return;
     }
     timerRef.current = setTimeout(() => {
-      onChange(next);
+      commitChange(next);
     }, debounceMs);
   };
 
   const handleClear = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     setLocalValue('');
-    onChange('');
+    commitChange('');
   };
 
   return (
