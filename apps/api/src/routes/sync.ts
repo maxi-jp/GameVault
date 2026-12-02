@@ -148,6 +148,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             storeId: d.storeId ?? null,
             marketId: d.marketId ?? null,
             conditionId: d.conditionId ?? null,
+            ownershipType: d.ownershipType ?? 'physical',
             isSpecialEdition: d.isSpecialEdition ?? false,
             isFamilyShared: d.isFamilyShared ?? false,
             barcode: d.barcode ?? null,

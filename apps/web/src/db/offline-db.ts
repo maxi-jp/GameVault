@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { LocalizedTitles, OfflineMutation, PlaylogStatus } from '@videogames-db/shared';
+import type { LocalizedTitles, OfflineMutation, PlaylogStatus, OwnershipType } from '@videogames-db/shared';
 
 export interface CachedCatalogGame {
   id: number;
@@ -28,6 +28,7 @@ export interface CachedGameEntry {
   price: number | null;
   storeId: number | null;
   marketId: number | null;
+  ownershipType?: OwnershipType;
   isSpecialEdition: boolean;
   isFamilyShared: boolean;
   conditionId: number | null;
@@ -56,6 +57,7 @@ export interface CachedGamePlaylog {
   hoursPlayed: number | null;
   score: number | null;
   comments: string | null;
+  sortOrder?: number;
 }
 
 export interface CachedLookupBundle {
@@ -215,6 +217,7 @@ export async function queueOrExecuteMutation(
       storeId: payload.storeId ? Number(payload.storeId) : null,
       marketId: payload.marketId ? Number(payload.marketId) : null,
       conditionId: payload.conditionId ? Number(payload.conditionId) : null,
+      ownershipType: (payload.ownershipType as OwnershipType) ?? 'physical',
       isSpecialEdition: Boolean(payload.isSpecialEdition),
       isFamilyShared: Boolean(payload.isFamilyShared),
       barcode: payload.barcode ? String(payload.barcode) : null,

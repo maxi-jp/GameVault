@@ -32,6 +32,8 @@ import {
   Trophy,
   Star,
   Clock,
+  GripVertical,
+  ArrowUpToLine,
 } from 'lucide-react';
 import {
   COLLECTION_CATEGORIES,
@@ -50,6 +52,7 @@ import {
 import { BarcodeScannerModal } from './components/BarcodeScannerModal.js';
 import { CollectionItemFormModal } from './components/CollectionItemFormModal.js';
 import { PlaylogFormModal } from './components/PlaylogFormModal.js';
+import { SearchInput } from './components/SearchInput.js';
 import {
   CatalogEntityEditModal,
   type EditableCatalogEntityType,
@@ -78,6 +81,7 @@ type ExplorerSortField =
   | 'title'
   | 'platform'
   | 'market'
+  | 'ownershipType'
   | 'isSpecialEdition'
   | 'language'
   | 'linkedGame'
@@ -125,10 +129,15 @@ interface AnalyticsSummary {
 export const App: React.FC = () => {
   const { t, i18n } = useTranslation();
   const locale: 'es' | 'en' = i18n.language === 'en' ? 'en' : 'es';
+  const collator = useMemo(
+    () => new Intl.Collator(locale, { sensitivity: 'base' }),
+    [locale]
+  );
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('store');
   const [hidePrices, setHidePrices] = useState<boolean>(false);
   const [includeFamily, setIncludeFamily] = useState<boolean>(true);
+  const [showDigital, setShowDigital] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [syncing, setSyncing] = useState<boolean>(false);
 
@@ -210,10 +219,11 @@ export const App: React.FC = () => {
   const deferredPlaylogQuery = useDeferredValue(playlogQuery);
   const [playlogPlatformId, setPlaylogPlatformId] = useState<number | ''>('');
   const [playlogSortBy, setPlaylogSortBy] = useState<
-    'title' | 'status' | 'platform' | 'startedDate' | 'finishedDate' | 'hoursPlayed' | 'score'
+    'manual' | 'title' | 'status' | 'platform' | 'startedDate' | 'finishedDate' | 'hoursPlayed' | 'score'
   >('startedDate');
   const [playlogSortDir, setPlaylogSortDir] = useState<'asc' | 'desc'>('desc');
   const [playlogPage, setPlaylogPage] = useState<number>(1);
+  const [draggingPlaylogId, setDraggingPlaylogId] = useState<number | null>(null);
   const [playlogModalOpen, setPlaylogModalOpen] = useState<boolean>(false);
   const [editingPlaylog, setEditingPlaylog] = useState<CachedGamePlaylog | null>(null);
   const [preselectedGameForPlaylog, setPreselectedGameForPlaylog] =
@@ -279,7 +289,7 @@ export const App: React.FC = () => {
 
       return [...items].sort((a, b) => {
         if (field === 'title') {
-          return getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' }) * mult;
+          return collator.compare(getLabel(a), getLabel(b)) * mult;
         }
         if (field === 'linkedGame') {
           const ga = a.game?.title ?? '';
@@ -287,10 +297,8 @@ export const App: React.FC = () => {
           if (!ga && !gb) return 0;
           if (!ga) return 1;
           if (!gb) return -1;
-          const cmp = ga.localeCompare(gb, locale, { sensitivity: 'base' }) * mult;
-          return cmp !== 0
-            ? cmp
-            : getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          const cmp = collator.compare(ga, gb) * mult;
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'language') {
           const la = a.languageRaw ?? '';
@@ -298,10 +306,8 @@ export const App: React.FC = () => {
           if (!la && !lb) return 0;
           if (!la) return 1;
           if (!lb) return -1;
-          const cmp = la.localeCompare(lb, locale, { sensitivity: 'base' }) * mult;
-          return cmp !== 0
-            ? cmp
-            : getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          const cmp = collator.compare(la, lb) * mult;
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'nfcType') {
           const ta = a.nfcType?.name ?? '';
@@ -309,7 +315,7 @@ export const App: React.FC = () => {
           if (!ta && !tb) return 0;
           if (!ta) return 1;
           if (!tb) return -1;
-          return ta.localeCompare(tb, locale, { sensitivity: 'base' }) * mult;
+          return collator.compare(ta, tb) * mult;
         }
         if (field === 'nfcSeries') {
           const sa = a.nfcSeries?.name ?? '';
@@ -317,19 +323,19 @@ export const App: React.FC = () => {
           if (!sa && !sb) return 0;
           if (!sa) return 1;
           if (!sb) return -1;
-          return sa.localeCompare(sb, locale, { sensitivity: 'base' }) * mult;
+          return collator.compare(sa, sb) * mult;
         }
         if (field === 'includedWithConsole') {
           const ia = a.includedWithConsole ? 1 : 0;
           const ib = b.includedWithConsole ? 1 : 0;
           if (ia !== ib) return (ia - ib) * mult;
-          return getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          return collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'includedWithGame') {
           const ia = a.includedWithGame ? 1 : 0;
           const ib = b.includedWithGame ? 1 : 0;
           if (ia !== ib) return (ia - ib) * mult;
-          return getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          return collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'platform') {
           const pa = a.platform?.abbreviation ?? a.nfcType?.name ?? '';
@@ -337,10 +343,8 @@ export const App: React.FC = () => {
           if (!pa && !pb) return 0;
           if (!pa) return 1;
           if (!pb) return -1;
-          const cmp = pa.localeCompare(pb, locale, { sensitivity: 'base' }) * mult;
-          return cmp !== 0
-            ? cmp
-            : getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          const cmp = collator.compare(pa, pb) * mult;
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'market') {
           const ma = a.market?.code ?? '';
@@ -348,16 +352,20 @@ export const App: React.FC = () => {
           if (!ma && !mb) return 0;
           if (!ma) return 1;
           if (!mb) return -1;
-          const cmp = ma.localeCompare(mb, locale, { sensitivity: 'base' }) * mult;
-          return cmp !== 0
-            ? cmp
-            : getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          const cmp = collator.compare(ma, mb) * mult;
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
+        }
+        if (field === 'ownershipType') {
+          const oa = a.ownershipType ?? 'physical';
+          const ob = b.ownershipType ?? 'physical';
+          const cmp = collator.compare(oa, ob) * mult;
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'isSpecialEdition') {
           const ea = a.isSpecialEdition ? 1 : 0;
           const eb = b.isSpecialEdition ? 1 : 0;
           if (ea !== eb) return (ea - eb) * mult;
-          return getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          return collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'purchaseDate') {
           const da = a.purchaseDate ?? '';
@@ -366,9 +374,7 @@ export const App: React.FC = () => {
           if (!da) return 1;
           if (!db) return -1;
           const cmp = da.localeCompare(db) * mult;
-          return cmp !== 0
-            ? cmp
-            : getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'store') {
           const sa = a.store?.name ?? '';
@@ -376,10 +382,8 @@ export const App: React.FC = () => {
           if (!sa && !sb) return 0;
           if (!sa) return 1;
           if (!sb) return -1;
-          const cmp = sa.localeCompare(sb, locale, { sensitivity: 'base' }) * mult;
-          return cmp !== 0
-            ? cmp
-            : getLabel(a).localeCompare(getLabel(b), locale, { sensitivity: 'base' });
+          const cmp = collator.compare(sa, sb) * mult;
+          return cmp !== 0 ? cmp : collator.compare(getLabel(a), getLabel(b));
         }
         if (field === 'condition') {
           const ca = a.condition?.gradeOrder ?? a.condition?.id ?? a.conditionId ?? null;
@@ -559,16 +563,22 @@ export const App: React.FC = () => {
     lookupMaps,
   ]);
 
-  // Reactive client-side sorting & Collector's Edition filtering across the FULL category
+  // Reactive client-side sorting, Digital filter & Collector's Edition filtering across the FULL category
   const allSortedCategoryItems = useMemo(() => {
     let filtered = categoryItems;
-    if (selectedCategory === 'games' && onlyCollectorsEdition) {
-      filtered = filtered.filter((item) => Boolean(item.isSpecialEdition));
+    if (selectedCategory === 'games') {
+      if (!showDigital) {
+        filtered = filtered.filter((item) => (item.ownershipType ?? 'physical') === 'physical');
+      }
+      if (onlyCollectorsEdition) {
+        filtered = filtered.filter((item) => Boolean(item.isSpecialEdition));
+      }
     }
     return sortItemsClientSide(filtered, sortBy, sortDir);
   }, [
     categoryItems,
     selectedCategory,
+    showDigital,
     onlyCollectorsEdition,
     sortItemsClientSide,
     sortBy,
@@ -650,6 +660,7 @@ export const App: React.FC = () => {
     const latestPurchaseByGame = new Map<number, string>();
     for (const e of gameEntries) {
       if (!includeFamily && e.isFamilyShared) continue;
+      if (!showDigital && (e.ownershipType ?? 'physical') !== 'physical') continue;
       const list = entriesByGame.get(e.gameId) ?? [];
       list.push(e);
       entriesByGame.set(e.gameId, list);
@@ -696,24 +707,24 @@ export const App: React.FC = () => {
       if (storeSortBy === 'launchDate') {
         const da = a.releaseDateEu || a.releaseDateUs || a.releaseDateJp || '';
         const db = b.releaseDateEu || b.releaseDateUs || b.releaseDateJp || '';
-        if (!da && !db) return titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+        if (!da && !db) return collator.compare(titleA, titleB);
         if (!da) return 1;
         if (!db) return -1;
         const cmp = da.localeCompare(db) * mult;
-        return cmp !== 0 ? cmp : titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+        return cmp !== 0 ? cmp : collator.compare(titleA, titleB);
       }
 
       if (storeSortBy === 'lastBought') {
         const pa = latestPurchaseByGame.get(a.id) ?? '';
         const pb = latestPurchaseByGame.get(b.id) ?? '';
-        if (!pa && !pb) return titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+        if (!pa && !pb) return collator.compare(titleA, titleB);
         if (!pa) return 1;
         if (!pb) return -1;
         const cmp = pa.localeCompare(pb) * mult;
-        return cmp !== 0 ? cmp : titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+        return cmp !== 0 ? cmp : collator.compare(titleA, titleB);
       }
 
-      return titleA.localeCompare(titleB, locale, { sensitivity: 'base' }) * mult;
+      return collator.compare(titleA, titleB) * mult;
     });
 
     return sortedCandidates.slice(0, 24).map((game) => {
@@ -777,6 +788,7 @@ export const App: React.FC = () => {
     storeSortBy,
     storeSortDir,
     includeFamily,
+    showDigital,
     locale,
   ]);
 
@@ -900,6 +912,85 @@ export const App: React.FC = () => {
     []
   );
 
+  // Memoized filter & sort for DB -> Videogames (reused by both table render and visible cover resolver)
+  const catalogFilteredGames = useMemo(() => {
+    const q = deferredCatalogQuery.trim().toLowerCase();
+    const mult = catalogSortDir === 'desc' ? -1 : 1;
+    const { platMap, genreMap, seriesMap } = lookupMaps;
+
+    const filtered = catalogGames.filter((g) => {
+      if (catalogPlatformFilter && g.originalPlatformId !== Number(catalogPlatformFilter)) {
+        return false;
+      }
+      if (!q) return true;
+      const displayTitle = g.localizedTitles?.[locale] ?? g.title;
+      return (
+        displayTitle.toLowerCase().includes(q) ||
+        g.title.toLowerCase().includes(q) ||
+        (g.shortCode?.toLowerCase().includes(q) ?? false)
+      );
+    });
+
+    return filtered.sort((a, b) => {
+      const titleA = a.localizedTitles?.[locale] ?? a.title;
+      const titleB = b.localizedTitles?.[locale] ?? b.title;
+      if (catalogSortBy === 'shortCode') {
+        const sa = a.shortCode ?? '';
+        const sb = b.shortCode ?? '';
+        if (!sa && !sb) return 0;
+        if (!sa) return 1;
+        if (!sb) return -1;
+        return collator.compare(sa, sb) * mult;
+      }
+      if (catalogSortBy === 'platform') {
+        const pa = a.originalPlatformId ? platMap.get(a.originalPlatformId)?.abbreviation ?? '' : '';
+        const pb = b.originalPlatformId ? platMap.get(b.originalPlatformId)?.abbreviation ?? '' : '';
+        if (!pa && !pb) return 0;
+        if (!pa) return 1;
+        if (!pb) return -1;
+        return collator.compare(pa, pb) * mult;
+      }
+      if (catalogSortBy === 'genre') {
+        const ga = a.genreId
+          ? (locale === 'en' ? genreMap.get(a.genreId)?.nameEn : genreMap.get(a.genreId)?.nameEs) ?? ''
+          : '';
+        const gb = b.genreId
+          ? (locale === 'en' ? genreMap.get(b.genreId)?.nameEn : genreMap.get(b.genreId)?.nameEs) ?? ''
+          : '';
+        if (!ga && !gb) return 0;
+        if (!ga) return 1;
+        if (!gb) return -1;
+        return collator.compare(ga, gb) * mult;
+      }
+      if (catalogSortBy === 'series') {
+        const sa = a.seriesId ? seriesMap.get(a.seriesId)?.name ?? '' : '';
+        const sb = b.seriesId ? seriesMap.get(b.seriesId)?.name ?? '' : '';
+        if (!sa && !sb) return 0;
+        if (!sa) return 1;
+        if (!sb) return -1;
+        return collator.compare(sa, sb) * mult;
+      }
+      if (catalogSortBy === 'releaseDateEu') {
+        const da = a.releaseDateEu ?? '';
+        const db = b.releaseDateEu ?? '';
+        if (!da && !db) return 0;
+        if (!da) return 1;
+        if (!db) return -1;
+        return da.localeCompare(db) * mult;
+      }
+      return collator.compare(titleA, titleB) * mult;
+    });
+  }, [
+    catalogGames,
+    deferredCatalogQuery,
+    catalogPlatformFilter,
+    catalogSortBy,
+    catalogSortDir,
+    locale,
+    lookupMaps,
+    collator,
+  ]);
+
   // Automatic On-Demand Cover Resolution for games currently visible on screen
   useEffect(() => {
     if (!isOnline || catalogGames.length === 0) return;
@@ -914,70 +1005,8 @@ export const App: React.FC = () => {
         .filter((it) => it.game && !it.game.coverUrl && !attemptedCoverIdsRef.current.has(it.game.id))
         .map((it) => it.game.id);
     } else if (activeTab === 'catalog' && catalogSubTab === 'games') {
-      const q = deferredCatalogQuery.trim().toLowerCase();
-      const mult = catalogSortDir === 'desc' ? -1 : 1;
-      const { platMap, genreMap, seriesMap } = lookupMaps;
-      const sortedCatalogGames = [...catalogGames]
-        .filter((g) => {
-          if (catalogPlatformFilter && g.originalPlatformId !== Number(catalogPlatformFilter)) {
-            return false;
-          }
-          if (!q) return true;
-          const displayTitle = g.localizedTitles?.[locale] ?? g.title;
-          return (
-            displayTitle.toLowerCase().includes(q) ||
-            g.title.toLowerCase().includes(q) ||
-            (g.shortCode?.toLowerCase().includes(q) ?? false)
-          );
-        })
-        .sort((a, b) => {
-          const titleA = a.localizedTitles?.[locale] ?? a.title;
-          const titleB = b.localizedTitles?.[locale] ?? b.title;
-          if (catalogSortBy === 'shortCode') {
-            const sa = a.shortCode ?? '';
-            const sb = b.shortCode ?? '';
-            if (!sa && !sb) return 0;
-            if (!sa) return 1;
-            if (!sb) return -1;
-            return sa.localeCompare(sb, locale) * mult;
-          }
-          if (catalogSortBy === 'platform') {
-            const pa = a.originalPlatformId ? platMap.get(a.originalPlatformId)?.abbreviation ?? '' : '';
-            const pb = b.originalPlatformId ? platMap.get(b.originalPlatformId)?.abbreviation ?? '' : '';
-            if (!pa && !pb) return 0;
-            if (!pa) return 1;
-            if (!pb) return -1;
-            return pa.localeCompare(pb, locale) * mult;
-          }
-          if (catalogSortBy === 'genre') {
-            const ga = a.genreId ? (locale === 'en' ? genreMap.get(a.genreId)?.nameEn : genreMap.get(a.genreId)?.nameEs) ?? '' : '';
-            const gb = b.genreId ? (locale === 'en' ? genreMap.get(b.genreId)?.nameEn : genreMap.get(b.genreId)?.nameEs) ?? '' : '';
-            if (!ga && !gb) return 0;
-            if (!ga) return 1;
-            if (!gb) return -1;
-            return ga.localeCompare(gb, locale) * mult;
-          }
-          if (catalogSortBy === 'series') {
-            const sa = a.seriesId ? seriesMap.get(a.seriesId)?.name ?? '' : '';
-            const sb = b.seriesId ? seriesMap.get(b.seriesId)?.name ?? '' : '';
-            if (!sa && !sb) return 0;
-            if (!sa) return 1;
-            if (!sb) return -1;
-            return sa.localeCompare(sb, locale) * mult;
-          }
-          if (catalogSortBy === 'releaseDateEu') {
-            const da = a.releaseDateEu ?? '';
-            const db = b.releaseDateEu ?? '';
-            if (!da && !db) return 0;
-            if (!da) return 1;
-            if (!db) return -1;
-            return da.localeCompare(db) * mult;
-          }
-          return titleA.localeCompare(titleB, locale, { sensitivity: 'base' }) * mult;
-        });
-
       const start = (catalogPage - 1) * pageSize;
-      visibleGameIds = sortedCatalogGames
+      visibleGameIds = catalogFilteredGames
         .slice(start, start + pageSize)
         .filter((g) => !g.coverUrl && !attemptedCoverIdsRef.current.has(g.id))
         .map((g) => g.id);
@@ -1009,16 +1038,11 @@ export const App: React.FC = () => {
     catalogSubTab,
     catalogPage,
     pageSize,
-    deferredCatalogQuery,
-    catalogPlatformFilter,
-    catalogSortBy,
-    catalogSortDir,
-    locale,
-    lookupMaps,
+    catalogFilteredGames,
     storeResults,
     sortedCategoryItems,
     isOnline,
-    catalogGames,
+    catalogGames.length,
     applyResolvedCovers,
   ]);
 
@@ -1243,26 +1267,12 @@ export const App: React.FC = () => {
 
               {/* Search & Platform Filter Bar */}
               <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    type="text"
-                    value={storeQuery}
-                    onChange={(e) => setStoreQuery(e.target.value)}
-                    placeholder={t('storeMode.searchPlaceholder')}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                  />
-                  {storeQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setStoreQuery('')}
-                      aria-label="Clear search"
-                      className="absolute right-2.5 top-2.5 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
+                <SearchInput
+                  value={storeQuery}
+                  onChange={setStoreQuery}
+                  placeholder={t('storeMode.searchPlaceholder')}
+                  inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                />
                 <select
                   value={storePlatformId}
                   onChange={(e) => setStorePlatformId(e.target.value ? Number(e.target.value) : '')}
@@ -1306,6 +1316,15 @@ export const App: React.FC = () => {
                     )}
                   </button>
                 </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 select-none hover:border-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={showDigital}
+                    onChange={(e) => setShowDigital(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-600 accent-indigo-500"
+                  />
+                  <span>{t('toggles.showDigital')}</span>
+                </label>
               </div>
             </div>
 
@@ -1458,10 +1477,37 @@ export const App: React.FC = () => {
                                     {t('fields.familyShared')}
                                   </span>
                                 )}
+                                {copy.ownershipType && copy.ownershipType !== 'physical' && (
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                      copy.ownershipType === 'subscription'
+                                        ? 'bg-sky-500/20 text-sky-300'
+                                        : 'bg-cyan-500/20 text-cyan-300'
+                                    }`}
+                                  >
+                                    {t(`fields.ownershipTypes.${copy.ownershipType}`)}
+                                  </span>
+                                )}
                               </div>
-                              <span className="font-mono font-semibold text-emerald-400">
-                                {formatPrice(copy.price)}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-semibold text-emerald-400">
+                                  {formatPrice(copy.price)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCategory('games');
+                                    setEditingCollectionItem(copy);
+                                    setSelectedGameForModal(item.game);
+                                    setFormMode('collection-item');
+                                    setFormModalOpen(true);
+                                  }}
+                                  title={t('forms.editCollectionItem')}
+                                  className="rounded-md border border-slate-700/80 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                >
+                                  <Edit3 className="h-3 w-3" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -1562,26 +1608,11 @@ export const App: React.FC = () => {
             {/* Filter & Action Toolbar */}
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-1 flex-col gap-2 sm:flex-row">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-                  <input
-                    type="text"
-                    value={explorerQuery}
-                    onChange={(e) => setExplorerQuery(e.target.value)}
-                    placeholder={t('storeMode.searchPlaceholder')}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-9 py-2 text-sm text-white"
-                  />
-                  {explorerQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setExplorerQuery('')}
-                      aria-label="Clear search"
-                      className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
+                <SearchInput
+                  value={explorerQuery}
+                  onChange={setExplorerQuery}
+                  placeholder={t('storeMode.searchPlaceholder')}
+                />
                 {['games', 'platforms', 'controllers', 'accessories', 'steelbooks'].includes(
                   selectedCategory
                 ) && (
@@ -1601,17 +1632,31 @@ export const App: React.FC = () => {
                   </select>
                 )}
                 {selectedCategory === 'games' && (
-                  <button
-                    type="button"
-                    onClick={() => setOnlyCollectorsEdition((v) => !v)}
-                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                      onlyCollectorsEdition
-                        ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
-                        : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    ★ {onlyCollectorsEdition ? t('fields.onlyCollectors') : t('fields.allEditions')}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyCollectorsEdition((v) => !v)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        onlyCollectorsEdition
+                          ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                          : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      ★ {onlyCollectorsEdition ? t('fields.onlyCollectors') : t('fields.allEditions')}
+                    </button>
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 select-none hover:border-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={showDigital}
+                        onChange={(e) => {
+                          setShowDigital(e.target.checked);
+                          setExplorerPage(1);
+                        }}
+                        className="h-3.5 w-3.5 rounded border-slate-600 accent-indigo-500"
+                      />
+                      <span>{t('toggles.showDigital')}</span>
+                    </label>
+                  </div>
                 )}
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -1747,6 +1792,18 @@ export const App: React.FC = () => {
                             {renderSortIcon('isSpecialEdition')}
                           </button>
                         </th>
+                        {showDigital && (
+                          <th className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSort('ownershipType')}
+                              className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
+                            >
+                              <span>{t('fields.ownershipType')}</span>
+                              {renderSortIcon('ownershipType')}
+                            </button>
+                          </th>
+                        )}
                       </>
                     )}
 
@@ -1954,6 +2011,21 @@ export const App: React.FC = () => {
                                 </span>
                               )}
                             </td>
+                            {showDigital && (
+                              <td className="px-4 py-3">
+                                <span
+                                  className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                                    (item.ownershipType ?? 'physical') === 'subscription'
+                                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                                      : (item.ownershipType ?? 'physical') === 'digital'
+                                      ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
+                                      : 'border-slate-700 bg-slate-800/70 text-slate-300'
+                                  }`}
+                                >
+                                  {t(`fields.ownershipTypes.${item.ownershipType ?? 'physical'}`)}
+                                </span>
+                              </td>
+                            )}
                           </>
                         )}
 
@@ -2105,6 +2177,12 @@ export const App: React.FC = () => {
               );
             })
             .sort((a, b) => {
+              if (playlogSortBy === 'manual') {
+                const oa = a.sortOrder ?? 0;
+                const ob = b.sortOrder ?? 0;
+                if (oa !== ob) return oa - ob;
+                return a.id - b.id;
+              }
               if (playlogSortBy === 'status') {
                 const diff = (statusOrder[a.status] - statusOrder[b.status]) * mult;
                 return diff !== 0
@@ -2181,6 +2259,57 @@ export const App: React.FC = () => {
             (playlogPage - 1) * pageSize,
             playlogPage * pageSize
           );
+
+          const canManualReorder = playlogStatusFilter !== 'all' && playlogSortBy === 'manual';
+
+          const persistPlaylogOrder = async (orderedIds: number[]) => {
+            if (orderedIds.length === 0) return;
+            const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+            setLookups((prev) => {
+              if (!prev) return prev;
+              const nextPlaylogs = (prev.playlogs ?? []).map((p) =>
+                orderMap.has(p.id) ? { ...p, sortOrder: orderMap.get(p.id)! } : p
+              );
+              const nextBundle = { ...prev, playlogs: nextPlaylogs };
+              offlineDb.lookupBundles.put(nextBundle).catch(() => {});
+              return nextBundle;
+            });
+            try {
+              await fetch('/api/v1/playlogs/reorder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderedIds }),
+              });
+            } catch {
+              // Offline fallback already updated local IndexedDB
+            }
+          };
+
+          const movePlaylogItem = async (
+            playlogId: number,
+            action: 'top' | 'up' | 'down' | number
+          ) => {
+            const currentIds = enrichedPlaylogs.map((x) => x.id);
+            const fromIdx = currentIds.indexOf(playlogId);
+            if (fromIdx === -1) return;
+
+            const nextIds = [...currentIds];
+            const [moved] = nextIds.splice(fromIdx, 1);
+
+            if (action === 'top') {
+              nextIds.unshift(moved);
+            } else if (action === 'up') {
+              nextIds.splice(Math.max(0, fromIdx - 1), 0, moved);
+            } else if (action === 'down') {
+              nextIds.splice(Math.min(nextIds.length, fromIdx + 1), 0, moved);
+            } else if (typeof action === 'number') {
+              const targetIdx = nextIds.indexOf(action);
+              if (targetIdx === -1) return;
+              nextIds.splice(targetIdx, 0, moved);
+            }
+
+            await persistPlaylogOrder(nextIds);
+          };
 
           const togglePlaylogSort = (
             field:
@@ -2259,6 +2388,8 @@ export const App: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setPlaylogStatusFilter('all');
+                      setPlaylogSortBy('startedDate');
+                      setPlaylogSortDir('desc');
                       setPlaylogPage(1);
                     }}
                     className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
@@ -2275,6 +2406,8 @@ export const App: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setPlaylogStatusFilter(st);
+                        setPlaylogSortBy('manual');
+                        setPlaylogSortDir('asc');
                         setPlaylogPage(1);
                       }}
                       className={`whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
@@ -2290,32 +2423,14 @@ export const App: React.FC = () => {
 
                 {/* Search & Platform Filter Bar */}
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-                    <input
-                      type="text"
-                      value={playlogQuery}
-                      onChange={(e) => {
-                        setPlaylogQuery(e.target.value);
-                        setPlaylogPage(1);
-                      }}
-                      placeholder={t('storeMode.searchPlaceholder')}
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-9 py-2 text-sm text-white"
-                    />
-                    {playlogQuery && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPlaylogQuery('');
-                          setPlaylogPage(1);
-                        }}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                  <SearchInput
+                    value={playlogQuery}
+                    onChange={(val) => {
+                      setPlaylogQuery(val);
+                      setPlaylogPage(1);
+                    }}
+                    placeholder={t('storeMode.searchPlaceholder')}
+                  />
                   <select
                     value={playlogPlatformId}
                     onChange={(e) => {
@@ -2337,6 +2452,18 @@ export const App: React.FC = () => {
                         </option>
                       ))}
                   </select>
+                  {playlogStatusFilter !== 'all' && playlogSortBy !== 'manual' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaylogSortBy('manual');
+                        setPlaylogSortDir('asc');
+                      }}
+                      className="rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/25 whitespace-nowrap"
+                    >
+                      {t('backlog.resetManualOrder')}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2430,9 +2557,39 @@ export const App: React.FC = () => {
                       </tr>
                     ) : (
                       paginatedPlaylogs.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-800/40">
+                        <tr
+                          key={item.id}
+                          draggable={canManualReorder}
+                          onDragStart={() => setDraggingPlaylogId(item.id)}
+                          onDragOver={(e) => {
+                            if (canManualReorder) e.preventDefault();
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (
+                              canManualReorder &&
+                              draggingPlaylogId !== null &&
+                              draggingPlaylogId !== item.id
+                            ) {
+                              movePlaylogItem(draggingPlaylogId, item.id);
+                            }
+                            setDraggingPlaylogId(null);
+                          }}
+                          onDragEnd={() => setDraggingPlaylogId(null)}
+                          className={`hover:bg-slate-800/40 ${
+                            draggingPlaylogId === item.id ? 'opacity-40 bg-indigo-950/30' : ''
+                          }`}
+                        >
                           <td className="px-4 py-3 font-semibold text-white">
                             <div className="flex items-center gap-3">
+                              {canManualReorder && (
+                                <span
+                                  title={t('backlog.manualOrder')}
+                                  className="cursor-grab text-slate-500 hover:text-slate-300 active:cursor-grabbing"
+                                >
+                                  <GripVertical className="h-4 w-4" />
+                                </span>
+                              )}
                               <GameCoverThumbnail
                                 gameId={item.gameId}
                                 title={item.displayTitle}
@@ -2508,17 +2665,47 @@ export const App: React.FC = () => {
                             )}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingPlaylog(item);
-                                setPreselectedGameForPlaylog(item.game ?? null);
-                                setPlaylogModalOpen(true);
-                              }}
-                              className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1">
+                              {canManualReorder && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => movePlaylogItem(item.id, 'top')}
+                                    title={t('backlog.moveToTop')}
+                                    className="rounded-lg border border-slate-700 p-1 text-indigo-400 hover:bg-slate-800 hover:text-indigo-300"
+                                  >
+                                    <ArrowUpToLine className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => movePlaylogItem(item.id, 'up')}
+                                    title={t('backlog.moveUp')}
+                                    className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => movePlaylogItem(item.id, 'down')}
+                                    title={t('backlog.moveDown')}
+                                    className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPlaylog(item);
+                                  setPreselectedGameForPlaylog(item.game ?? null);
+                                  setPlaylogModalOpen(true);
+                                }}
+                                className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -2657,26 +2844,11 @@ export const App: React.FC = () => {
               {/* Filter & Quick-Add Header */}
               <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-1 flex-col gap-2 sm:flex-row">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-                    <input
-                      type="text"
-                      value={catalogQuery}
-                      onChange={(e) => setCatalogQuery(e.target.value)}
-                      placeholder={t('storeMode.searchPlaceholder')}
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-10 pr-9 py-2 text-sm text-white"
-                    />
-                    {catalogQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setCatalogQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                  <SearchInput
+                    value={catalogQuery}
+                    onChange={setCatalogQuery}
+                    placeholder={t('storeMode.searchPlaceholder')}
+                  />
                   {catalogSubTab === 'games' && (
                     <select
                       value={catalogPlatformFilter}
@@ -2915,66 +3087,9 @@ export const App: React.FC = () => {
                 )}
               </div>
 
-              {/* 1. GAMES CATALOG TABLE (2,565 titles) */}
+              {/* 1. GAMES CATALOG TABLE (2,565+ titles) */}
               {catalogSubTab === 'games' && (() => {
-                const filtered = catalogGames
-                  .filter((g) => {
-                    if (catalogPlatformFilter && g.originalPlatformId !== Number(catalogPlatformFilter)) {
-                      return false;
-                    }
-                    if (!q) return true;
-                    const displayTitle = g.localizedTitles?.[locale] ?? g.title;
-                    return (
-                      displayTitle.toLowerCase().includes(q) ||
-                      g.title.toLowerCase().includes(q) ||
-                      (g.shortCode?.toLowerCase().includes(q) ?? false)
-                    );
-                  })
-                  .sort((a, b) => {
-                    const titleA = a.localizedTitles?.[locale] ?? a.title;
-                    const titleB = b.localizedTitles?.[locale] ?? b.title;
-                    if (catalogSortBy === 'shortCode') {
-                      const sa = a.shortCode ?? '';
-                      const sb = b.shortCode ?? '';
-                      if (!sa && !sb) return 0;
-                      if (!sa) return 1;
-                      if (!sb) return -1;
-                      return sa.localeCompare(sb, locale) * mult;
-                    }
-                    if (catalogSortBy === 'platform') {
-                      const pa = a.originalPlatformId ? platMap.get(a.originalPlatformId)?.abbreviation ?? '' : '';
-                      const pb = b.originalPlatformId ? platMap.get(b.originalPlatformId)?.abbreviation ?? '' : '';
-                      if (!pa && !pb) return 0;
-                      if (!pa) return 1;
-                      if (!pb) return -1;
-                      return pa.localeCompare(pb, locale) * mult;
-                    }
-                    if (catalogSortBy === 'genre') {
-                      const ga = a.genreId ? (locale === 'en' ? genreMap.get(a.genreId)?.nameEn : genreMap.get(a.genreId)?.nameEs) ?? '' : '';
-                      const gb = b.genreId ? (locale === 'en' ? genreMap.get(b.genreId)?.nameEn : genreMap.get(b.genreId)?.nameEs) ?? '' : '';
-                      if (!ga && !gb) return 0;
-                      if (!ga) return 1;
-                      if (!gb) return -1;
-                      return ga.localeCompare(gb, locale) * mult;
-                    }
-                    if (catalogSortBy === 'series') {
-                      const sa = a.seriesId ? seriesMap.get(a.seriesId)?.name ?? '' : '';
-                      const sb = b.seriesId ? seriesMap.get(b.seriesId)?.name ?? '' : '';
-                      if (!sa && !sb) return 0;
-                      if (!sa) return 1;
-                      if (!sb) return -1;
-                      return sa.localeCompare(sb, locale) * mult;
-                    }
-                    if (catalogSortBy === 'releaseDateEu') {
-                      const da = a.releaseDateEu ?? '';
-                      const db = b.releaseDateEu ?? '';
-                      if (!da && !db) return 0;
-                      if (!da) return 1;
-                      if (!db) return -1;
-                      return da.localeCompare(db) * mult;
-                    }
-                    return titleA.localeCompare(titleB, locale, { sensitivity: 'base' }) * mult;
-                  });
+                const filtered = catalogFilteredGames;
 
                 const paginatedGames = filtered.slice(
                   (catalogPage - 1) * pageSize,

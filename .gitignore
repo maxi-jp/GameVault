@@ -6,3 +6,5 @@ apps/api/data/covers/
 *.log
 .env
 .env.local
+Videojuegos.accdb
+jueguis-wip.json

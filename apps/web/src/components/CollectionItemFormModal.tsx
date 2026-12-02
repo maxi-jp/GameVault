@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Plus, Edit3, Globe, Calendar } from 'lucide-react';
 import { GameCoverThumbnail } from './GameCoverThumbnail.js';
-import type { CollectionCategory } from '@videogames-db/shared';
+import type { CollectionCategory, OwnershipType } from '@videogames-db/shared';
+import { OWNERSHIP_TYPES } from '@videogames-db/shared';
 import {
   offlineDb,
   type CachedCatalogGame,
@@ -88,6 +89,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   const [isFamilyShared, setIsFamilyShared] = useState(false);
   const [includedWithConsole, setIncludedWithConsole] = useState(false);
   const [includedWithGame, setIncludedWithGame] = useState(false);
+  const [ownershipType, setOwnershipType] = useState<OwnershipType>('physical');
   const [languageRaw, setLanguageRaw] = useState('español');
   const [nfcTypeId, setNfcTypeId] = useState<number | ''>('');
   const [nfcSeriesId, setNfcSeriesId] = useState<number | ''>('');
@@ -134,6 +136,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setStoreId(editingItem.storeId ?? editingItem.store?.id ?? '');
       setMarketId(editingItem.marketId ?? editingItem.market?.id ?? '');
       setConditionId(editingItem.conditionId ?? editingItem.condition?.id ?? '');
+      setOwnershipType(editingItem.ownershipType ?? 'physical');
       setIsSpecialEdition(Boolean(editingItem.isSpecialEdition));
       setIsFamilyShared(Boolean(editingItem.isFamilyShared));
       setIncludedWithConsole(Boolean(editingItem.includedWithConsole));
@@ -292,6 +295,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           storeId: storeId ? Number(storeId) : null,
           marketId: marketId ? Number(marketId) : null,
           conditionId: conditionId ? Number(conditionId) : null,
+          ownershipType,
           isSpecialEdition,
           isFamilyShared,
           barcode: barcode || null,
@@ -867,6 +871,25 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                   </div>
                 )}
               </div>
+
+              {category === 'games' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">
+                    {t('fields.ownershipType')}
+                  </label>
+                  <select
+                    value={ownershipType}
+                    onChange={(e) => setOwnershipType(e.target.value as OwnershipType)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    {OWNERSHIP_TYPES.map((ot) => (
+                      <option key={ot} value={ot}>
+                        {t(`fields.ownershipTypes.${ot}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {category === 'guides' && (
                 <div>

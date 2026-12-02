@@ -166,6 +166,7 @@ CREATE TABLE IF NOT EXISTS game_entries (
   price NUMERIC(10, 2),
   store_id INTEGER REFERENCES stores(id),
   market_id INTEGER REFERENCES markets(id),
+  ownership_type TEXT NOT NULL DEFAULT 'physical',
   is_special_edition BOOLEAN NOT NULL DEFAULT FALSE,
   is_family_shared BOOLEAN NOT NULL DEFAULT FALSE,
   condition_id INTEGER REFERENCES conditions(id),
@@ -175,6 +176,7 @@ CREATE TABLE IF NOT EXISTS game_entries (
 
 CREATE INDEX IF NOT EXISTS idx_game_entries_user_game ON game_entries(user_id, game_id);
 CREATE INDEX IF NOT EXISTS idx_game_entries_user_platform ON game_entries(user_id, platform_id);
+ALTER TABLE game_entries ADD COLUMN IF NOT EXISTS ownership_type TEXT NOT NULL DEFAULT 'physical';
 
 CREATE TABLE IF NOT EXISTS platform_entries (
   id SERIAL PRIMARY KEY,
@@ -296,9 +298,12 @@ CREATE TABLE IF NOT EXISTS game_playlogs (
   hours_played NUMERIC(7, 1),
   score NUMERIC(4, 1),
   comments TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE game_playlogs ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS processed_mutations (
   client_mutation_id TEXT PRIMARY KEY,

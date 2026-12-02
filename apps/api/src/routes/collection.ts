@@ -16,6 +16,7 @@ export type SortField =
   | 'platform'
   | 'market'
   | 'isSpecialEdition'
+  | 'ownershipType'
   | 'language'
   | 'linkedGame'
   | 'nfcType'
@@ -98,6 +99,14 @@ export function sortCollectionItems(items: any[], sortBy?: string, sortDir?: str
       const eb = b.isSpecialEdition ? 1 : 0;
       if (ea !== eb) return (ea - eb) * dir;
       return getPrimaryLabel(a).localeCompare(getPrimaryLabel(b), 'es', { sensitivity: 'base' });
+    }
+    if (sortBy === 'ownershipType') {
+      const oa = a.ownershipType ?? 'physical';
+      const ob = b.ownershipType ?? 'physical';
+      const cmp = oa.localeCompare(ob, 'es', { sensitivity: 'base' }) * dir;
+      return cmp !== 0
+        ? cmp
+        : getPrimaryLabel(a).localeCompare(getPrimaryLabel(b), 'es', { sensitivity: 'base' });
     }
     if (sortBy === 'purchaseDate') {
       const da = a.purchaseDate ?? '';
@@ -625,6 +634,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           storeId: d.storeId ?? null,
           marketId: d.marketId ?? null,
           conditionId: d.conditionId ?? null,
+          ownershipType: d.ownershipType ?? 'physical',
           isSpecialEdition: d.isSpecialEdition ?? false,
           isFamilyShared: d.isFamilyShared ?? false,
           barcode: d.barcode ?? null,
@@ -842,6 +852,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             : {}),
           ...(body.conditionId !== undefined
             ? { conditionId: body.conditionId ? Number(body.conditionId) : null }
+            : {}),
+          ...(body.ownershipType !== undefined
+            ? { ownershipType: String(body.ownershipType) }
             : {}),
           ...(body.isSpecialEdition !== undefined
             ? { isSpecialEdition: Boolean(body.isSpecialEdition) }
@@ -1203,6 +1216,16 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     }
     const db = await getDb();
     const d = parsed.data;
+
+    // Place newly logged game at the top of its status list (min sortOrder - 1)
+    const sameStatus = await db
+      .select({ sortOrder: schema.gamePlaylogs.sortOrder })
+      .from(schema.gamePlaylogs)
+      .where(
+        and(eq(schema.gamePlaylogs.userId, jwtUser.id), eq(schema.gamePlaylogs.status, d.status))
+      );
+    const minOrder = sameStatus.reduce((min, r) => Math.min(min, r.sortOrder), 0);
+
     const [created] = await db
       .insert(schema.gamePlaylogs)
       .values({
@@ -1215,6 +1238,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
         hoursPlayed: d.hoursPlayed !== undefined && d.hoursPlayed !== null ? d.hoursPlayed.toFixed(1) : null,
         score: d.score !== undefined && d.score !== null ? d.score.toFixed(1) : null,
         comments: d.comments || null,
+        sortOrder: minOrder - 1,
       })
       .returning();
 
@@ -1225,12 +1249,59 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     });
   });
 
+  app.post('/api/v1/playlogs/reorder', async (request, reply) => {
+    const jwtUser = await authenticateOrDefault(request, reply);
+    const body = request.body as { orderedIds?: number[] };
+    const orderedIds = Array.isArray(body.orderedIds) ? body.orderedIds.map(Number) : [];
+    if (orderedIds.length === 0) {
+      return reply.status(400).send({ error: 'orderedIds array is required' });
+    }
+
+    const db = await getDb();
+    for (let idx = 0; idx < orderedIds.length; idx++) {
+      await db
+        .update(schema.gamePlaylogs)
+        .set({ sortOrder: idx, updatedAt: new Date() })
+        .where(
+          and(
+            eq(schema.gamePlaylogs.id, orderedIds[idx]),
+            eq(schema.gamePlaylogs.userId, jwtUser.id)
+          )
+        );
+    }
+
+    return { reordered: orderedIds.length };
+  });
+
   app.patch('/api/v1/playlogs/:id', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
     const { id } = request.params as { id: string };
     const playlogId = Number(id);
     const body = request.body as Record<string, unknown>;
     const db = await getDb();
+
+    const [existing] = await db
+      .select()
+      .from(schema.gamePlaylogs)
+      .where(
+        and(eq(schema.gamePlaylogs.id, playlogId), eq(schema.gamePlaylogs.userId, jwtUser.id))
+      );
+    if (!existing) return reply.status(404).send({ error: 'Playlog not found' });
+
+    let nextSortOrder: number | undefined;
+    if (body.status !== undefined && String(body.status) !== existing.status) {
+      const sameStatus = await db
+        .select({ sortOrder: schema.gamePlaylogs.sortOrder })
+        .from(schema.gamePlaylogs)
+        .where(
+          and(
+            eq(schema.gamePlaylogs.userId, jwtUser.id),
+            eq(schema.gamePlaylogs.status, String(body.status))
+          )
+        );
+      const minOrder = sameStatus.reduce((min, r) => Math.min(min, r.sortOrder), 0);
+      nextSortOrder = minOrder - 1;
+    }
 
     const toFixedOne = (val: unknown): string | null =>
       val !== undefined && val !== null && val !== '' ? Number(val).toFixed(1) : null;
@@ -1243,6 +1314,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           ? { platformId: body.platformId ? Number(body.platformId) : null }
           : {}),
         ...(body.status !== undefined ? { status: String(body.status) } : {}),
+        ...(nextSortOrder !== undefined ? { sortOrder: nextSortOrder } : {}),
         ...(body.startedDate !== undefined
           ? { startedDate: body.startedDate ? String(body.startedDate) : null }
           : {}),

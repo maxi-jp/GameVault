@@ -74,6 +74,11 @@ export const UserGameOverrideSchema = z.object({
 });
 export type UserGameOverrideInput = z.infer<typeof UserGameOverrideSchema>;
 
+export const OwnershipTypeSchema = z.enum(['physical', 'digital', 'subscription']);
+export type OwnershipType = z.infer<typeof OwnershipTypeSchema>;
+
+export const OWNERSHIP_TYPES: OwnershipType[] = ['physical', 'digital', 'subscription'];
+
 export const CreateGameEntrySchema = z.object({
   gameId: z.number().int(),
   platformId: z.number().int().nullable().optional(),
@@ -82,6 +87,7 @@ export const CreateGameEntrySchema = z.object({
   storeId: z.number().int().nullable().optional(),
   marketId: z.number().int().nullable().optional(),
   conditionId: z.number().int().nullable().optional(),
+  ownershipType: OwnershipTypeSchema.optional().default('physical'),
   isSpecialEdition: z.boolean().optional().default(false),
   isFamilyShared: z.boolean().optional().default(false),
   barcode: z.string().max(64).nullable().optional(),
