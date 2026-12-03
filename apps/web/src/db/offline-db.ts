@@ -60,6 +60,17 @@ export interface CachedGamePlaylog {
   sortOrder?: number;
 }
 
+export interface CachedWantedGame {
+  id: number;
+  name: string;
+  platformId: number | null;
+  maxPrice: number | null;
+  gameId: number | null;
+  addedDate?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface CachedLookupBundle {
   id: string;
   syncedAt: string;
@@ -80,6 +91,7 @@ export interface CachedLookupBundle {
   >;
   wishlistGameIds: number[];
   playlogs?: CachedGamePlaylog[];
+  wantedGames?: CachedWantedGame[];
   // Cached raw items for all non-game categories so tab & category switching is 100% instant (0 network requests)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   otherCategories?: Record<string, any[]>;
@@ -191,6 +203,7 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
         ancillaryCountsByGame,
         wishlistGameIds,
         playlogs: data.collection.playlogs ?? [],
+        wantedGames: data.collection.wantedGames ?? [],
         otherCategories: {
           platforms: data.collection.platforms ?? [],
           controllers: data.collection.controllers ?? [],
@@ -277,6 +290,35 @@ export async function queueOrExecuteMutation(
         await offlineDb.lookupBundles.put({
           ...bundle,
           playlogs: [optimistic, ...prevPlaylogs.filter((p) => p.id !== playlogId)],
+        });
+      }
+    }
+  } else if (action === 'UPSERT_WANTED_GAME' || action === 'DELETE_WANTED_GAME') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle) {
+      const prevWanted = bundle.wantedGames ?? [];
+      if (action === 'DELETE_WANTED_GAME') {
+        const delId = Number(payload.id);
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          wantedGames: prevWanted.filter((w) => w.id !== delId),
+        });
+      } else {
+        const wantedId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+        const optimistic: CachedWantedGame = {
+          id: wantedId,
+          name: String(payload.name ?? ''),
+          platformId: payload.platformId ? Number(payload.platformId) : null,
+          maxPrice:
+            payload.maxPrice !== undefined && payload.maxPrice !== null
+              ? Number(payload.maxPrice)
+              : null,
+          gameId: payload.gameId ? Number(payload.gameId) : null,
+          addedDate: payload.addedDate ? String(payload.addedDate) : null,
+        };
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          wantedGames: [optimistic, ...prevWanted.filter((w) => w.id !== wantedId)],
         });
       }
     }

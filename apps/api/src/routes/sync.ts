@@ -6,6 +6,7 @@ import {
   CreateWishlistItemSchema,
   CreateGamePlaylogSchema,
   UserGameOverrideSchema,
+  CreateWantedGameSchema,
 } from '@videogames-db/shared';
 import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
@@ -49,6 +50,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       artbookEntriesList,
       wishlistList,
       playlogsList,
+      wantedGamesList,
     ] = await Promise.all([
       db.select().from(schema.games),
       db.select().from(schema.userGameOverrides).where(eq(schema.userGameOverrides.userId, jwtUser.id)),
@@ -74,6 +76,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       db.select().from(schema.artbookEntries).where(eq(schema.artbookEntries.userId, jwtUser.id)),
       db.select().from(schema.wishlistItems).where(eq(schema.wishlistItems.userId, jwtUser.id)),
       db.select().from(schema.gamePlaylogs).where(eq(schema.gamePlaylogs.userId, jwtUser.id)),
+      db.select().from(schema.wantedGames).where(eq(schema.wantedGames.userId, jwtUser.id)),
     ]);
 
     const overrideMap = new Map(userOverrides.map((o) => [o.gameId, o]));
@@ -117,6 +120,10 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           ...p,
           hoursPlayed: p.hoursPlayed !== null ? Number(p.hoursPlayed) : null,
           score: p.score !== null ? Number(p.score) : null,
+        })),
+        wantedGames: wantedGamesList.map((w) => ({
+          ...w,
+          maxPrice: w.maxPrice !== null ? Number(w.maxPrice) : null,
         })),
       },
     };
@@ -296,6 +303,42 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 eq(schema.gamePlaylogs.id, playlogId),
                 eq(schema.gamePlaylogs.userId, jwtUser.id)
               )
+            );
+        }
+      } else if (mutation.action === 'UPSERT_WANTED_GAME') {
+        const wantedId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const wantedParsed = CreateWantedGameSchema.safeParse(mutation.payload);
+        if (wantedParsed.success) {
+          const d = wantedParsed.data;
+          const values = {
+            name: d.name.trim(),
+            platformId: d.platformId ?? null,
+            maxPrice:
+              d.maxPrice !== undefined && d.maxPrice !== null ? d.maxPrice.toFixed(2) : null,
+            gameId: d.gameId ?? null,
+            addedDate: d.addedDate ?? null,
+          };
+          if (wantedId > 0) {
+            await db
+              .update(schema.wantedGames)
+              .set({ ...values, updatedAt: new Date() })
+              .where(
+                and(eq(schema.wantedGames.id, wantedId), eq(schema.wantedGames.userId, jwtUser.id))
+              );
+          } else {
+            await db.insert(schema.wantedGames).values({
+              userId: jwtUser.id,
+              ...values,
+            });
+          }
+        }
+      } else if (mutation.action === 'DELETE_WANTED_GAME') {
+        const wantedId = Number(mutation.payload.id);
+        if (wantedId > 0) {
+          await db
+            .delete(schema.wantedGames)
+            .where(
+              and(eq(schema.wantedGames.id, wantedId), eq(schema.wantedGames.userId, jwtUser.id))
             );
         }
       } else if (mutation.action === 'CREATE_WISHLIST_ITEM') {

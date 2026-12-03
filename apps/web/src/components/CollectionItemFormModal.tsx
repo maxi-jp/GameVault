@@ -150,7 +150,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
 
     if (preselectedGame) {
       setGameId(preselectedGame.id);
-      setPlatformId(preselectedGame.originalPlatformId ?? '');
+      setPlatformId(editingItem?.platformId ?? preselectedGame.originalPlatformId ?? '');
       setTitle(preselectedGame.title);
       setTitleEs(preselectedGame.localizedTitles?.es ?? preselectedGame.title);
       setTitleEn(preselectedGame.localizedTitles?.en ?? preselectedGame.title);
@@ -162,13 +162,25 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setReleaseDateUs(preselectedGame.releaseDateUs ?? '');
       setReleaseDateEu(preselectedGame.releaseDateEu ?? '');
       setCoverUrl(preselectedGame.coverUrl ?? '');
+      setPrice(
+        editingItem?.price !== undefined && editingItem?.price !== null
+          ? String(editingItem.price)
+          : '0'
+      );
+      setNotes(editingItem?.notes ?? '');
       setBarcode(editingItem?.barcode ?? '');
       setCoverCandidates([]);
       setHasSearchedCovers(false);
     } else if (sortedCatalogGames.length > 0) {
       setGameId(sortedCatalogGames[0].id);
+      setPlatformId(editingItem?.platformId ?? '');
+      setPrice(
+        editingItem?.price !== undefined && editingItem?.price !== null
+          ? String(editingItem.price)
+          : '0'
+      );
       setItemName('');
-      setNotes('');
+      setNotes(editingItem?.notes ?? '');
       setBarcode(editingItem?.barcode ?? '');
       setCoverUrl('');
       setCoverCandidates([]);

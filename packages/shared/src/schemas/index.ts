@@ -138,6 +138,18 @@ export const CreateGamePlaylogSchema = z.object({
 });
 export type CreateGamePlaylogInput = z.infer<typeof CreateGamePlaylogSchema>;
 
+export const CreateWantedGameSchema = z.object({
+  name: z.string().min(1).max(300),
+  platformId: z.number().int().nullable().optional(),
+  maxPrice: z.number().nonnegative().nullable().optional(),
+  gameId: z.number().int().nullable().optional(),
+  addedDate: z.string().nullable().optional(),
+});
+export type CreateWantedGameInput = z.infer<typeof CreateWantedGameSchema>;
+
+export const UpdateWantedGameSchema = CreateWantedGameSchema.partial();
+export type UpdateWantedGameInput = z.infer<typeof UpdateWantedGameSchema>;
+
 export const OfflineMutationSchema = z.object({
   clientMutationId: z.string().min(1),
   action: z.enum([
@@ -148,6 +160,8 @@ export const OfflineMutationSchema = z.object({
     'LINK_BARCODE',
     'UPSERT_PLAYLOG',
     'DELETE_PLAYLOG',
+    'UPSERT_WANTED_GAME',
+    'DELETE_WANTED_GAME',
   ]),
   payload: z.record(z.unknown()),
   createdAt: z.string(),

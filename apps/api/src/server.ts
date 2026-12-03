@@ -14,6 +14,7 @@ import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { registerMetadataRoutes } from './routes/metadata.js';
 import { registerPublicRoutes } from './routes/public.js';
+import { registerWantedRoutes } from './routes/wanted.js';
 
 export async function buildServer(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -58,6 +59,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   await registerSyncRoutes(app);
   await registerMetadataRoutes(app);
   await registerPublicRoutes(app);
+  await registerWantedRoutes(app);
 
   // Serve built PWA static assets (apps/web/dist) when available for single-port hosting (e.g. Tailscale Serve)
   const __dirname = path.dirname(fileURLToPath(import.meta.url));

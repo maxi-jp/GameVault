@@ -332,6 +332,25 @@ export const artbookEntries = pgTable('artbook_entries', {
   details: text('details'),
 });
 
+// Wanted Games (Standalone or catalog-linked wanted list with max price)
+export const wantedGames = pgTable(
+  'wanted_games',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    platformId: integer('platform_id').references(() => platforms.id),
+    maxPrice: numeric('max_price', { precision: 10, scale: 2 }),
+    gameId: integer('game_id').references(() => games.id, { onDelete: 'set null' }),
+    addedDate: text('added_date'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_wanted_games_user').on(table.userId)]
+);
+
 // Wishlist Items (In-store wanted list)
 export const wishlistItems = pgTable('wishlist_items', {
   id: serial('id').primaryKey(),

@@ -16,6 +16,7 @@ import {
   type CachedGameEntry,
   type CachedLookupBundle,
   type CachedGamePlaylog,
+  type CachedWantedGame,
 } from '../db/offline-db.js';
 import type { EditableCatalogEntityType } from '../components/CatalogEntityEditModal.js';
 import {
@@ -111,6 +112,7 @@ export interface AppDataContextValue {
     editingPlaylog?: CachedGamePlaylog | null;
     preselectedGame?: CachedCatalogGame | null;
   }) => void;
+  openWantedModal: (opts?: { editingWantedGame?: CachedWantedGame | null }) => void;
   openCatalogEntityModal: (
     entityType: EditableCatalogEntityType,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -157,6 +159,12 @@ interface AppDataProviderProps {
     setEditingPlaylog: React.Dispatch<React.SetStateAction<CachedGamePlaylog | null>>;
     preselectedGameForPlaylog: CachedCatalogGame | null;
     setPreselectedGameForPlaylog: React.Dispatch<React.SetStateAction<CachedCatalogGame | null>>;
+    wantedModalOpen: boolean;
+    setWantedModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+    editingWantedGame: CachedWantedGame | null;
+    setEditingWantedGame: React.Dispatch<React.SetStateAction<CachedWantedGame | null>>;
+    purchasingWantedId: number | null;
+    setPurchasingWantedId: React.Dispatch<React.SetStateAction<number | null>>;
     lightboxCover: { url: string; title: string } | null;
     setLightboxCover: React.Dispatch<React.SetStateAction<{ url: string; title: string } | null>>;
   }) => React.ReactNode;
@@ -201,6 +209,9 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const [editingPlaylog, setEditingPlaylog] = useState<CachedGamePlaylog | null>(null);
   const [preselectedGameForPlaylog, setPreselectedGameForPlaylog] =
     useState<CachedCatalogGame | null>(null);
+  const [wantedModalOpen, setWantedModalOpen] = useState(false);
+  const [editingWantedGame, setEditingWantedGame] = useState<CachedWantedGame | null>(null);
+  const [purchasingWantedId, setPurchasingWantedId] = useState<number | null>(null);
 
   const [lightboxCover, setLightboxCover] = useState<{ url: string; title: string } | null>(null);
   const [explorerRefreshTick, setExplorerRefreshTick] = useState(0);
@@ -413,6 +424,11 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     setPlaylogModalOpen(true);
   }, []);
 
+  const openWantedModal: AppDataContextValue['openWantedModal'] = useCallback((opts) => {
+    setEditingWantedGame(opts?.editingWantedGame ?? null);
+    setWantedModalOpen(true);
+  }, []);
+
   const openCatalogEntityModal: AppDataContextValue['openCatalogEntityModal'] = useCallback(
     (entityType, entity) => {
       setEditingCatalogEntityType(entityType);
@@ -457,6 +473,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     attemptedCoverIdsRef,
     openCollectionModal,
     openPlaylogModal,
+    openWantedModal,
     openCatalogEntityModal,
     openScannerModal,
     setLightboxCover,
@@ -488,6 +505,12 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
         setEditingPlaylog,
         preselectedGameForPlaylog,
         setPreselectedGameForPlaylog,
+        wantedModalOpen,
+        setWantedModalOpen,
+        editingWantedGame,
+        setEditingWantedGame,
+        purchasingWantedId,
+        setPurchasingWantedId,
         lightboxCover,
         setLightboxCover,
       })}

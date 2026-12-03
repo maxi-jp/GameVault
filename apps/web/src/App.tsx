@@ -15,6 +15,7 @@ import {
   Users,
   Globe,
   Trophy,
+  Bookmark,
   X,
 } from 'lucide-react';
 import { AppDataProvider, useAppData } from './context/AppDataContext.js';
@@ -22,7 +23,12 @@ import { useHashRoute, type ActiveTab } from './hooks/useHashRoute.js';
 import { CollectionItemFormModal } from './components/CollectionItemFormModal.js';
 import { CatalogEntityEditModal } from './components/CatalogEntityEditModal.js';
 import { PlaylogFormModal } from './components/PlaylogFormModal.js';
-import { offlineDb } from './db/offline-db.js';
+import { WantedGameFormModal } from './components/WantedGameFormModal.js';
+import {
+  offlineDb,
+  queueOrExecuteMutation,
+  type CachedWantedGame,
+} from './db/offline-db.js';
 
 const StoreTab = lazy(() => import('./tabs/StoreTab.js').then((m) => ({ default: m.StoreTab })));
 const ExplorerTab = lazy(() =>
@@ -30,6 +36,9 @@ const ExplorerTab = lazy(() =>
 );
 const BacklogTab = lazy(() =>
   import('./tabs/BacklogTab.js').then((m) => ({ default: m.BacklogTab }))
+);
+const WantedTab = lazy(() =>
+  import('./tabs/WantedTab.js').then((m) => ({ default: m.WantedTab }))
 );
 const CatalogTab = lazy(() =>
   import('./tabs/CatalogTab.js').then((m) => ({ default: m.CatalogTab }))
@@ -87,6 +96,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     { id: 'store', label: t('nav.storeMode'), icon: Search },
     { id: 'explorer', label: t('nav.explorer'), icon: Layers },
     { id: 'backlog', label: t('nav.backlog'), icon: Trophy },
+    { id: 'wanted', label: t('nav.wanted'), icon: Bookmark },
     { id: 'catalog', label: t('nav.catalog'), icon: Sparkles },
     { id: 'analytics', label: t('nav.analytics'), icon: BarChart3 },
     { id: 'public', label: t('nav.publicProfile'), icon: Share2 },
@@ -115,9 +125,32 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     setEditingPlaylog,
     preselectedGameForPlaylog,
     setPreselectedGameForPlaylog,
+    wantedModalOpen,
+    setWantedModalOpen,
+    editingWantedGame,
+    setEditingWantedGame,
+    purchasingWantedId,
+    setPurchasingWantedId,
     lightboxCover,
     setLightboxCover,
   } = modalProps;
+
+  const handlePurchasedFromWanted = (wanted: CachedWantedGame) => {
+    setPurchasingWantedId(wanted.id);
+    const matched = wanted.gameId
+      ? catalogGames.find((g) => g.id === wanted.gameId) ?? null
+      : null;
+    openCollectionModal({
+      mode: 'collection-item',
+      category: 'games',
+      preselectedGame: matched,
+      editingItem: {
+        platformId: wanted.platformId,
+        price: wanted.maxPrice,
+        notes: matched ? '' : wanted.name,
+      },
+    });
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-20 md:pb-8">
@@ -241,6 +274,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
               }
             />
           )}
+          {activeTab === 'wanted' && <WantedTab onPurchased={handlePurchasedFromWanted} />}
           {activeTab === 'catalog' && (
             <CatalogTab
               initialSubTab={routeParams.get('sub')}
@@ -309,10 +343,38 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
           onClose={() => {
             setFormModalOpen(false);
             setEditingCollectionItem(null);
+            setPurchasingWantedId(null);
           }}
           onSuccess={async () => {
             setFormModalOpen(false);
             setEditingCollectionItem(null);
+            if (purchasingWantedId !== null) {
+              const targetWantedId = purchasingWantedId;
+              setPurchasingWantedId(null);
+              if (targetWantedId > 0) {
+                if (!navigator.onLine) {
+                  await queueOrExecuteMutation('DELETE_WANTED_GAME', { id: targetWantedId });
+                } else {
+                  try {
+                    const res = await fetch(`/api/v1/wanted-games/${targetWantedId}`, {
+                      method: 'DELETE',
+                      signal: AbortSignal.timeout(5000),
+                    });
+                    if (!res.ok) throw new Error('Delete wanted failed');
+                  } catch {
+                    await queueOrExecuteMutation('DELETE_WANTED_GAME', { id: targetWantedId });
+                  }
+                }
+              }
+              if (lookups) {
+                const updatedBundle = {
+                  ...lookups,
+                  wantedGames: (lookups.wantedGames ?? []).filter((w) => w.id !== targetWantedId),
+                };
+                setLookups(updatedBundle);
+                await offlineDb.lookupBundles.put(updatedBundle);
+              }
+            }
             await loadFromIndexedDb();
             bumpExplorerRefresh();
             if (isOnline) {
@@ -382,6 +444,43 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
               bumpExplorerRefresh();
             }
           }}
+        />
+      )}
+
+      {/* Wanted Game Modal (mounted only when open) */}
+      {wantedModalOpen && (
+        <WantedGameFormModal
+          isOpen={wantedModalOpen}
+          editingWantedGame={editingWantedGame}
+          catalogGames={catalogGames}
+          lookups={lookups}
+          onClose={() => {
+            setWantedModalOpen(false);
+            setEditingWantedGame(null);
+          }}
+          onSuccess={async (result) => {
+            if (result && lookups) {
+              const prevWanted = lookups.wantedGames ?? [];
+              const nextWanted =
+                result.action === 'delete' && result.deletedId
+                  ? prevWanted.filter((w) => w.id !== result.deletedId)
+                  : result.action === 'upsert' && result.wantedGame
+                    ? [
+                        result.wantedGame,
+                        ...prevWanted.filter((w) => w.id !== result.wantedGame!.id),
+                      ]
+                    : prevWanted;
+              const updatedBundle = { ...lookups, wantedGames: nextWanted };
+              setLookups(updatedBundle);
+              await offlineDb.lookupBundles.put(updatedBundle);
+            }
+            setWantedModalOpen(false);
+            setEditingWantedGame(null);
+            if (isOnline) {
+              await handleSync();
+            }
+          }}
+          onPurchased={handlePurchasedFromWanted}
         />
       )}
 
