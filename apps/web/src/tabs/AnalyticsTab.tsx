@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Calendar } from 'lucide-react';
 import { useAppData } from '../context/AppDataContext.js';
@@ -20,38 +20,108 @@ interface AnalyticsSummary {
     totalCount: number;
     totalSpent: number;
   }>;
-  byPlatform: Array<{
-    platformId: number;
-    abbreviation: string;
-    name: string;
-    count: number;
-    totalSpent: number;
-  }>;
-  byStore: Array<{
-    storeId: number;
-    name: string;
-    count: number;
-    totalSpent: number;
-  }>;
 }
 
 export const AnalyticsTab: React.FC = () => {
   const { t } = useTranslation();
-  const { includeFamily, formatPrice } = useAppData();
-  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const { includeFamily, formatPrice, gameEntries, lookups } = useAppData();
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/v1/analytics/summary?includeFamily=${includeFamily}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setAnalytics(data);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
+  const analytics = useMemo<AnalyticsSummary | null>(() => {
+    if (!lookups) return null;
+
+    const other = lookups.otherCategories ?? {};
+    const filteredGames = includeFamily
+      ? gameEntries
+      : gameEntries.filter((g) => !g.isFamilyShared);
+    const platformsOwned = (other.platforms ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+    const controllers = (other.controllers ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+    const accessories = (other.accessories ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+    const emulationConsoles = (other['emulation-consoles'] ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+    const rawNfc = (other['nfc-figures'] ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null; isFamilyShared?: boolean }>;
+    const filteredNfc = includeFamily ? rawNfc : rawNfc.filter((n) => !n.isFamilyShared);
+    const steelbooks = (other.steelbooks ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+    const guides = (other.guides ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+    const artbooks = (other.artbooks ?? []) as Array<{ purchaseDate?: string | null; price?: number | string | null }>;
+
+    const sumPrice = (items: Array<{ price?: number | string | null }>) =>
+      Number(items.reduce((acc, item) => acc + (item.price ? Number(item.price) : 0), 0).toFixed(2));
+
+    const makeBreakdown = (category: string, items: Array<{ price?: number | string | null }>) => {
+      const totalSpent = sumPrice(items);
+      return {
+        category,
+        count: items.length,
+        totalSpent,
+        avgPrice: items.length > 0 ? Number((totalSpent / items.length).toFixed(2)) : 0,
+      };
     };
-  }, [includeFamily]);
+
+    const categoryBreakdown = [
+      makeBreakdown('games', filteredGames),
+      makeBreakdown('platforms', platformsOwned),
+      makeBreakdown('controllers', controllers),
+      makeBreakdown('accessories', accessories),
+      makeBreakdown('emulation-consoles', emulationConsoles),
+      makeBreakdown('nfc-figures', filteredNfc),
+      makeBreakdown('steelbooks', steelbooks),
+      makeBreakdown('guides', guides),
+      makeBreakdown('artbooks', artbooks),
+    ];
+
+    const totalItems = categoryBreakdown.reduce((acc, c) => acc + c.count, 0);
+    const totalSpent = Number(
+      categoryBreakdown.reduce((acc, c) => acc + c.totalSpent, 0).toFixed(2)
+    );
+    const avgItemPrice = totalItems > 0 ? Number((totalSpent / totalItems).toFixed(2)) : 0;
+
+    const byYearMap = new Map<
+      string,
+      { year: string; gamesCount: number; gamesSpent: number; totalCount: number; totalSpent: number }
+    >();
+
+    const recordYearSpend = (
+      purchaseDate: string | null | undefined,
+      priceVal: number | string | null | undefined,
+      isGame: boolean
+    ) => {
+      const year = purchaseDate && purchaseDate.length >= 4 ? purchaseDate.slice(0, 4) : 'Unknown';
+      const entry = byYearMap.get(year) ?? {
+        year,
+        gamesCount: 0,
+        gamesSpent: 0,
+        totalCount: 0,
+        totalSpent: 0,
+      };
+      const p = priceVal ? Number(priceVal) : 0;
+      entry.totalCount += 1;
+      entry.totalSpent = Number((entry.totalSpent + p).toFixed(2));
+      if (isGame) {
+        entry.gamesCount += 1;
+        entry.gamesSpent = Number((entry.gamesSpent + p).toFixed(2));
+      }
+      byYearMap.set(year, entry);
+    };
+
+    for (const g of filteredGames) recordYearSpend(g.purchaseDate, g.price, true);
+    for (const p of platformsOwned) recordYearSpend(p.purchaseDate, p.price, false);
+    for (const c of controllers) recordYearSpend(c.purchaseDate, c.price, false);
+    for (const a of accessories) recordYearSpend(a.purchaseDate, a.price, false);
+    for (const e of emulationConsoles) recordYearSpend(e.purchaseDate, e.price, false);
+    for (const n of filteredNfc) recordYearSpend(n.purchaseDate, n.price, false);
+    for (const s of steelbooks) recordYearSpend(s.purchaseDate, s.price, false);
+    for (const gu of guides) recordYearSpend(gu.purchaseDate, gu.price, false);
+    for (const ar of artbooks) recordYearSpend(ar.purchaseDate, ar.price, false);
+
+    const byYear = Array.from(byYearMap.values()).sort((a, b) => a.year.localeCompare(b.year));
+
+    return {
+      totalItems,
+      totalSpent,
+      avgItemPrice,
+      categoryBreakdown,
+      byYear,
+    };
+  }, [includeFamily, gameEntries, lookups]);
 
   if (!analytics) {
     return (

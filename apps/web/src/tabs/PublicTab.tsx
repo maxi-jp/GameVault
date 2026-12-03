@@ -1,25 +1,51 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppData } from '../context/AppDataContext.js';
 
 export const PublicTab: React.FC = () => {
   const { t } = useTranslation();
-  const { locale } = useAppData();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [publicProfileData, setPublicProfileData] = useState<any>(null);
+  const { locale, gameEntries, lookups } = useAppData();
+  const [remoteProfile, setRemoteProfile] = useState<{
+    username?: string;
+    displayName?: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/v1/public/u/mmira?locale=${locale}`)
+    fetch(`/api/v1/public/u/mmira?locale=${locale}`, {
+      signal: AbortSignal.timeout(4000),
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!cancelled && data) setPublicProfileData(data);
+        if (!cancelled && data?.profile) setRemoteProfile(data.profile);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [locale]);
+
+  const publicProfileData = useMemo(() => {
+    if (!lookups && !remoteProfile) return null;
+    const other = lookups?.otherCategories ?? {};
+    return {
+      profile: {
+        username: remoteProfile?.username ?? 'mmira',
+        displayName: remoteProfile?.displayName ?? 'Coleccionista Principal',
+      },
+      counts: {
+        games: gameEntries.length,
+        platforms: (other.platforms ?? []).length,
+        controllers: (other.controllers ?? []).length,
+        accessories: (other.accessories ?? []).length,
+        'emulation-consoles': (other['emulation-consoles'] ?? []).length,
+        'nfc-figures': (other['nfc-figures'] ?? []).length,
+        steelbooks: (other.steelbooks ?? []).length,
+        guides: (other.guides ?? []).length,
+        artbooks: (other.artbooks ?? []).length,
+      },
+    };
+  }, [gameEntries.length, lookups, remoteProfile]);
 
   if (!publicProfileData) {
     return (
