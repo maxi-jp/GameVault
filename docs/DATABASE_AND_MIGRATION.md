@@ -70,3 +70,19 @@ To allow multiple users to share the 2,565+ base catalog games while retaining c
 - Inserts rows in chunks of 250 using `.onConflictDoNothing()` for idempotency.
 - Strips `#...#` wrappers from Access hyperlink fields (`Compañia.Web`, `Desarroladora.Web`, `Tienda.Web`).
 - Resets PostgreSQL `SERIAL` sequences via `setval(pg_get_serial_sequence(...), MAX(id), true)` so subsequent `POST` requests auto-increment cleanly from the highest imported Access `Id`.
+
+---
+
+## 5. Reverse Sync Pipeline (PostgreSQL/PGlite → `Videojuegos.accdb`)
+
+To push new or updated records from the app back into `Videojuegos.accdb` (make sure Microsoft Access is closed first):
+
+### Stage 1: Export App DB to Access JSON ([apps/api/src/scripts/export-to-access.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/scripts/export-to-access.ts))
+- Run `npm.cmd run db:export-to-access` (pass `--include-digital` if you also want non-physical `game_entries` exported; by default only `ownershipType === 'physical'` entries are exported, and app-only tables like `game_playlogs` and `coverUrl` are omitted).
+- Writes mapped JSON files and a `manifest.json` summary to `apps/api/data/access-sync-out/`.
+
+### Stage 2: PowerShell OLEDB Writer ([scripts/sync-json-to-access.ps1](file:///c:/Users/mmira/Dev/videogames_db/scripts/sync-json-to-access.ps1))
+- Run `npm.cmd run db:sync-to-access` (supports `-DryRun` to preview without writing, and `-IncludeUpdates` to also update existing Access rows whose fields changed).
+- Automatically creates a timestamped backup in `apps/api/data/backups/Videojuegos.accdb.bak-<timestamp>` before making any writes.
+- Inserts new rows in dependency order (`Compañia` → `Desarroladora` → `Plataforma` → `Generos` → `Tienda` → `Serie` → `Videojuego` → `TiposFiguraNFC` → `SerieFiguraNFC` → collection entry tables) and remaps `SELECT @@IDENTITY` AutoNumber IDs for child foreign keys.
+- **Collision & Error Logging**: If an incoming `Id` collides with a different record in Access, if a name already exists under another `Id`, or if an `INSERT`/`UPDATE` fails, the script **does not overwrite** the existing Access row and writes the full details (`table`, `appId`, `reason`, `appData`, `accessData`) to `apps/api/data/access-sync-out/collision-log-<timestamp>.json`.

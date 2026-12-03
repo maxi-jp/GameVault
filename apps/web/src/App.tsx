@@ -289,7 +289,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
                 mode: 'collection-item',
                 category: 'games',
                 preselectedGame: matched,
-                editingItem: matched ? null : { barcode: code },
+                editingItem: { barcode: code },
               });
             }}
           />

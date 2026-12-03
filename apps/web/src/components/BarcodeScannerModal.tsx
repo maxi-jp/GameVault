@@ -70,7 +70,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     if (!clean) return;
     setScannedCode(clean);
     try {
-      const res = await fetch(`/api/v1/metadata/barcode/${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/v1/metadata/barcode/${encodeURIComponent(clean)}`, {
+        signal: AbortSignal.timeout(4000),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.found && data.gameId) {
@@ -80,9 +82,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         }
       }
     } catch {
-      // Offline fallback handled by caller
+      // Offline or not found: keep modal open so user can link or continue with scannedCode
     }
-    onBarcodeResolved(clean, null);
   };
 
   const handleLinkBarcodeToGame = async () => {
@@ -227,15 +228,27 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                disabled={!selectedLinkGameId}
-                onClick={handleLinkBarcodeToGame}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                {t('barcodeModal.linkToGame')}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!selectedLinkGameId}
+                  onClick={handleLinkBarcodeToGame}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {t('barcodeModal.linkToGame')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onBarcodeResolved(scannedCode, null);
+                    onClose();
+                  }}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  {t('forms.addCollectionItem')}
+                </button>
+              </div>
             </div>
           )}
         </div>

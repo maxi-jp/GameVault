@@ -162,13 +162,14 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setReleaseDateUs(preselectedGame.releaseDateUs ?? '');
       setReleaseDateEu(preselectedGame.releaseDateEu ?? '');
       setCoverUrl(preselectedGame.coverUrl ?? '');
+      setBarcode(editingItem?.barcode ?? '');
       setCoverCandidates([]);
       setHasSearchedCovers(false);
     } else if (sortedCatalogGames.length > 0) {
       setGameId(sortedCatalogGames[0].id);
       setItemName('');
       setNotes('');
-      setBarcode('');
+      setBarcode(editingItem?.barcode ?? '');
       setCoverUrl('');
       setCoverCandidates([]);
       setHasSearchedCovers(false);

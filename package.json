@@ -14,6 +14,8 @@
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/web run build",
     "db:export-access": "powershell -ExecutionPolicy Bypass -File ./scripts/export-access-to-json.ps1",
     "db:import-access": "npm --workspace=apps/api run db:import-access",
+    "db:export-to-access": "npm --workspace=apps/api run db:export-to-access",
+    "db:sync-to-access": "powershell -ExecutionPolicy Bypass -File ./scripts/sync-json-to-access.ps1",
     "test": "npm --workspace=apps/api run test"
   },
   "engines": {

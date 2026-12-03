@@ -140,8 +140,14 @@ If you update `Videojuegos.accdb` and want to refresh the JSON export and re-see
 # Step A: Export all 20 tables from Videojuegos.accdb to apps/api/data/access-export/*.json
 npm.cmd run db:export-access
 
-# Step B: Import all 20 tables into PostgreSQL (idempotent)
+# Step B: Import all 20 tables into PostgreSQL (idempotent, collision-safe ID remapping)
 npm.cmd run db:import-access
+
+# Reverse Sync (App -> Videojuegos.accdb, close Access first):
+# Step A: Export PGlite tables to apps/api/data/access-sync-out/*.json
+npm.cmd run db:export-to-access
+# Step B: Preview (-DryRun) or apply changes to Videojuegos.accdb (with automatic backup & collision log)
+npm.cmd run db:sync-to-access -- -DryRun
 ```
 
 ### 3. Run the Application in Development Mode

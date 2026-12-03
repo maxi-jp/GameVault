@@ -241,31 +241,66 @@ export async function runAccessImport(customDataDir?: string) {
     Desarrolladora: number | null;
     Serie: number | null;
   }>('games.json');
-  const gameIds = new Set<number>();
-  const gameRows = gamesRaw.map((g) => {
-    gameIds.add(g.Id);
+  const existingGames = await db
+    .select({ id: schema.games.id, title: schema.games.title })
+    .from(schema.games);
+  const existingGameTitleById = new Map(
+    existingGames.map((g) => [g.id, g.title.trim().toLowerCase()])
+  );
+  const existingGameIdByTitle = new Map(
+    existingGames.map((g) => [g.title.trim().toLowerCase(), g.id])
+  );
+  let nextGameId = existingGames.reduce((max, g) => Math.max(max, g.id), 0) + 1;
+
+  const accessGameIdMap = new Map<number, number>();
+  const gameRows: Array<typeof schema.games.$inferInsert> = [];
+  for (const g of gamesRaw) {
     const title = cleanString(g.Nombre) ?? `Videojuego #${g.Id}`;
+    const titleKey = title.toLowerCase();
     const shortCode = cleanString(g.Diminutivo);
-    return {
-      id: g.Id,
-      title,
-      localizedTitles: {
-        es: title,
-        en: title,
-        ...(shortCode ? { aliases: [shortCode] } : {}),
-      },
-      shortCode,
-      originalPlatformId: g.PlataformaOrig && platformIds.has(g.PlataformaOrig) ? g.PlataformaOrig : null,
-      genreId: g.Genero && genreIds.has(g.Genero) ? g.Genero : null,
-      releaseDateJp: null,
-      releaseDateUs: null,
-      releaseDateEu: cleanString(g.Lanzamiento),
-      companyId: g.Compania && companyIds.has(g.Compania) ? g.Compania : null,
-      developerId: g.Desarrolladora && developerIds.has(g.Desarrolladora) ? g.Desarrolladora : null,
-      seriesId: g.Serie && seriesIds.has(g.Serie) ? g.Serie : null,
-      isPrivate: false,
-    };
-  });
+
+    let targetId = g.Id;
+    let shouldInsert = true;
+    const existingTitleAtId = existingGameTitleById.get(g.Id);
+    if (existingTitleAtId !== undefined) {
+      if (existingTitleAtId === titleKey) {
+        shouldInsert = false;
+      } else if (existingGameIdByTitle.has(titleKey)) {
+        targetId = existingGameIdByTitle.get(titleKey)!;
+        shouldInsert = false;
+      } else {
+        targetId = nextGameId++;
+      }
+    } else if (existingGameIdByTitle.has(titleKey)) {
+      targetId = existingGameIdByTitle.get(titleKey)!;
+      shouldInsert = false;
+    }
+
+    accessGameIdMap.set(g.Id, targetId);
+    if (shouldInsert) {
+      existingGameTitleById.set(targetId, titleKey);
+      existingGameIdByTitle.set(titleKey, targetId);
+      gameRows.push({
+        id: targetId,
+        title,
+        localizedTitles: {
+          es: title,
+          en: title,
+          ...(shortCode ? { aliases: [shortCode] } : {}),
+        },
+        shortCode,
+        originalPlatformId: g.PlataformaOrig && platformIds.has(g.PlataformaOrig) ? g.PlataformaOrig : null,
+        genreId: g.Genero && genreIds.has(g.Genero) ? g.Genero : null,
+        releaseDateJp: null,
+        releaseDateUs: null,
+        releaseDateEu: cleanString(g.Lanzamiento),
+        companyId: g.Compania && companyIds.has(g.Compania) ? g.Compania : null,
+        developerId: g.Desarrolladora && developerIds.has(g.Desarrolladora) ? g.Desarrolladora : null,
+        seriesId: g.Serie && seriesIds.has(g.Serie) ? g.Serie : null,
+        isPrivate: false,
+      });
+    }
+  }
   await batchInsert(db, schema.games, gameRows);
 
   console.log('11. Importing NFC Figure Types & Series (TiposFiguraNFC, SerieFiguraNFC)...');
@@ -319,26 +354,42 @@ export async function runAccessImport(customDataDir?: string) {
     Descripcion: string | null;
     Estado: number | null;
   }>('game_entries.json');
-  await batchInsert(
-    db,
-    schema.gameEntries,
-    gameEntriesRaw
-      .filter((e) => gameIds.has(e.Videojuego))
-      .map((e) => ({
-        id: e.Id,
-        userId: ownerUserId,
-        gameId: e.Videojuego,
-        platformId: e.Plataforma && platformIds.has(e.Plataforma) ? e.Plataforma : null,
-        purchaseDate: cleanString(e.Fecha),
-        price: cleanPrice(e.Precio),
-        storeId: e.Tienda && storeIds.has(e.Tienda) ? e.Tienda : null,
-        marketId: e.Mercado && marketIds.has(e.Mercado) ? e.Mercado : null,
-        isSpecialEdition: Boolean(e.EdicionEspecial),
-        isFamilyShared: Boolean(e.Familia),
-        conditionId: e.Estado && conditionIds.has(e.Estado) ? e.Estado : null,
-        notes: cleanString(e.Descripcion),
-      }))
-  );
+  const existingEntries = await db
+    .select({ id: schema.gameEntries.id, gameId: schema.gameEntries.gameId })
+    .from(schema.gameEntries);
+  const existingEntryGameById = new Map(existingEntries.map((e) => [e.id, e.gameId]));
+  let nextEntryId = existingEntries.reduce((max, e) => Math.max(max, e.id), 0) + 1;
+
+  const entryRows: Array<typeof schema.gameEntries.$inferInsert> = [];
+  for (const e of gameEntriesRaw) {
+    const mappedGameId = accessGameIdMap.get(e.Videojuego);
+    if (!mappedGameId) continue;
+
+    const existingGameAtId = existingEntryGameById.get(e.Id);
+    let targetEntryId = e.Id;
+    if (existingGameAtId !== undefined) {
+      if (existingGameAtId === mappedGameId) {
+        continue; // Already imported
+      }
+      targetEntryId = nextEntryId++;
+    }
+    existingEntryGameById.set(targetEntryId, mappedGameId);
+    entryRows.push({
+      id: targetEntryId,
+      userId: ownerUserId,
+      gameId: mappedGameId,
+      platformId: e.Plataforma && platformIds.has(e.Plataforma) ? e.Plataforma : null,
+      purchaseDate: cleanString(e.Fecha),
+      price: cleanPrice(e.Precio),
+      storeId: e.Tienda && storeIds.has(e.Tienda) ? e.Tienda : null,
+      marketId: e.Mercado && marketIds.has(e.Mercado) ? e.Mercado : null,
+      isSpecialEdition: Boolean(e.EdicionEspecial),
+      isFamilyShared: Boolean(e.Familia),
+      conditionId: e.Estado && conditionIds.has(e.Estado) ? e.Estado : null,
+      notes: cleanString(e.Descripcion),
+    });
+  }
+  await batchInsert(db, schema.gameEntries, entryRows);
 
   console.log('13. Importing Category 2: Platform Entries (EntradaPlataforma)...');
   const platformEntriesRaw = readExportJson<{
@@ -464,7 +515,7 @@ export async function runAccessImport(customDataDir?: string) {
       typeId: e.Tipo && nfcTypeIds.has(e.Tipo) ? e.Tipo : null,
       name: cleanString(e.Nombre) ?? `Figura NFC #${e.Id}`,
       seriesId: e.Serie && nfcSeriesIds.has(e.Serie) ? e.Serie : null,
-      gameId: e.Juego && gameIds.has(e.Juego) ? e.Juego : null,
+      gameId: e.Juego ? accessGameIdMap.get(e.Juego) ?? null : null,
       purchaseDate: cleanString(e.Fecha),
       price: cleanPrice(e.Precio),
       storeId: e.Tienda && storeIds.has(e.Tienda) ? e.Tienda : null,
@@ -490,7 +541,7 @@ export async function runAccessImport(customDataDir?: string) {
     steelbooksRaw.map((e) => ({
       id: e.Id,
       userId: ownerUserId,
-      gameId: e.Juego && gameIds.has(e.Juego) ? e.Juego : null,
+      gameId: e.Juego ? accessGameIdMap.get(e.Juego) ?? null : null,
       platformId: e.Plataforma && platformIds.has(e.Plataforma) ? e.Plataforma : null,
       purchaseDate: cleanString(e.Fecha),
       price: cleanPrice(e.Precio),
@@ -518,7 +569,7 @@ export async function runAccessImport(customDataDir?: string) {
       return {
         id: e.Id,
         userId: ownerUserId,
-        gameId: e.Juego && gameIds.has(e.Juego) ? e.Juego : null,
+        gameId: e.Juego ? accessGameIdMap.get(e.Juego) ?? null : null,
         languageRaw: langRaw,
         languageCode: normalizeLanguageCode(langRaw),
         purchaseDate: cleanString(e.Fecha),
@@ -546,7 +597,7 @@ export async function runAccessImport(customDataDir?: string) {
       id: e.Id,
       userId: ownerUserId,
       title: cleanString(e['Título']) ?? `Libro de Arte #${e.Id}`,
-      gameId: e.Juego && gameIds.has(e.Juego) ? e.Juego : null,
+      gameId: e.Juego ? accessGameIdMap.get(e.Juego) ?? null : null,
       purchaseDate: cleanString(e.Fecha),
       price: cleanPrice(e.Precio),
       storeId: e.Tienda && storeIds.has(e.Tienda) ? e.Tienda : null,

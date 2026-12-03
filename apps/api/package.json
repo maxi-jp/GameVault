@@ -7,6 +7,7 @@
     "start": "tsx src/index.ts",
     "build": "tsc --noEmit",
     "db:import-access": "tsx src/scripts/import-access.ts",
+    "db:export-to-access": "tsx src/scripts/export-to-access.ts",
     "db:import-trello": "tsx src/scripts/import-trello.ts",
     "test": "vitest run"
   },
