@@ -33,6 +33,27 @@ function normalizeSearchStr(str: string): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+export type OwnershipFilter = 'physical' | 'owned' | 'all' | 'digital_and_sub' | 'digital';
+
+export function matchesOwnershipFilter(
+  ownershipType: string | null | undefined,
+  filter: OwnershipFilter
+): boolean {
+  const kind = ownershipType ?? 'physical';
+  switch (filter) {
+    case 'physical':
+      return kind === 'physical';
+    case 'owned':
+      return kind === 'physical' || kind === 'digital';
+    case 'all':
+      return true;
+    case 'digital_and_sub':
+      return kind === 'digital' || kind === 'subscription';
+    case 'digital':
+      return kind === 'digital';
+  }
+}
+
 export interface LookupMaps {
   gameMap: Map<number, CachedCatalogGame>;
   platMap: Map<number, CachedLookupBundle['platforms'][number]>;
@@ -56,8 +77,8 @@ export interface AppDataContextValue {
   setHidePrices: React.Dispatch<React.SetStateAction<boolean>>;
   includeFamily: boolean;
   setIncludeFamily: React.Dispatch<React.SetStateAction<boolean>>;
-  showDigital: boolean;
-  setShowDigital: React.Dispatch<React.SetStateAction<boolean>>;
+  ownershipFilter: OwnershipFilter;
+  setOwnershipFilter: React.Dispatch<React.SetStateAction<OwnershipFilter>>;
   pageSize: number;
   setPageSize: React.Dispatch<React.SetStateAction<number>>;
   catalogGames: CachedCatalogGame[];
@@ -151,7 +172,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
 
   const [hidePrices, setHidePrices] = useState(false);
   const [includeFamily, setIncludeFamily] = useState(true);
-  const [showDigital, setShowDigital] = useState(false);
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('physical');
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [syncing, setSyncing] = useState(false);
   const [pageSize, setPageSize] = useState(50);
@@ -412,8 +433,8 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     setHidePrices,
     includeFamily,
     setIncludeFamily,
-    showDigital,
-    setShowDigital,
+    ownershipFilter,
+    setOwnershipFilter,
     pageSize,
     setPageSize,
     catalogGames,

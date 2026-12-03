@@ -2,7 +2,11 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Edit3, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
-import { useAppData } from '../context/AppDataContext.js';
+import {
+  useAppData,
+  matchesOwnershipFilter,
+  type OwnershipFilter,
+} from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
 import { PaginationBar } from '../components/PaginationBar.js';
@@ -41,8 +45,8 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     lookups,
     lookupMaps,
     includeFamily,
-    showDigital,
-    setShowDigital,
+    ownershipFilter,
+    setOwnershipFilter,
     pageSize,
     formatPrice,
     renderPlatformBadge,
@@ -224,7 +228,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     explorerPlatformId,
     onlyCollectorsEdition,
     includeFamily,
-    showDigital,
+    ownershipFilter,
     sortBy,
     sortDir,
     pageSize,
@@ -334,9 +338,9 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
   const allSortedCategoryItems = useMemo(() => {
     let filtered = categoryItems;
     if (selectedCategory === 'games') {
-      if (!showDigital) {
-        filtered = filtered.filter((item) => (item.ownershipType ?? 'physical') === 'physical');
-      }
+      filtered = filtered.filter((item) =>
+        matchesOwnershipFilter(item.ownershipType, ownershipFilter)
+      );
       if (onlyCollectorsEdition) {
         filtered = filtered.filter((item) => Boolean(item.isSpecialEdition));
       }
@@ -345,7 +349,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
   }, [
     categoryItems,
     selectedCategory,
-    showDigital,
+    ownershipFilter,
     onlyCollectorsEdition,
     sortItemsClientSide,
     sortBy,
@@ -470,18 +474,20 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
               >
                 ★ {onlyCollectorsEdition ? t('fields.onlyCollectors') : t('fields.allEditions')}
               </button>
-              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 select-none hover:border-slate-600">
-                <input
-                  type="checkbox"
-                  checked={showDigital}
-                  onChange={(e) => {
-                    setShowDigital(e.target.checked);
-                    setExplorerPage(1);
-                  }}
-                  className="h-3.5 w-3.5 rounded border-slate-600 accent-indigo-500"
-                />
-                <span>{t('toggles.showDigital')}</span>
-              </label>
+              <select
+                value={ownershipFilter}
+                onChange={(e) => {
+                  setOwnershipFilter(e.target.value as OwnershipFilter);
+                  setExplorerPage(1);
+                }}
+                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="physical">{t('toggles.ownershipFilter.physical')}</option>
+                <option value="owned">{t('toggles.ownershipFilter.owned')}</option>
+                <option value="all">{t('toggles.ownershipFilter.all')}</option>
+                <option value="digital_and_sub">{t('toggles.ownershipFilter.digital_and_sub')}</option>
+                <option value="digital">{t('toggles.ownershipFilter.digital')}</option>
+              </select>
             </div>
           )}
         </div>
@@ -614,7 +620,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                       {renderSortIcon('isSpecialEdition')}
                     </button>
                   </th>
-                  {showDigital && (
+                  {ownershipFilter !== 'physical' && (
                     <th className="px-4 py-3">
                       <button
                         type="button"
@@ -832,7 +838,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                           </span>
                         )}
                       </td>
-                      {showDigital && (
+                      {ownershipFilter !== 'physical' && (
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${

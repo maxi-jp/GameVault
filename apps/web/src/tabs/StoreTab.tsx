@@ -11,7 +11,11 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { CachedGameEntry } from '../db/offline-db.js';
-import { useAppData } from '../context/AppDataContext.js';
+import {
+  useAppData,
+  matchesOwnershipFilter,
+  type OwnershipFilter,
+} from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
 
@@ -30,8 +34,8 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     lookupMaps,
     searchKeyByGameId,
     includeFamily,
-    showDigital,
-    setShowDigital,
+    ownershipFilter,
+    setOwnershipFilter,
     formatPrice,
     renderPlatformBadge,
     renderConditionBadge,
@@ -65,7 +69,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     const latestPurchaseByGame = new Map<number, string>();
     for (const e of gameEntries) {
       if (!includeFamily && e.isFamilyShared) continue;
-      if (!showDigital && (e.ownershipType ?? 'physical') !== 'physical') continue;
+      if (!matchesOwnershipFilter(e.ownershipType, ownershipFilter)) continue;
       const list = entriesByGame.get(e.gameId) ?? [];
       list.push(e);
       entriesByGame.set(e.gameId, list);
@@ -77,7 +81,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
       }
     }
     return { entriesByGame, latestPurchaseByGame };
-  }, [gameEntries, includeFamily, showDigital]);
+  }, [gameEntries, includeFamily, ownershipFilter]);
 
   const sortedCatalogGames = useMemo(() => {
     const { latestPurchaseByGame } = entriesAndDates;
@@ -120,6 +124,9 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     const { entriesByGame } = entriesAndDates;
 
     let candidateGames = sortedCatalogGames;
+    if (ownershipFilter === 'digital_and_sub' || ownershipFilter === 'digital') {
+      candidateGames = candidateGames.filter((g) => (entriesByGame.get(g.id)?.length ?? 0) > 0);
+    }
     if (q) {
       candidateGames = candidateGames.filter((g) => {
         const key = searchKeyByGameId.get(g.id) ?? '';
@@ -197,7 +204,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     storeSortBy,
     storeSortDir,
     includeFamily,
-    showDigital,
+    ownershipFilter,
     locale,
     collator,
   ]);
@@ -282,15 +289,17 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
               )}
             </button>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 select-none hover:border-slate-600">
-            <input
-              type="checkbox"
-              checked={showDigital}
-              onChange={(e) => setShowDigital(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-600 accent-indigo-500"
-            />
-            <span>{t('toggles.showDigital')}</span>
-          </label>
+          <select
+            value={ownershipFilter}
+            onChange={(e) => setOwnershipFilter(e.target.value as OwnershipFilter)}
+            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
+          >
+            <option value="physical">{t('toggles.ownershipFilter.physical')}</option>
+            <option value="owned">{t('toggles.ownershipFilter.owned')}</option>
+            <option value="all">{t('toggles.ownershipFilter.all')}</option>
+            <option value="digital_and_sub">{t('toggles.ownershipFilter.digital_and_sub')}</option>
+            <option value="digital">{t('toggles.ownershipFilter.digital')}</option>
+          </select>
         </div>
       </div>
 
@@ -452,6 +461,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                               }`}
                             >
                               {t(`fields.ownershipTypes.${copy.ownershipType}`)}
+                              {copy.store?.name ? ` | ${copy.store.name}` : ''}
                             </span>
                           )}
                         </div>
