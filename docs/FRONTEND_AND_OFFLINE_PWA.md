@@ -13,7 +13,7 @@ To ensure the app works reliably inside physical stores with poor or zero cellul
 1. `catalogGames`: Caches all 2,565+ catalog games with resolved per-user overrides and localized titles (`es`, `en`, `ja`).
 2. `gameEntries`: Caches all 4,027+ owned video game copies.
 3. `lookupBundles`: Caches a single `'current'` bundle containing all `platforms`, `genres`, `conditions`, `markets`, `stores`, `series`, `companies`, `developers`, `nfcFigureTypes`, `nfcFigureSeries`, `barcodes`, `ancillaryCountsByGame` (counts of owned steelbooks, guides, artbooks, and NFC figures per game), and `wishlistGameIds`.
-4. `mutationQueue`: Stores pending offline writes (`CREATE_GAME_ENTRY`, `CREATE_WISHLIST_ITEM`, `LINK_BARCODE`) keyed by a unique `clientMutationId`.
+4. `mutationQueue`: Stores pending offline writes (`CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `CREATE_WISHLIST_ITEM`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`) keyed by a unique `clientMutationId`.
 
 ### Sync Lifecycle
 - On startup (and whenever the browser fires the `window.onLine` event or the user clicks the top-bar sync badge), `syncSnapshotFromServer(locale)` first flushes any pending entries in `mutationQueue` via `POST /api/v1/sync/push`, then downloads a fresh snapshot from `GET /api/v1/sync/snapshot` and populates IndexedDB inside a single atomic read-write transaction.

@@ -165,6 +165,24 @@ npm.cmd test
 npm.cmd run build
 ```
 
+### 5. Run Single-Port Production Server & Install Phone PWA (Tailscale Serve)
+Once `npm.cmd run build` has generated `apps/web/dist`, the Fastify API server automatically serves the built PWA at `/` alongside `/api/v1/*`:
+
+```powershell
+# Start the combined API + PWA server on http://localhost:3001
+npm.cmd start
+```
+
+To install and use the app on your phone over private **HTTPS** (required for PWA installation and camera barcode scanning) without exposing ports to the public internet:
+
+1. Install **Tailscale** on your PC and phone (signed into the same account) with **MagicDNS** and **HTTPS Certificates** enabled.
+2. Expose port `3001` privately on your tailnet:
+   ```powershell
+   tailscale serve --bg http://localhost:3001
+   ```
+3. Open the resulting `https://<your-pc>.<tailnet>.ts.net` URL in Chrome on Android, tap **Install app**, and tap **Sync** once to cache your collection in IndexedDB.
+4. You can then browse, search, add/edit game copies, and update backlog playlogs offline; tap **Sync** later when connected to your PC's server to push queued changes and pull updates.
+
 ---
 
 ## Environment Variables

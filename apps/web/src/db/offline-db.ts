@@ -118,6 +118,7 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
 
   const res = await fetch(`/api/v1/sync/snapshot?locale=${locale}`, {
     headers: prevEtag ? { 'If-None-Match': prevEtag } : undefined,
+    signal: AbortSignal.timeout(5000),
   });
   if (res.status === 304) {
     return {
@@ -224,13 +225,18 @@ export async function queueOrExecuteMutation(
   };
 
   // Apply optimistic update to local IndexedDB immediately so offline store searches reflect the new purchase!
-  if (action === 'CREATE_GAME_ENTRY') {
-    const tempId = -Math.floor(Math.random() * 1_000_000);
+  if (action === 'CREATE_GAME_ENTRY' || action === 'UPDATE_GAME_ENTRY') {
+    const entryId =
+      action === 'UPDATE_GAME_ENTRY' && payload.id
+        ? Number(payload.id)
+        : -Math.floor(Math.random() * 1_000_000);
     await offlineDb.gameEntries.put({
-      id: tempId,
+      id: entryId,
       gameId: Number(payload.gameId),
       platformId: payload.platformId ? Number(payload.platformId) : null,
-      purchaseDate: payload.purchaseDate ? String(payload.purchaseDate) : new Date().toISOString().slice(0, 10),
+      purchaseDate: payload.purchaseDate
+        ? String(payload.purchaseDate)
+        : new Date().toISOString().slice(0, 10),
       price: payload.price !== undefined && payload.price !== null ? Number(payload.price) : null,
       storeId: payload.storeId ? Number(payload.storeId) : null,
       marketId: payload.marketId ? Number(payload.marketId) : null,
@@ -241,6 +247,53 @@ export async function queueOrExecuteMutation(
       barcode: payload.barcode ? String(payload.barcode) : null,
       notes: payload.notes ? String(payload.notes) : null,
     });
+  } else if (action === 'UPSERT_PLAYLOG' || action === 'DELETE_PLAYLOG') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle) {
+      const prevPlaylogs = bundle.playlogs ?? [];
+      if (action === 'DELETE_PLAYLOG') {
+        const delId = Number(payload.id);
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          playlogs: prevPlaylogs.filter((p) => p.id !== delId),
+        });
+      } else {
+        const playlogId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+        const optimistic: CachedGamePlaylog = {
+          id: playlogId,
+          gameId: Number(payload.gameId),
+          platformId: payload.platformId ? Number(payload.platformId) : null,
+          status: (payload.status as PlaylogStatus) ?? 'to_play',
+          startedDate: payload.startedDate ? String(payload.startedDate) : null,
+          finishedDate: payload.finishedDate ? String(payload.finishedDate) : null,
+          hoursPlayed:
+            payload.hoursPlayed !== undefined && payload.hoursPlayed !== null
+              ? Number(payload.hoursPlayed)
+              : null,
+          score:
+            payload.score !== undefined && payload.score !== null ? Number(payload.score) : null,
+          comments: payload.comments ? String(payload.comments) : null,
+        };
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          playlogs: [optimistic, ...prevPlaylogs.filter((p) => p.id !== playlogId)],
+        });
+      }
+    }
+  } else if (action === 'UPDATE_GAME_OVERRIDE') {
+    const gameId = Number(payload.gameId);
+    if (gameId > 0) {
+      await offlineDb.catalogGames.update(gameId, {
+        ...(payload.title ? { title: String(payload.title) } : {}),
+        ...(payload.coverUrl !== undefined
+          ? { coverUrl: payload.coverUrl ? String(payload.coverUrl) : null }
+          : {}),
+        ...(payload.shortCode !== undefined
+          ? { shortCode: payload.shortCode ? String(payload.shortCode) : null }
+          : {}),
+        hasUserOverride: true,
+      });
+    }
   }
 
   await offlineDb.mutationQueue.put(mutation);
@@ -251,6 +304,20 @@ export async function queueOrExecuteMutation(
       return { queuedOffline: false };
     } catch {
       return { queuedOffline: true };
+    }
+  } else if (action === 'UPDATE_GAME_OVERRIDE') {
+    const gameId = Number(payload.gameId);
+    if (gameId > 0) {
+      await offlineDb.catalogGames.update(gameId, {
+        ...(payload.title ? { title: String(payload.title) } : {}),
+        ...(payload.coverUrl !== undefined
+          ? { coverUrl: payload.coverUrl ? String(payload.coverUrl) : null }
+          : {}),
+        ...(payload.shortCode !== undefined
+          ? { shortCode: payload.shortCode ? String(payload.shortCode) : null }
+          : {}),
+        hasUserOverride: true,
+      });
     }
   }
   return { queuedOffline: true };
@@ -264,6 +331,7 @@ export async function flushOfflineMutationQueue(): Promise<number> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mutations: pending }),
+    signal: AbortSignal.timeout(5000),
   });
 
   if (!res.ok) {

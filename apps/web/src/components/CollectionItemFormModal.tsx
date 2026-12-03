@@ -261,29 +261,46 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
         });
       } else if (mode === 'game-override' && preselectedGame) {
         const cleanCover = coverUrl.trim() || null;
+        const overridePayload = {
+          title: title || null,
+          localizedTitles: {
+            ...(titleEs ? { es: titleEs } : {}),
+            ...(titleEn ? { en: titleEn } : {}),
+            ...(titleJa ? { ja: titleJa } : {}),
+          },
+          shortCode: shortCode || null,
+          coverUrl: cleanCover,
+          genreId: genreId ? Number(genreId) : null,
+          seriesId: seriesId ? Number(seriesId) : null,
+          releaseDateJp: releaseDateJp || null,
+          releaseDateUs: releaseDateUs || null,
+          releaseDateEu: releaseDateEu || null,
+        };
         await offlineDb.catalogGames.update(preselectedGame.id, {
           ...(title ? { title } : {}),
           coverUrl: cleanCover,
         });
-        await fetch(`/api/v1/catalog/games/${preselectedGame.id}/override`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: title || null,
-            localizedTitles: {
-              ...(titleEs ? { es: titleEs } : {}),
-              ...(titleEn ? { en: titleEn } : {}),
-              ...(titleJa ? { ja: titleJa } : {}),
-            },
-            shortCode: shortCode || null,
-            coverUrl: cleanCover,
-            genreId: genreId ? Number(genreId) : null,
-            seriesId: seriesId ? Number(seriesId) : null,
-            releaseDateJp: releaseDateJp || null,
-            releaseDateUs: releaseDateUs || null,
-            releaseDateEu: releaseDateEu || null,
-          }),
-        });
+        if (!navigator.onLine) {
+          await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
+            gameId: preselectedGame.id,
+            ...overridePayload,
+          });
+        } else {
+          try {
+            const res = await fetch(`/api/v1/catalog/games/${preselectedGame.id}/override`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(overridePayload),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!res.ok) throw new Error('Override failed');
+          } catch {
+            await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
+              gameId: preselectedGame.id,
+              ...overridePayload,
+            });
+          }
+        }
       } else if (category === 'games') {
         const payload = {
           gameId: Number(gameId),
@@ -300,15 +317,26 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           notes: notes || null,
         };
         if (isEditingCollectionItem && editingItem?.id) {
+          const entryId = Number(editingItem.id);
           await offlineDb.gameEntries.put({
-            id: Number(editingItem.id),
+            id: entryId,
             ...payload,
           });
-          await fetch(`/api/v1/collection/games/${editingItem.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
+          if (!navigator.onLine) {
+            await queueOrExecuteMutation('UPDATE_GAME_ENTRY', { id: entryId, ...payload });
+          } else {
+            try {
+              const res = await fetch(`/api/v1/collection/games/${editingItem.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(5000),
+              });
+              if (!res.ok) throw new Error('PATCH failed');
+            } catch {
+              await queueOrExecuteMutation('UPDATE_GAME_ENTRY', { id: entryId, ...payload });
+            }
+          }
         } else if (!navigator.onLine) {
           await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
         } else {

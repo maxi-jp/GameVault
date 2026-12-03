@@ -1,7 +1,11 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import compress from '@fastify/compress';
+import fastifyStatic from '@fastify/static';
 import { bumpDataVersion } from './db/client.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCatalogRoutes } from './routes/catalog.js';
@@ -54,6 +58,22 @@ export async function buildServer(): Promise<FastifyInstance> {
   await registerSyncRoutes(app);
   await registerMetadataRoutes(app);
   await registerPublicRoutes(app);
+
+  // Serve built PWA static assets (apps/web/dist) when available for single-port hosting (e.g. Tailscale Serve)
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const webDistDir = path.resolve(__dirname, '../../web/dist');
+  if (fs.existsSync(webDistDir)) {
+    await app.register(fastifyStatic, {
+      root: webDistDir,
+      prefix: '/',
+    });
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.status(404).send({ error: 'Not found' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
 
   return app;
 }

@@ -140,7 +140,15 @@ export type CreateGamePlaylogInput = z.infer<typeof CreateGamePlaylogSchema>;
 
 export const OfflineMutationSchema = z.object({
   clientMutationId: z.string().min(1),
-  action: z.enum(['CREATE_GAME_ENTRY', 'CREATE_WISHLIST_ITEM', 'LINK_BARCODE']),
+  action: z.enum([
+    'CREATE_GAME_ENTRY',
+    'UPDATE_GAME_ENTRY',
+    'UPDATE_GAME_OVERRIDE',
+    'CREATE_WISHLIST_ITEM',
+    'LINK_BARCODE',
+    'UPSERT_PLAYLOG',
+    'DELETE_PLAYLOG',
+  ]),
   payload: z.record(z.unknown()),
   createdAt: z.string(),
 });

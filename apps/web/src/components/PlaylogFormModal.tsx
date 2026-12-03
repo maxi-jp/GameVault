@@ -2,10 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Plus, Edit3, Trash2, Star } from 'lucide-react';
 import { PLAYLOG_STATUSES, type PlaylogStatus } from '@videogames-db/shared';
-import type {
-  CachedCatalogGame,
-  CachedLookupBundle,
-  CachedGamePlaylog,
+import {
+  queueOrExecuteMutation,
+  type CachedCatalogGame,
+  type CachedLookupBundle,
+  type CachedGamePlaylog,
 } from '../db/offline-db.js';
 import { GameCoverThumbnail } from './GameCoverThumbnail.js';
 
@@ -156,14 +157,41 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
         comments: comments.trim() || null,
       };
 
-      const url = isEditing ? `/api/v1/playlogs/${editingPlaylog!.id}` : '/api/v1/playlogs';
-      const res = await fetch(url, {
-        method: isEditing ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const saved = res.ok ? ((await res.json()) as CachedGamePlaylog) : undefined;
-      onSuccess(saved ? { action: 'upsert', playlog: saved } : undefined);
+      const fullPayload = isEditing ? { id: editingPlaylog!.id, ...payload } : payload;
+
+      if (!navigator.onLine) {
+        await queueOrExecuteMutation('UPSERT_PLAYLOG', fullPayload);
+        onSuccess({
+          action: 'upsert',
+          playlog: {
+            id: editingPlaylog?.id ?? -Math.floor(Math.random() * 1_000_000),
+            ...payload,
+          },
+        });
+        onClose();
+        return;
+      }
+
+      try {
+        const url = isEditing ? `/api/v1/playlogs/${editingPlaylog!.id}` : '/api/v1/playlogs';
+        const res = await fetch(url, {
+          method: isEditing ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error('Failed to save playlog');
+        const saved = (await res.json()) as CachedGamePlaylog;
+        onSuccess({ action: 'upsert', playlog: saved });
+      } catch {
+        await queueOrExecuteMutation('UPSERT_PLAYLOG', fullPayload);
+        onSuccess({
+          action: 'upsert',
+          playlog: {
+            id: editingPlaylog?.id ?? -Math.floor(Math.random() * 1_000_000),
+            ...payload,
+          },
+        });
+      }
       onClose();
     } finally {
       setSubmitting(false);
@@ -175,7 +203,16 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
     if (!window.confirm(t('backlog.deleteConfirm'))) return;
     setSubmitting(true);
     try {
-      await fetch(`/api/v1/playlogs/${editingPlaylog.id}`, { method: 'DELETE' });
+      if (!navigator.onLine) {
+        await queueOrExecuteMutation('DELETE_PLAYLOG', { id: editingPlaylog.id });
+      } else {
+        try {
+          const res = await fetch(`/api/v1/playlogs/${editingPlaylog.id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('Failed to delete playlog');
+        } catch {
+          await queueOrExecuteMutation('DELETE_PLAYLOG', { id: editingPlaylog.id });
+        }
+      }
       onSuccess({ action: 'delete', deletedId: editingPlaylog.id });
       onClose();
     } finally {

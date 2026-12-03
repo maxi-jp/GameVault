@@ -10,6 +10,7 @@
   "scripts": {
     "dev:api": "npm --workspace=apps/api run dev",
     "dev:web": "npm --workspace=apps/web run dev",
+    "start": "npm --workspace=apps/api run start",
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/api run build && npm --workspace=apps/web run build",
     "db:export-access": "powershell -ExecutionPolicy Bypass -File ./scripts/export-access-to-json.ps1",
     "db:import-access": "npm --workspace=apps/api run db:import-access",

@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import {
   SyncPushBatchSchema,
   CreateGameEntrySchema,
   CreateWishlistItemSchema,
+  CreateGamePlaylogSchema,
+  UserGameOverrideSchema,
 } from '@videogames-db/shared';
 import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
@@ -160,6 +162,141 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             barcode: d.barcode ?? null,
             notes: d.notes ?? null,
           });
+        }
+      } else if (mutation.action === 'UPDATE_GAME_ENTRY') {
+        const entryId = Number(mutation.payload.id);
+        const entryParsed = CreateGameEntrySchema.partial().safeParse(mutation.payload);
+        if (entryId > 0 && entryParsed.success) {
+          const d = entryParsed.data;
+          await db
+            .update(schema.gameEntries)
+            .set({
+              ...(d.gameId !== undefined ? { gameId: d.gameId } : {}),
+              ...(d.platformId !== undefined ? { platformId: d.platformId } : {}),
+              ...(d.purchaseDate !== undefined ? { purchaseDate: d.purchaseDate } : {}),
+              ...(d.price !== undefined
+                ? { price: d.price !== null ? d.price.toFixed(2) : null }
+                : {}),
+              ...(d.storeId !== undefined ? { storeId: d.storeId } : {}),
+              ...(d.marketId !== undefined ? { marketId: d.marketId } : {}),
+              ...(d.conditionId !== undefined ? { conditionId: d.conditionId } : {}),
+              ...(d.ownershipType !== undefined ? { ownershipType: d.ownershipType } : {}),
+              ...(d.isSpecialEdition !== undefined ? { isSpecialEdition: d.isSpecialEdition } : {}),
+              ...(d.isFamilyShared !== undefined ? { isFamilyShared: d.isFamilyShared } : {}),
+              ...(d.barcode !== undefined ? { barcode: d.barcode } : {}),
+              ...(d.notes !== undefined ? { notes: d.notes } : {}),
+            })
+            .where(
+              and(eq(schema.gameEntries.id, entryId), eq(schema.gameEntries.userId, jwtUser.id))
+            );
+        }
+      } else if (mutation.action === 'UPDATE_GAME_OVERRIDE') {
+        const gameId = Number(mutation.payload.gameId);
+        const overrideParsed = UserGameOverrideSchema.safeParse(mutation.payload);
+        if (gameId > 0 && overrideParsed.success) {
+          const d = overrideParsed.data;
+          const existingOverride = await db
+            .select()
+            .from(schema.userGameOverrides)
+            .where(
+              and(
+                eq(schema.userGameOverrides.userId, jwtUser.id),
+                eq(schema.userGameOverrides.gameId, gameId)
+              )
+            );
+          if (existingOverride.length > 0) {
+            await db
+              .update(schema.userGameOverrides)
+              .set({
+                title: d.title ?? existingOverride[0].title,
+                localizedTitles: d.localizedTitles ?? existingOverride[0].localizedTitles,
+                shortCode: d.shortCode !== undefined ? d.shortCode : existingOverride[0].shortCode,
+                coverUrl: d.coverUrl !== undefined ? d.coverUrl : existingOverride[0].coverUrl,
+                genreId: d.genreId !== undefined ? d.genreId : existingOverride[0].genreId,
+                seriesId: d.seriesId !== undefined ? d.seriesId : existingOverride[0].seriesId,
+                releaseDateJp:
+                  d.releaseDateJp !== undefined
+                    ? d.releaseDateJp
+                    : existingOverride[0].releaseDateJp,
+                releaseDateUs:
+                  d.releaseDateUs !== undefined
+                    ? d.releaseDateUs
+                    : existingOverride[0].releaseDateUs,
+                releaseDateEu:
+                  d.releaseDateEu !== undefined
+                    ? d.releaseDateEu
+                    : existingOverride[0].releaseDateEu,
+                updatedAt: new Date(),
+              })
+              .where(eq(schema.userGameOverrides.id, existingOverride[0].id));
+          } else {
+            await db.insert(schema.userGameOverrides).values({
+              userId: jwtUser.id,
+              gameId,
+              title: d.title ?? null,
+              localizedTitles: d.localizedTitles ?? null,
+              shortCode: d.shortCode ?? null,
+              coverUrl: d.coverUrl ?? null,
+              genreId: d.genreId ?? null,
+              seriesId: d.seriesId ?? null,
+              releaseDateJp: d.releaseDateJp ?? null,
+              releaseDateUs: d.releaseDateUs ?? null,
+              releaseDateEu: d.releaseDateEu ?? null,
+            });
+          }
+          if (d.coverUrl !== undefined) {
+            await db
+              .update(schema.games)
+              .set({ coverUrl: d.coverUrl })
+              .where(eq(schema.games.id, gameId));
+          }
+        }
+      } else if (mutation.action === 'UPSERT_PLAYLOG') {
+        const playlogId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const playlogParsed = CreateGamePlaylogSchema.safeParse(mutation.payload);
+        if (playlogParsed.success) {
+          const d = playlogParsed.data;
+          const values = {
+            gameId: d.gameId,
+            platformId: d.platformId ?? null,
+            status: d.status,
+            startedDate: d.startedDate ?? null,
+            finishedDate: d.finishedDate ?? null,
+            hoursPlayed:
+              d.hoursPlayed !== undefined && d.hoursPlayed !== null
+                ? d.hoursPlayed.toFixed(2)
+                : null,
+            score: d.score !== undefined && d.score !== null ? d.score.toFixed(1) : null,
+            comments: d.comments ?? null,
+          };
+          if (playlogId > 0) {
+            await db
+              .update(schema.gamePlaylogs)
+              .set({ ...values, updatedAt: new Date() })
+              .where(
+                and(
+                  eq(schema.gamePlaylogs.id, playlogId),
+                  eq(schema.gamePlaylogs.userId, jwtUser.id)
+                )
+              );
+          } else {
+            await db.insert(schema.gamePlaylogs).values({
+              userId: jwtUser.id,
+              ...values,
+            });
+          }
+        }
+      } else if (mutation.action === 'DELETE_PLAYLOG') {
+        const playlogId = Number(mutation.payload.id);
+        if (playlogId > 0) {
+          await db
+            .delete(schema.gamePlaylogs)
+            .where(
+              and(
+                eq(schema.gamePlaylogs.id, playlogId),
+                eq(schema.gamePlaylogs.userId, jwtUser.id)
+              )
+            );
         }
       } else if (mutation.action === 'CREATE_WISHLIST_ITEM') {
         const wishParsed = CreateWishlistItemSchema.safeParse(mutation.payload);

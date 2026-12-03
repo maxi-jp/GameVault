@@ -204,10 +204,15 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     setSyncing(true);
     try {
       const result = await syncSnapshotFromServer(locale);
+      setIsOnline(true);
       if (!result.unchanged) {
         await loadFromIndexedDb();
+      } else {
+        const queueCount = await offlineDb.mutationQueue.count();
+        setPendingMutationsCount(queueCount);
       }
     } catch {
+      setIsOnline(false);
       await loadFromIndexedDb();
     } finally {
       setSyncing(false);
