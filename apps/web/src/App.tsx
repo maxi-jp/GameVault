@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Search,
@@ -134,6 +134,23 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     lightboxCover,
     setLightboxCover,
   } = modalProps;
+
+  const anyModalOpen =
+    scannerOpen ||
+    formModalOpen ||
+    catalogModalOpen ||
+    playlogModalOpen ||
+    wantedModalOpen ||
+    Boolean(lightboxCover);
+
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [anyModalOpen]);
 
   const handlePurchasedFromWanted = (wanted: CachedWantedGame) => {
     setPurchasingWantedId(wanted.id);

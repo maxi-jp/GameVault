@@ -198,9 +198,9 @@ export const WantedGameFormModal: React.FC<WantedGameFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm overflow-y-auto">
-      <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl my-8">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm overscroll-contain">
+      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 pt-4 pb-3">
           <h3 className="text-lg font-semibold text-white flex items-center gap-2">
             {isEditing ? (
               <Edit3 className="h-5 w-5 text-indigo-400" />
@@ -218,7 +218,7 @@ export const WantedGameFormModal: React.FC<WantedGameFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4 text-sm">
           {/* Optional Catalog Search */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2">
             <label className="block text-xs font-medium text-slate-400">
