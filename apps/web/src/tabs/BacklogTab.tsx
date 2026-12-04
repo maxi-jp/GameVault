@@ -13,7 +13,7 @@ import {
   ArrowUpToLine,
 } from 'lucide-react';
 import { PLAYLOG_STATUSES, type PlaylogStatus } from '@videogames-db/shared';
-import { offlineDb } from '../db/offline-db.js';
+import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
 import { useAppData } from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
@@ -248,14 +248,20 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
       offlineDb.lookupBundles.put(nextBundle).catch(() => {});
       return nextBundle;
     });
-    try {
-      await fetch('/api/v1/playlogs/reorder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderedIds }),
-      });
-    } catch {
-      // Offline fallback already updated local IndexedDB
+    if (!navigator.onLine) {
+      await queueOrExecuteMutation('REORDER_PLAYLOGS', { orderedIds });
+    } else {
+      try {
+        const res = await fetch('/api/v1/playlogs/reorder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderedIds }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) throw new Error('Reorder failed');
+      } catch {
+        await queueOrExecuteMutation('REORDER_PLAYLOGS', { orderedIds });
+      }
     }
   };
 

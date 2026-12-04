@@ -13,6 +13,7 @@ import {
 import { SearchInput } from '../components/SearchInput.js';
 import { PaginationBar } from '../components/PaginationBar.js';
 import { useAppData } from '../context/AppDataContext.js';
+import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
 
 function normalizeSearch(str: string): string {
   return str
@@ -57,6 +58,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     collator,
     catalogGames,
     lookups,
+    setLookups,
     lookupMaps,
     searchKeyByGameId,
     pageSize,
@@ -266,23 +268,68 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
 
   const handleQuickAddCatalogEntity = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const applyLocalQuickAdd = async (subTab: CatalogSubTab, data: Record<string, unknown>) => {
+      const bundle = await offlineDb.lookupBundles.get('current');
+      if (!bundle) return;
+      const tempId = -Math.floor(Math.random() * 1_000_000);
+      const nextBundle = { ...bundle };
+      if (subTab === 'genres') {
+        nextBundle.genres = [...bundle.genres, { id: tempId, ...(data as { code: string; nameEs: string; nameEn: string }) }];
+      } else if (subTab === 'stores') {
+        nextBundle.stores = [...bundle.stores, { id: tempId, name: String(data.name), websiteUrl: (data.websiteUrl as string | null) ?? null }];
+      } else if (subTab === 'nfcTypes') {
+        nextBundle.nfcFigureTypes = [...bundle.nfcFigureTypes, { id: tempId, name: String(data.name), companyId: (data.companyId as number | null) ?? null }];
+      } else if (subTab === 'nfcSeries') {
+        nextBundle.nfcFigureSeries = [...bundle.nfcFigureSeries, { id: tempId, name: String(data.name), typeId: (data.typeId as number | null) ?? null, companyId: (data.companyId as number | null) ?? null }];
+      } else if (subTab === 'series') {
+        nextBundle.series = [...bundle.series, { id: tempId, name: String(data.name), companyId: (data.companyId as number | null) ?? null, developerId: (data.developerId as number | null) ?? null }];
+      } else if (subTab === 'companies') {
+        nextBundle.companies = [...bundle.companies, { id: tempId, name: String(data.name), websiteUrl: (data.websiteUrl as string | null) ?? null }];
+      } else if (subTab === 'developers') {
+        nextBundle.developers = [...bundle.developers, { id: tempId, name: String(data.name), websiteUrl: (data.websiteUrl as string | null) ?? null }];
+      }
+      await offlineDb.lookupBundles.put(nextBundle);
+      setLookups(nextBundle);
+    };
+
     if (catalogSubTab === 'genres') {
       if (!newCatalogCode.trim() && !newCatalogName.trim() && !newCatalogNameEn.trim()) {
         return;
       }
-      await fetch('/api/v1/catalog/genres', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: newCatalogCode.trim(),
-          nameEs: newCatalogName.trim(),
-          nameEn: newCatalogNameEn.trim(),
-        }),
-      });
+      const genrePayload = {
+        code: newCatalogCode.trim(),
+        nameEs: newCatalogName.trim(),
+        nameEn: newCatalogNameEn.trim(),
+      };
+      await applyLocalQuickAdd('genres', genrePayload);
+      if (!navigator.onLine) {
+        await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
+          entityType: 'genres',
+          id: null,
+          data: genrePayload,
+        });
+      } else {
+        try {
+          const res = await fetch('/api/v1/catalog/genres', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(genrePayload),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) throw new Error('Genre create failed');
+          await handleSync();
+        } catch {
+          await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
+            entityType: 'genres',
+            id: null,
+            data: genrePayload,
+          });
+        }
+      }
       setNewCatalogCode('');
       setNewCatalogName('');
       setNewCatalogNameEn('');
-      await handleSync();
       return;
     }
 
@@ -298,20 +345,40 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     const endpoint = endpointBySubTab[catalogSubTab];
     if (!endpoint) return;
 
-    await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: newCatalogName.trim(),
-        websiteUrl: newCatalogUrl.trim() || null,
-        companyId: newCatalogCompanyId ? Number(newCatalogCompanyId) : null,
-        developerId: newCatalogDeveloperId ? Number(newCatalogDeveloperId) : null,
-        typeId: newCatalogNfcTypeId ? Number(newCatalogNfcTypeId) : null,
-      }),
-    });
+    const entityPayload = {
+      name: newCatalogName.trim(),
+      websiteUrl: newCatalogUrl.trim() || null,
+      companyId: newCatalogCompanyId ? Number(newCatalogCompanyId) : null,
+      developerId: newCatalogDeveloperId ? Number(newCatalogDeveloperId) : null,
+      typeId: newCatalogNfcTypeId ? Number(newCatalogNfcTypeId) : null,
+    };
+    await applyLocalQuickAdd(catalogSubTab, entityPayload);
+    if (!navigator.onLine) {
+      await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
+        entityType: catalogSubTab,
+        id: null,
+        data: entityPayload,
+      });
+    } else {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entityPayload),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) throw new Error('Catalog entity create failed');
+        await handleSync();
+      } catch {
+        await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
+          entityType: catalogSubTab,
+          id: null,
+          data: entityPayload,
+        });
+      }
+    }
     setNewCatalogName('');
     setNewCatalogUrl('');
-    await handleSync();
   };
 
   const subTabs: Array<{ id: CatalogSubTab; label: string; count: number }> = [

@@ -153,6 +153,7 @@ export type UpdateWantedGameInput = z.infer<typeof UpdateWantedGameSchema>;
 export const OfflineMutationSchema = z.object({
   clientMutationId: z.string().min(1),
   action: z.enum([
+    'CREATE_CATALOG_GAME',
     'CREATE_GAME_ENTRY',
     'UPDATE_GAME_ENTRY',
     'UPDATE_GAME_OVERRIDE',
@@ -160,8 +161,11 @@ export const OfflineMutationSchema = z.object({
     'LINK_BARCODE',
     'UPSERT_PLAYLOG',
     'DELETE_PLAYLOG',
+    'REORDER_PLAYLOGS',
     'UPSERT_WANTED_GAME',
     'DELETE_WANTED_GAME',
+    'UPSERT_COLLECTION_ITEM',
+    'UPSERT_CATALOG_ENTITY',
   ]),
   payload: z.record(z.unknown()),
   createdAt: z.string(),

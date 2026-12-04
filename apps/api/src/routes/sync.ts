@@ -7,6 +7,7 @@ import {
   CreateGamePlaylogSchema,
   UserGameOverrideSchema,
   CreateWantedGameSchema,
+  CreateCatalogGameSchema,
 } from '@videogames-db/shared';
 import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
@@ -150,7 +151,28 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         continue;
       }
 
-      if (mutation.action === 'CREATE_GAME_ENTRY') {
+      if (mutation.action === 'CREATE_CATALOG_GAME') {
+        const catParsed = CreateCatalogGameSchema.safeParse(mutation.payload);
+        if (catParsed.success) {
+          const d = catParsed.data;
+          await db.insert(schema.games).values({
+            title: d.title,
+            localizedTitles: d.localizedTitles,
+            shortCode: d.shortCode ?? null,
+            originalPlatformId: d.originalPlatformId ?? null,
+            genreId: d.genreId ?? null,
+            releaseDateJp: d.releaseDateJp ?? null,
+            releaseDateUs: d.releaseDateUs ?? null,
+            releaseDateEu: d.releaseDateEu ?? null,
+            companyId: d.companyId ?? null,
+            developerId: d.developerId ?? null,
+            seriesId: d.seriesId ?? null,
+            coverUrl: d.coverUrl ?? null,
+            isPrivate: d.isPrivate ?? false,
+            createdByUserId: jwtUser.id,
+          });
+        }
+      } else if (mutation.action === 'CREATE_GAME_ENTRY') {
         const entryParsed = CreateGameEntrySchema.safeParse(mutation.payload);
         if (entryParsed.success) {
           const d = entryParsed.data;
@@ -330,6 +352,174 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               userId: jwtUser.id,
               ...values,
             });
+          }
+        }
+      } else if (mutation.action === 'REORDER_PLAYLOGS') {
+        const orderedIds = Array.isArray(mutation.payload.orderedIds)
+          ? (mutation.payload.orderedIds as number[]).map(Number).filter((n) => n > 0)
+          : [];
+        for (let i = 0; i < orderedIds.length; i++) {
+          await db
+            .update(schema.gamePlaylogs)
+            .set({ sortOrder: i, updatedAt: new Date() })
+            .where(
+              and(
+                eq(schema.gamePlaylogs.id, orderedIds[i]),
+                eq(schema.gamePlaylogs.userId, jwtUser.id)
+              )
+            );
+        }
+      } else if (mutation.action === 'UPSERT_COLLECTION_ITEM') {
+        const category = String(mutation.payload.category ?? '');
+        const itemId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const p = (mutation.payload.data ?? {}) as Record<string, any>;
+        const priceStr =
+          p.price !== undefined && p.price !== null && p.price !== ''
+            ? Number(p.price).toFixed(2)
+            : null;
+        const targetPriceStr =
+          p.targetPrice !== undefined && p.targetPrice !== null && p.targetPrice !== ''
+            ? Number(p.targetPrice).toFixed(2)
+            : priceStr;
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const tableMap: Record<string, any> = {
+          platforms: schema.platformEntries,
+          controllers: schema.controllerEntries,
+          accessories: schema.accessoryEntries,
+          'emulation-consoles': schema.emulationConsoleEntries,
+          'nfc-figures': schema.nfcFigureEntries,
+          steelbooks: schema.steelbookEntries,
+          guides: schema.guideEntries,
+          artbooks: schema.artbookEntries,
+          wishlist: schema.wishlistItems,
+        };
+        const tbl = tableMap[category];
+        if (tbl) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          let row: Record<string, any> = {};
+          if (category === 'platforms') {
+            row = {
+              platformId: p.platformId ? Number(p.platformId) : null,
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              conditionId: p.conditionId ? Number(p.conditionId) : null,
+              notes: p.notes || null,
+            };
+          } else if (category === 'controllers') {
+            row = {
+              platformId: p.platformId ? Number(p.platformId) : null,
+              includedWithConsole: Boolean(p.includedWithConsole),
+              description: p.description || p.notes || null,
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              conditionId: p.conditionId ? Number(p.conditionId) : null,
+            };
+          } else if (category === 'accessories') {
+            row = {
+              platformId: p.platformId ? Number(p.platformId) : null,
+              includedWithConsole: Boolean(p.includedWithConsole),
+              description: p.description || p.name || null,
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              conditionId: p.conditionId ? Number(p.conditionId) : null,
+              details: p.details || p.notes || null,
+            };
+          } else if (category === 'emulation-consoles') {
+            row = {
+              name: String(p.name || 'Item'),
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+            };
+          } else if (category === 'nfc-figures') {
+            row = {
+              typeId: p.typeId ? Number(p.typeId) : null,
+              seriesId: p.seriesId ? Number(p.seriesId) : null,
+              gameId: p.gameId ? Number(p.gameId) : null,
+              name: String(p.name || 'Figure'),
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              isFamilyShared: Boolean(p.isFamilyShared),
+              details: p.details || p.notes || null,
+            };
+          } else if (category === 'steelbooks') {
+            row = {
+              gameId: p.gameId ? Number(p.gameId) : null,
+              platformId: p.platformId ? Number(p.platformId) : null,
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              includedWithGame: Boolean(p.includedWithGame),
+              details: p.details || p.notes || null,
+            };
+          } else if (category === 'guides') {
+            row = {
+              gameId: p.gameId ? Number(p.gameId) : null,
+              languageRaw: p.languageRaw || null,
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              details: p.details || p.notes || null,
+            };
+          } else if (category === 'artbooks') {
+            row = {
+              title: String(p.title || p.name || 'Artbook'),
+              gameId: p.gameId ? Number(p.gameId) : null,
+              purchaseDate: p.purchaseDate || null,
+              price: priceStr,
+              storeId: p.storeId ? Number(p.storeId) : null,
+              details: p.details || p.notes || null,
+            };
+          } else if (category === 'wishlist') {
+            row = {
+              category: 'games',
+              gameId: p.gameId ? Number(p.gameId) : null,
+              platformId: p.platformId ? Number(p.platformId) : null,
+              marketId: p.marketId ? Number(p.marketId) : null,
+              customTitle: p.name || null,
+              targetPrice: targetPriceStr,
+              priority: 3,
+              notes: p.notes || null,
+            };
+          }
+
+          if (itemId > 0) {
+            await db
+              .update(tbl)
+              .set(row)
+              .where(and(eq(tbl.id, itemId), eq(tbl.userId, jwtUser.id)));
+          } else {
+            await db.insert(tbl).values({ userId: jwtUser.id, ...row });
+          }
+        }
+      } else if (mutation.action === 'UPSERT_CATALOG_ENTITY') {
+        const entityType = String(mutation.payload.entityType ?? '');
+        const entityId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const p = (mutation.payload.data ?? {}) as Record<string, any>;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const catTableMap: Record<string, any> = {
+          platforms: schema.platforms,
+          stores: schema.stores,
+          nfcTypes: schema.nfcFigureTypes,
+          nfcSeries: schema.nfcFigureSeries,
+          series: schema.series,
+          companies: schema.companies,
+          developers: schema.developers,
+          genres: schema.genres,
+        };
+        const tbl = catTableMap[entityType];
+        if (tbl) {
+          if (entityId > 0) {
+            await db.update(tbl).set(p).where(eq(tbl.id, entityId));
+          } else {
+            await db.insert(tbl).values(p);
           }
         }
       } else if (mutation.action === 'DELETE_WANTED_GAME') {

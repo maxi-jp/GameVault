@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useTranslation } from 'react-i18next';
 import { Camera, X, Barcode, CheckCircle2 } from 'lucide-react';
-import type { CachedCatalogGame } from '../db/offline-db.js';
+import { queueOrExecuteMutation, type CachedCatalogGame } from '../db/offline-db.js';
 
 interface BarcodeScannerModalProps {
   isOpen: boolean;
@@ -88,17 +88,24 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const handleLinkBarcodeToGame = async () => {
     if (!scannedCode || !selectedLinkGameId) return;
-    try {
-      await fetch('/api/v1/metadata/barcode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          barcode: scannedCode,
-          gameId: Number(selectedLinkGameId),
-        }),
-      });
-    } catch {
-      // Can also queue offline
+    const linkPayload = {
+      barcode: scannedCode,
+      gameId: Number(selectedLinkGameId),
+    };
+    if (!navigator.onLine) {
+      await queueOrExecuteMutation('LINK_BARCODE', linkPayload);
+    } else {
+      try {
+        const res = await fetch('/api/v1/metadata/barcode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(linkPayload),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) throw new Error('Barcode link failed');
+      } catch {
+        await queueOrExecuteMutation('LINK_BARCODE', linkPayload);
+      }
     }
     onBarcodeResolved(scannedCode, Number(selectedLinkGameId));
     onClose();

@@ -249,29 +249,47 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     setSubmitting(true);
     try {
       if (mode === 'catalog-game') {
-        await fetch('/api/v1/catalog/games', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title,
-            localizedTitles: {
-              es: titleEs || title,
-              en: titleEn || title,
-              ...(titleJa ? { ja: titleJa } : {}),
-            },
-            shortCode: shortCode || null,
-            originalPlatformId: platformId ? Number(platformId) : null,
-            genreId: genreId ? Number(genreId) : null,
-            seriesId: seriesId ? Number(seriesId) : null,
-            companyId: companyId ? Number(companyId) : null,
-            developerId: developerId ? Number(developerId) : null,
-            releaseDateJp: releaseDateJp || null,
-            releaseDateUs: releaseDateUs || null,
-            releaseDateEu: releaseDateEu || null,
-            coverUrl: coverUrl.trim() || null,
-            isPrivate: isPrivateCatalog,
-          }),
-        });
+        const catalogPayload = {
+          title,
+          localizedTitles: {
+            es: titleEs || title,
+            en: titleEn || title,
+            ...(titleJa ? { ja: titleJa } : {}),
+          },
+          shortCode: shortCode || null,
+          originalPlatformId: platformId ? Number(platformId) : null,
+          genreId: genreId ? Number(genreId) : null,
+          seriesId: seriesId ? Number(seriesId) : null,
+          companyId: companyId ? Number(companyId) : null,
+          developerId: developerId ? Number(developerId) : null,
+          releaseDateJp: releaseDateJp || null,
+          releaseDateUs: releaseDateUs || null,
+          releaseDateEu: releaseDateEu || null,
+          coverUrl: coverUrl.trim() || null,
+          isPrivate: isPrivateCatalog,
+        };
+        if (!navigator.onLine) {
+          await queueOrExecuteMutation('CREATE_CATALOG_GAME', catalogPayload);
+        } else {
+          try {
+            const res = await fetch('/api/v1/catalog/games', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(catalogPayload),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!res.ok) throw new Error('Create catalog game failed');
+            const created = await res.json();
+            if (created?.id) {
+              await offlineDb.catalogGames.put({
+                ...created,
+                canonicalTitle: created.canonicalTitle ?? created.title ?? title,
+              });
+            }
+          } catch {
+            await queueOrExecuteMutation('CREATE_CATALOG_GAME', catalogPayload);
+          }
+        }
       } else if (mode === 'game-override' && preselectedGame) {
         const cleanCover = coverUrl.trim() || null;
         const overridePayload = {
@@ -353,42 +371,67 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
         } else if (!navigator.onLine) {
           await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
         } else {
-          await fetch('/api/v1/collection/games', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
+          try {
+            const res = await fetch('/api/v1/collection/games', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!res.ok) throw new Error('POST failed');
+          } catch {
+            await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
+          }
         }
       } else {
-        const url =
-          isEditingCollectionItem && editingItem?.id
-            ? `/api/v1/collection/${category}/${editingItem.id}`
+        const itemId = isEditingCollectionItem && editingItem?.id ? Number(editingItem.id) : null;
+        const itemPayload = {
+          gameId: gameId ? Number(gameId) : null,
+          platformId: platformId ? Number(platformId) : null,
+          typeId: nfcTypeId ? Number(nfcTypeId) : null,
+          seriesId: nfcSeriesId ? Number(nfcSeriesId) : null,
+          name: itemName || 'Item',
+          title: itemName || 'Artbook',
+          description: notes || itemName,
+          details: notes,
+          notes,
+          purchaseDate: purchaseDate || null,
+          price: price !== '' ? Number(price) : null,
+          targetPrice: price !== '' ? Number(price) : null,
+          storeId: storeId ? Number(storeId) : null,
+          marketId: marketId ? Number(marketId) : null,
+          conditionId: conditionId ? Number(conditionId) : null,
+          includedWithConsole,
+          includedWithGame,
+          isFamilyShared,
+          languageRaw,
+        };
+        if (!navigator.onLine) {
+          await queueOrExecuteMutation('UPSERT_COLLECTION_ITEM', {
+            category,
+            id: itemId,
+            data: itemPayload,
+          });
+        } else {
+          const url = itemId
+            ? `/api/v1/collection/${category}/${itemId}`
             : `/api/v1/collection/${category}`;
-        await fetch(url, {
-          method: isEditingCollectionItem && editingItem?.id ? 'PATCH' : 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            gameId: gameId ? Number(gameId) : null,
-            platformId: platformId ? Number(platformId) : null,
-            typeId: nfcTypeId ? Number(nfcTypeId) : null,
-            seriesId: nfcSeriesId ? Number(nfcSeriesId) : null,
-            name: itemName || 'Item',
-            title: itemName || 'Artbook',
-            description: notes || itemName,
-            details: notes,
-            notes,
-            purchaseDate: purchaseDate || null,
-            price: price !== '' ? Number(price) : null,
-            targetPrice: price !== '' ? Number(price) : null,
-            storeId: storeId ? Number(storeId) : null,
-            marketId: marketId ? Number(marketId) : null,
-            conditionId: conditionId ? Number(conditionId) : null,
-            includedWithConsole,
-            includedWithGame,
-            isFamilyShared,
-            languageRaw,
-          }),
-        });
+          try {
+            const res = await fetch(url, {
+              method: itemId ? 'PATCH' : 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(itemPayload),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!res.ok) throw new Error('Collection save failed');
+          } catch {
+            await queueOrExecuteMutation('UPSERT_COLLECTION_ITEM', {
+              category,
+              id: itemId,
+              data: itemPayload,
+            });
+          }
+        }
       }
 
       onSuccess();

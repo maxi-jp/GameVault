@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Edit3, Plus, Calendar, Globe } from 'lucide-react';
-import { offlineDb, type CachedLookupBundle } from '../db/offline-db.js';
+import { offlineDb, queueOrExecuteMutation, type CachedLookupBundle } from '../db/offline-db.js';
 
 export type EditableCatalogEntityType =
   | 'platforms'
@@ -175,14 +175,28 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         ? baseEndpoints[entityType]
         : `${baseEndpoints[entityType]}/${entity.id}`;
 
-      try {
-        await fetch(url, {
-          method: isCreateMode ? 'POST' : 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+      if (!navigator.onLine) {
+        await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
+          entityType,
+          id: isCreateMode ? null : entity.id,
+          data: payload,
         });
-      } catch {
-        // Offline or server not yet restarted; local IndexedDB update is already applied
+      } else {
+        try {
+          const res = await fetch(url, {
+            method: isCreateMode ? 'POST' : 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) throw new Error('Catalog entity save failed');
+        } catch {
+          await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
+            entityType,
+            id: isCreateMode ? null : entity.id,
+            data: payload,
+          });
+        }
       }
 
       onSuccess();

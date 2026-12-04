@@ -238,7 +238,30 @@ export async function queueOrExecuteMutation(
   };
 
   // Apply optimistic update to local IndexedDB immediately so offline store searches reflect the new purchase!
-  if (action === 'CREATE_GAME_ENTRY' || action === 'UPDATE_GAME_ENTRY') {
+  if (action === 'CREATE_CATALOG_GAME') {
+    const tempId = -Math.floor(Math.random() * 1_000_000);
+    const titleStr = String(payload.title ?? '');
+    await offlineDb.catalogGames.put({
+      id: tempId,
+      title: titleStr,
+      canonicalTitle: titleStr,
+      localizedTitles: (payload.localizedTitles as CachedCatalogGame['localizedTitles']) ?? {
+        es: titleStr,
+        en: titleStr,
+      },
+      shortCode: payload.shortCode ? String(payload.shortCode) : null,
+      originalPlatformId: payload.originalPlatformId ? Number(payload.originalPlatformId) : null,
+      genreId: payload.genreId ? Number(payload.genreId) : null,
+      releaseDateJp: payload.releaseDateJp ? String(payload.releaseDateJp) : null,
+      releaseDateUs: payload.releaseDateUs ? String(payload.releaseDateUs) : null,
+      releaseDateEu: payload.releaseDateEu ? String(payload.releaseDateEu) : null,
+      companyId: payload.companyId ? Number(payload.companyId) : null,
+      developerId: payload.developerId ? Number(payload.developerId) : null,
+      seriesId: payload.seriesId ? Number(payload.seriesId) : null,
+      igdbId: null,
+      coverUrl: payload.coverUrl ? String(payload.coverUrl) : null,
+    });
+  } else if (action === 'CREATE_GAME_ENTRY' || action === 'UPDATE_GAME_ENTRY') {
     const entryId =
       action === 'UPDATE_GAME_ENTRY' && payload.id
         ? Number(payload.id)
@@ -321,6 +344,43 @@ export async function queueOrExecuteMutation(
           wantedGames: [optimistic, ...prevWanted.filter((w) => w.id !== wantedId)],
         });
       }
+    }
+  } else if (action === 'UPSERT_COLLECTION_ITEM') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle) {
+      const category = String(payload.category ?? '');
+      const itemId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+      const data = (payload.data ?? {}) as Record<string, unknown>;
+      const other = { ...(bundle.otherCategories ?? {}) };
+      const prevList = (other[category] ?? []) as Array<Record<string, unknown>>;
+      const optimistic = { id: itemId, ...data };
+      other[category] = [optimistic, ...prevList.filter((x) => Number(x.id) !== itemId)];
+      const nextWishlistIds =
+        category === 'wishlist' && data.gameId
+          ? Array.from(new Set([...(bundle.wishlistGameIds ?? []), Number(data.gameId)]))
+          : bundle.wishlistGameIds;
+      await offlineDb.lookupBundles.put({
+        ...bundle,
+        otherCategories: other,
+        wishlistGameIds: nextWishlistIds,
+      });
+    }
+  } else if (action === 'LINK_BARCODE') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle && payload.barcode && payload.gameId) {
+      const prevBarcodes = bundle.barcodes ?? [];
+      await offlineDb.lookupBundles.put({
+        ...bundle,
+        barcodes: [
+          ...prevBarcodes.filter((b) => b.barcode !== String(payload.barcode)),
+          {
+            barcode: String(payload.barcode),
+            gameId: Number(payload.gameId),
+            platformId: payload.platformId ? Number(payload.platformId) : null,
+            marketId: payload.marketId ? Number(payload.marketId) : null,
+          },
+        ],
+      });
     }
   } else if (action === 'UPDATE_GAME_OVERRIDE') {
     const gameId = Number(payload.gameId);
