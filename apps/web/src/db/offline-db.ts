@@ -393,6 +393,12 @@ export async function queueOrExecuteMutation(
         ...(payload.shortCode !== undefined
           ? { shortCode: payload.shortCode ? String(payload.shortCode) : null }
           : {}),
+        ...(payload.companyId !== undefined
+          ? { companyId: payload.companyId ? Number(payload.companyId) : null }
+          : {}),
+        ...(payload.developerId !== undefined
+          ? { developerId: payload.developerId ? Number(payload.developerId) : null }
+          : {}),
         hasUserOverride: true,
       });
     }
@@ -417,6 +423,12 @@ export async function queueOrExecuteMutation(
           : {}),
         ...(payload.shortCode !== undefined
           ? { shortCode: payload.shortCode ? String(payload.shortCode) : null }
+          : {}),
+        ...(payload.companyId !== undefined
+          ? { companyId: payload.companyId ? Number(payload.companyId) : null }
+          : {}),
+        ...(payload.developerId !== undefined
+          ? { developerId: payload.developerId ? Number(payload.developerId) : null }
           : {}),
         hasUserOverride: true,
       });

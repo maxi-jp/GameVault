@@ -158,6 +158,8 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setShortCode(preselectedGame.shortCode ?? '');
       setGenreId(preselectedGame.genreId ?? '');
       setSeriesId(preselectedGame.seriesId ?? '');
+      setCompanyId(preselectedGame.companyId ?? '');
+      setDeveloperId(preselectedGame.developerId ?? '');
       setReleaseDateJp(preselectedGame.releaseDateJp ?? '');
       setReleaseDateUs(preselectedGame.releaseDateUs ?? '');
       setReleaseDateEu(preselectedGame.releaseDateEu ?? '');
@@ -173,6 +175,8 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setHasSearchedCovers(false);
     } else if (sortedCatalogGames.length > 0) {
       setGameId(sortedCatalogGames[0].id);
+      setCompanyId('');
+      setDeveloperId('');
       setPlatformId(editingItem?.platformId ?? '');
       setPrice(
         editingItem?.price !== undefined && editingItem?.price !== null
@@ -303,12 +307,16 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           coverUrl: cleanCover,
           genreId: genreId ? Number(genreId) : null,
           seriesId: seriesId ? Number(seriesId) : null,
+          companyId: companyId ? Number(companyId) : null,
+          developerId: developerId ? Number(developerId) : null,
           releaseDateJp: releaseDateJp || null,
           releaseDateUs: releaseDateUs || null,
           releaseDateEu: releaseDateEu || null,
         };
         await offlineDb.catalogGames.update(preselectedGame.id, {
           ...(title ? { title } : {}),
+          companyId: overridePayload.companyId,
+          developerId: overridePayload.developerId,
           coverUrl: cleanCover,
         });
         if (!navigator.onLine) {
@@ -652,6 +660,47 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                         {s.name}
                       </option>
                     ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">
+                    {t('fields.developer')}
+                  </label>
+                  <select
+                    value={developerId}
+                    onChange={(e) => setDeveloperId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {[...(lookups?.developers ?? [])]
+                      .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: 'base' }))
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">
+                    {t('fields.publisher')}
+                  </label>
+                  <select
+                    value={companyId}
+                    onChange={(e) => setCompanyId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {[...(lookups?.companies ?? [])]
+                      .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: 'base' }))
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>

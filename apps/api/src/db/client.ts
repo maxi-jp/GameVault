@@ -133,12 +133,17 @@ CREATE TABLE IF NOT EXISTS user_game_overrides (
   cover_url TEXT,
   genre_id INTEGER REFERENCES genres(id),
   series_id INTEGER REFERENCES series(id),
+  company_id INTEGER REFERENCES companies(id),
+  developer_id INTEGER REFERENCES developers(id),
   release_date_jp TEXT,
   release_date_us TEXT,
   release_date_eu TEXT,
   updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
   UNIQUE(user_id, game_id)
 );
+
+ALTER TABLE user_game_overrides ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id);
+ALTER TABLE user_game_overrides ADD COLUMN IF NOT EXISTS developer_id INTEGER REFERENCES developers(id);
 
 CREATE TABLE IF NOT EXISTS catalog_barcodes (
   id SERIAL PRIMARY KEY,

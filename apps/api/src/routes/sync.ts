@@ -243,6 +243,9 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 coverUrl: d.coverUrl !== undefined ? d.coverUrl : existingOverride[0].coverUrl,
                 genreId: d.genreId !== undefined ? d.genreId : existingOverride[0].genreId,
                 seriesId: d.seriesId !== undefined ? d.seriesId : existingOverride[0].seriesId,
+                companyId: d.companyId !== undefined ? d.companyId : existingOverride[0].companyId,
+                developerId:
+                  d.developerId !== undefined ? d.developerId : existingOverride[0].developerId,
                 releaseDateJp:
                   d.releaseDateJp !== undefined
                     ? d.releaseDateJp
@@ -268,6 +271,8 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               coverUrl: d.coverUrl ?? null,
               genreId: d.genreId ?? null,
               seriesId: d.seriesId ?? null,
+              companyId: d.companyId ?? null,
+              developerId: d.developerId ?? null,
               releaseDateJp: d.releaseDateJp ?? null,
               releaseDateUs: d.releaseDateUs ?? null,
               releaseDateEu: d.releaseDateEu ?? null,

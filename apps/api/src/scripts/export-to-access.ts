@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { eq } from 'drizzle-orm';
 import { getDb, closeDb } from '../db/client.js';
 import * as schema from '../db/schema.js';
+import { resolveEffectiveGame } from '../routes/catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(__dirname, '../../data/access-sync-out');
@@ -30,6 +32,7 @@ export async function runExportToAccess(options?: {
     stores,
     series,
     games,
+    userOverrides,
     nfcTypes,
     nfcSeries,
     gameEntries,
@@ -49,6 +52,7 @@ export async function runExportToAccess(options?: {
     db.select().from(schema.stores),
     db.select().from(schema.series),
     db.select().from(schema.games),
+    db.select().from(schema.userGameOverrides).where(eq(schema.userGameOverrides.userId, 1)),
     db.select().from(schema.nfcFigureTypes),
     db.select().from(schema.nfcFigureSeries),
     db.select().from(schema.gameEntries),
@@ -120,9 +124,14 @@ export async function runExportToAccess(options?: {
     }))
   );
 
+  const overrideByGameId = new Map(userOverrides.map((o) => [o.gameId, o]));
+  const effectiveGames = games.map((g) =>
+    resolveEffectiveGame(g, overrideByGameId.get(g.id), 'es')
+  );
+
   writeJson(
     'games.json',
-    games.map((g) => ({
+    effectiveGames.map((g) => ({
       Id: g.id,
       Nombre: g.localizedTitles?.es ?? g.title,
       Diminutivo: g.shortCode ?? null,

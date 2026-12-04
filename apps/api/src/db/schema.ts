@@ -140,6 +140,8 @@ export const userGameOverrides = pgTable(
     coverUrl: text('cover_url'),
     genreId: integer('genre_id').references(() => genres.id),
     seriesId: integer('series_id').references(() => series.id),
+    companyId: integer('company_id').references(() => companies.id),
+    developerId: integer('developer_id').references(() => developers.id),
     releaseDateJp: text('release_date_jp'),
     releaseDateUs: text('release_date_us'),
     releaseDateEu: text('release_date_eu'),

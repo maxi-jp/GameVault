@@ -68,6 +68,8 @@ export const UserGameOverrideSchema = z.object({
   coverUrl: z.string().nullable().optional(),
   genreId: z.number().int().nullable().optional(),
   seriesId: z.number().int().nullable().optional(),
+  companyId: z.number().int().nullable().optional(),
+  developerId: z.number().int().nullable().optional(),
   releaseDateJp: z.string().nullable().optional(),
   releaseDateUs: z.string().nullable().optional(),
   releaseDateEu: z.string().nullable().optional(),
