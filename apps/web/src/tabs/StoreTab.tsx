@@ -17,6 +17,7 @@ import {
   type OwnershipFilter,
 } from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
+import { PaginationBar } from '../components/PaginationBar.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
 
 interface StoreTabProps {
@@ -36,6 +37,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     includeFamily,
     ownershipFilter,
     setOwnershipFilter,
+    pageSize,
     formatPrice,
     renderPlatformBadge,
     renderConditionBadge,
@@ -51,6 +53,19 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
   const [storePlatformId, setStorePlatformId] = useState<number | ''>('');
   const [storeSortBy, setStoreSortBy] = useState<'title' | 'launchDate' | 'lastBought'>('lastBought');
   const [storeSortDir, setStoreSortDir] = useState<'asc' | 'desc'>('desc');
+  const [storePage, setStorePage] = useState(1);
+
+  useEffect(() => {
+    setStorePage(1);
+  }, [
+    storeQuery,
+    storePlatformId,
+    storeSortBy,
+    storeSortDir,
+    includeFamily,
+    ownershipFilter,
+    pageSize,
+  ]);
 
   useEffect(() => {
     if (externalQuery !== undefined) {
@@ -114,13 +129,12 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     });
   }, [catalogGames, entriesAndDates, storeSortBy, storeSortDir, locale, collator]);
 
-  const storeResults = useMemo(() => {
+  const storeFilteredGames = useMemo(() => {
     const q = storeQuery
       .trim()
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
-    const { platMap, condMap, mktMap, stMap, seriesMap } = lookupMaps;
     const { entriesByGame } = entriesAndDates;
 
     let candidateGames = sortedCatalogGames;
@@ -140,8 +154,23 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         return g.originalPlatformId === targetId || copies.some((c) => c.platformId === targetId);
       });
     }
+    return candidateGames;
+  }, [
+    sortedCatalogGames,
+    entriesAndDates,
+    searchKeyByGameId,
+    storeQuery,
+    storePlatformId,
+    ownershipFilter,
+  ]);
 
-    return candidateGames.slice(0, 24).map((game) => {
+  const storeResults = useMemo(() => {
+    const { platMap, condMap, mktMap, stMap, seriesMap } = lookupMaps;
+    const { entriesByGame } = entriesAndDates;
+
+    return storeFilteredGames
+      .slice((storePage - 1) * pageSize, storePage * pageSize)
+      .map((game) => {
       const allCopies = entriesByGame.get(game.id) ?? [];
       const visibleCopies = includeFamily
         ? allCopies
@@ -194,19 +223,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
       };
     });
   }, [
-    catalogGames,
-    gameEntries,
+    storeFilteredGames,
+    storePage,
+    pageSize,
+    entriesAndDates,
     lookups,
     lookupMaps,
-    searchKeyByGameId,
-    storeQuery,
     storePlatformId,
-    storeSortBy,
-    storeSortDir,
     includeFamily,
-    ownershipFilter,
     locale,
-    collator,
   ]);
 
   useEffect(() => {
@@ -302,6 +327,12 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
           </select>
         </div>
       </div>
+
+      <PaginationBar
+        currentPage={storePage}
+        totalItemsCount={storeFilteredGames.length}
+        onPageChange={setStorePage}
+      />
 
       {/* Instant Ownership Cards Grid */}
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
@@ -558,6 +589,12 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
           );
         })}
       </div>
+
+      <PaginationBar
+        currentPage={storePage}
+        totalItemsCount={storeFilteredGames.length}
+        onPageChange={setStorePage}
+      />
     </div>
   );
 };
