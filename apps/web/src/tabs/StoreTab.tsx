@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Barcode,
@@ -17,7 +17,6 @@ import {
   type OwnershipFilter,
 } from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
-import { PaginationBar } from '../components/PaginationBar.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
 
 interface StoreTabProps {
@@ -37,7 +36,6 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     includeFamily,
     ownershipFilter,
     setOwnershipFilter,
-    pageSize,
     isOnline,
     formatPrice,
     renderPlatformBadge,
@@ -53,11 +51,20 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
   const [storeQuery, setStoreQuery] = useState(externalQuery ?? '');
   const [storePlatformId, setStorePlatformId] = useState<number | ''>('');
   const [storeSortBy, setStoreSortBy] = useState<'title' | 'launchDate' | 'lastBought'>('lastBought');
+  const BATCH_SIZE = 24;
   const [storeSortDir, setStoreSortDir] = useState<'asc' | 'desc'>('desc');
-  const [storePage, setStorePage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setStorePage(1);
+    const onScroll = () => setShowScrollTop(window.scrollY > 300);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    setVisibleCount(BATCH_SIZE);
   }, [
     storeQuery,
     storePlatformId,
@@ -65,7 +72,6 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     storeSortDir,
     includeFamily,
     ownershipFilter,
-    pageSize,
   ]);
 
   useEffect(() => {
@@ -176,7 +182,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     const { entriesByGame } = entriesAndDates;
 
     return storeFilteredGames
-      .slice((storePage - 1) * pageSize, storePage * pageSize)
+      .slice(0, visibleCount)
       .map((game) => {
       const allCopies = entriesByGame.get(game.id) ?? [];
       const visibleCopies = includeFamily
@@ -231,8 +237,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     });
   }, [
     storeFilteredGames,
-    storePage,
-    pageSize,
+    visibleCount,
     entriesAndDates,
     lookups,
     lookupMaps,
@@ -240,6 +245,21 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     includeFamily,
     locale,
   ]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleCount >= storeFilteredGames.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, storeFilteredGames.length));
+        }
+      },
+      { rootMargin: '400px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount, storeFilteredGames.length]);
 
   useEffect(() => {
     const missingIds = storeResults.filter((r) => !r.game.coverUrl).map((r) => r.game.id);
@@ -335,11 +355,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         </div>
       </div>
 
-      <PaginationBar
-        currentPage={storePage}
-        totalItemsCount={storeFilteredGames.length}
-        onPageChange={setStorePage}
-      />
+      <div className="flex items-center justify-between px-1 text-xs text-slate-400">
+        <span>
+          {t('pagination.showing', {
+            from: storeResults.length > 0 ? 1 : 0,
+            to: storeResults.length,
+            total: storeFilteredGames.length,
+          })}
+        </span>
+      </div>
 
       {/* Instant Ownership Cards Grid */}
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
@@ -597,11 +621,39 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         })}
       </div>
 
-      <PaginationBar
-        currentPage={storePage}
-        totalItemsCount={storeFilteredGames.length}
-        onPageChange={setStorePage}
-      />
+      <div ref={sentinelRef} className="flex items-center justify-center py-4">
+        {visibleCount < storeFilteredGames.length ? (
+          <span className="text-xs text-slate-500">
+            {t('pagination.showing', {
+              from: 1,
+              to: storeResults.length,
+              total: storeFilteredGames.length,
+            })}
+          </span>
+        ) : (
+          visibleCount > BATCH_SIZE && (
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+              Top
+            </button>
+          )
+        )}
+      </div>
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Scroll to top"
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-indigo-500/40 bg-indigo-600/90 text-white shadow-lg shadow-indigo-950/60 backdrop-blur-md transition hover:bg-indigo-500"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </button>
+      )}
     </div>
   );
 };
