@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Search,
@@ -134,6 +134,12 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     lightboxCover,
     setLightboxCover,
   } = modalProps;
+
+  const [pendingBarcodeAfterCatalog, setPendingBarcodeAfterCatalog] = useState<{
+    code: string;
+    platformId: number | null;
+    marketId: number | null;
+  } | null>(null);
 
   const anyModalOpen =
     scannerOpen ||
@@ -331,7 +337,9 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             isOpen={scannerOpen}
             onClose={() => setScannerOpen(false)}
             catalogGames={catalogGames}
-            onBarcodeResolved={(code, matchedGameId) => {
+            lookups={lookups}
+            gameEntries={gameEntries}
+            onBarcodeResolved={(code, matchedGameId, matchedPlatformId, matchedMarketId) => {
               setScannerOpen(false);
               const matched = matchedGameId
                 ? catalogGames.find((g) => g.id === matchedGameId) ?? null
@@ -340,7 +348,27 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
                 mode: 'collection-item',
                 category: 'games',
                 preselectedGame: matched,
-                editingItem: { barcode: code },
+                editingItem: {
+                  barcode: code,
+                  ...(matchedPlatformId ? { platformId: matchedPlatformId } : {}),
+                  ...(matchedMarketId ? { marketId: matchedMarketId } : {}),
+                },
+              });
+            }}
+            onCreateCatalogGame={(code, platformId, marketId) => {
+              setScannerOpen(false);
+              setPendingBarcodeAfterCatalog({
+                code,
+                platformId: platformId ?? null,
+                marketId: marketId ?? null,
+              });
+              openCollectionModal({
+                mode: 'catalog-game',
+                preselectedGame: null,
+                editingItem: {
+                  ...(platformId ? { platformId } : {}),
+                  ...(marketId ? { marketId } : {}),
+                },
               });
             }}
           />
@@ -361,10 +389,52 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             setFormModalOpen(false);
             setEditingCollectionItem(null);
             setPurchasingWantedId(null);
+            setPendingBarcodeAfterCatalog(null);
           }}
-          onSuccess={async () => {
+          onSuccess={async (result) => {
             setFormModalOpen(false);
             setEditingCollectionItem(null);
+            if (pendingBarcodeAfterCatalog && result?.createdCatalogGame) {
+              const pendingBarcode = pendingBarcodeAfterCatalog;
+              const createdGame = result.createdCatalogGame;
+              setPendingBarcodeAfterCatalog(null);
+
+              const resolvedPlatformId =
+                pendingBarcode.platformId ?? createdGame.originalPlatformId ?? null;
+              const linkPayload = {
+                barcode: pendingBarcode.code,
+                gameId: createdGame.id,
+                platformId: resolvedPlatformId,
+                marketId: pendingBarcode.marketId,
+              };
+              if (!navigator.onLine || createdGame.id < 0) {
+                await queueOrExecuteMutation('LINK_BARCODE', linkPayload);
+              } else {
+                try {
+                  const res = await fetch('/api/v1/metadata/barcode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(linkPayload),
+                    signal: AbortSignal.timeout(5000),
+                  });
+                  if (!res.ok) throw new Error('Barcode link failed');
+                } catch {
+                  await queueOrExecuteMutation('LINK_BARCODE', linkPayload);
+                }
+              }
+              await loadFromIndexedDb();
+              openCollectionModal({
+                mode: 'collection-item',
+                category: 'games',
+                preselectedGame: createdGame,
+                editingItem: {
+                  barcode: pendingBarcode.code,
+                  ...(resolvedPlatformId ? { platformId: resolvedPlatformId } : {}),
+                  ...(pendingBarcode.marketId ? { marketId: pendingBarcode.marketId } : {}),
+                },
+              });
+              return;
+            }
             if (purchasingWantedId !== null) {
               const targetWantedId = purchasingWantedId;
               setPurchasingWantedId(null);

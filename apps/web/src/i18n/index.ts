@@ -188,6 +188,8 @@ export const resources = {
         startCamera: 'Iniciar Cámara',
         stopCamera: 'Detener Cámara',
         linkToGame: 'Vincular este código al juego seleccionado',
+        notInRegistry: 'Código no encontrado en la BD. Vincúlalo a un juego y plataforma:',
+        scanAnother: 'Escanear otro',
       },
       backlog: {
         title: 'Backlog y Seguimiento de Partidas',
@@ -427,6 +429,8 @@ export const resources = {
         startCamera: 'Start Camera',
         stopCamera: 'Stop Camera',
         linkToGame: 'Link this barcode to selected game',
+        notInRegistry: 'Code not in registry yet. Link it to a game & platform:',
+        scanAnother: 'Scan another',
       },
       backlog: {
         title: 'Backlog & Playthrough Tracker',

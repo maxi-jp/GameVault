@@ -21,7 +21,7 @@ interface CollectionItemFormModalProps {
   lookups: CachedLookupBundle | null;
   catalogGames: CachedCatalogGame[];
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (result?: { createdCatalogGame?: CachedCatalogGame }) => void;
 }
 
 export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = ({
@@ -151,6 +151,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     if (preselectedGame) {
       setGameId(preselectedGame.id);
       setPlatformId(editingItem?.platformId ?? preselectedGame.originalPlatformId ?? '');
+      setMarketId(editingItem?.marketId ?? '');
       setTitle(preselectedGame.title);
       setTitleEs(preselectedGame.localizedTitles?.es ?? preselectedGame.title);
       setTitleEn(preselectedGame.localizedTitles?.en ?? preselectedGame.title);
@@ -252,6 +253,8 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     e.preventDefault();
     setSubmitting(true);
     try {
+      let createdCatalogGame: CachedCatalogGame | undefined;
+
       if (mode === 'catalog-game') {
         const catalogPayload = {
           title,
@@ -272,8 +275,29 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           coverUrl: coverUrl.trim() || null,
           isPrivate: isPrivateCatalog,
         };
-        if (!navigator.onLine) {
+        const queueOfflineCatalogGame = async () => {
           await queueOrExecuteMutation('CREATE_CATALOG_GAME', catalogPayload);
+          const tempId = Number((catalogPayload as { tempId?: number }).tempId ?? -Date.now());
+          createdCatalogGame = {
+            id: tempId,
+            title,
+            canonicalTitle: title,
+            localizedTitles: catalogPayload.localizedTitles,
+            shortCode: catalogPayload.shortCode,
+            originalPlatformId: catalogPayload.originalPlatformId,
+            genreId: catalogPayload.genreId,
+            releaseDateJp: catalogPayload.releaseDateJp,
+            releaseDateUs: catalogPayload.releaseDateUs,
+            releaseDateEu: catalogPayload.releaseDateEu,
+            companyId: catalogPayload.companyId,
+            developerId: catalogPayload.developerId,
+            seriesId: catalogPayload.seriesId,
+            igdbId: null,
+            coverUrl: catalogPayload.coverUrl,
+          };
+        };
+        if (!navigator.onLine) {
+          await queueOfflineCatalogGame();
         } else {
           try {
             const res = await fetch('/api/v1/catalog/games', {
@@ -285,13 +309,14 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
             if (!res.ok) throw new Error('Create catalog game failed');
             const created = await res.json();
             if (created?.id) {
-              await offlineDb.catalogGames.put({
+              createdCatalogGame = {
                 ...created,
                 canonicalTitle: created.canonicalTitle ?? created.title ?? title,
-              });
+              };
+              await offlineDb.catalogGames.put(createdCatalogGame!);
             }
           } catch {
-            await queueOrExecuteMutation('CREATE_CATALOG_GAME', catalogPayload);
+            await queueOfflineCatalogGame();
           }
         }
       } else if (mode === 'game-override' && preselectedGame) {
@@ -457,7 +482,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
         }
       }
 
-      onSuccess();
+      onSuccess(createdCatalogGame ? { createdCatalogGame } : undefined);
       onClose();
     } finally {
       setSubmitting(false);
