@@ -315,9 +315,20 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
         };
         await offlineDb.catalogGames.update(preselectedGame.id, {
           ...(title ? { title } : {}),
+          localizedTitles: {
+            ...preselectedGame.localizedTitles,
+            ...overridePayload.localizedTitles,
+          },
+          shortCode: overridePayload.shortCode,
+          genreId: overridePayload.genreId,
+          seriesId: overridePayload.seriesId,
           companyId: overridePayload.companyId,
           developerId: overridePayload.developerId,
+          releaseDateJp: overridePayload.releaseDateJp,
+          releaseDateUs: overridePayload.releaseDateUs,
+          releaseDateEu: overridePayload.releaseDateEu,
           coverUrl: cleanCover,
+          hasUserOverride: true,
         });
         if (!navigator.onLine) {
           await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
@@ -398,11 +409,15 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           platformId: platformId ? Number(platformId) : null,
           typeId: nfcTypeId ? Number(nfcTypeId) : null,
           seriesId: nfcSeriesId ? Number(nfcSeriesId) : null,
-          name: itemName || 'Item',
-          title: itemName || 'Artbook',
-          description: notes || itemName,
-          details: notes,
-          notes,
+          ...(category === 'emulation-consoles' || category === 'nfc-figures' || category === 'wishlist'
+            ? { name: itemName || notes || 'Item' }
+            : {}),
+          ...(category === 'artbooks' ? { title: itemName || 'Artbook' } : {}),
+          ...(category === 'controllers' || category === 'accessories'
+            ? { description: itemName || notes || null }
+            : {}),
+          details: notes || null,
+          notes: notes || null,
           purchaseDate: purchaseDate || null,
           price: price !== '' ? Number(price) : null,
           targetPrice: price !== '' ? Number(price) : null,
@@ -855,12 +870,14 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                 )}
               </div>
 
-              {['emulation-consoles', 'nfc-figures', 'artbooks'].includes(category) && (
+              {['emulation-consoles', 'nfc-figures', 'artbooks', 'accessories', 'controllers'].includes(
+                category
+              ) && (
                 <div>
                   <label className="block text-xs font-medium text-slate-400">{t('fields.title')}</label>
                   <input
                     type="text"
-                    required
+                    required={['emulation-consoles', 'nfc-figures', 'artbooks'].includes(category)}
                     value={itemName}
                     onChange={(e) => setItemName(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"

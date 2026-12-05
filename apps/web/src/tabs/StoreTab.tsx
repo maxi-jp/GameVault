@@ -38,6 +38,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     ownershipFilter,
     setOwnershipFilter,
     pageSize,
+    isOnline,
     formatPrice,
     renderPlatformBadge,
     renderConditionBadge,
@@ -82,6 +83,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
   const entriesAndDates = useMemo(() => {
     const entriesByGame = new Map<number, CachedGameEntry[]>();
     const latestPurchaseByGame = new Map<number, string>();
+    const earliestPurchaseByGame = new Map<number, string>();
     for (const e of gameEntries) {
       if (!includeFamily && e.isFamilyShared) continue;
       if (!matchesOwnershipFilter(e.ownershipType, ownershipFilter)) continue;
@@ -89,17 +91,21 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
       list.push(e);
       entriesByGame.set(e.gameId, list);
       if (e.purchaseDate) {
-        const prev = latestPurchaseByGame.get(e.gameId) ?? '';
-        if (e.purchaseDate > prev) {
+        const prevLatest = latestPurchaseByGame.get(e.gameId) ?? '';
+        if (e.purchaseDate > prevLatest) {
           latestPurchaseByGame.set(e.gameId, e.purchaseDate);
+        }
+        const prevEarliest = earliestPurchaseByGame.get(e.gameId) ?? '';
+        if (!prevEarliest || e.purchaseDate < prevEarliest) {
+          earliestPurchaseByGame.set(e.gameId, e.purchaseDate);
         }
       }
     }
-    return { entriesByGame, latestPurchaseByGame };
+    return { entriesByGame, latestPurchaseByGame, earliestPurchaseByGame };
   }, [gameEntries, includeFamily, ownershipFilter]);
 
   const sortedCatalogGames = useMemo(() => {
-    const { latestPurchaseByGame } = entriesAndDates;
+    const { latestPurchaseByGame, earliestPurchaseByGame } = entriesAndDates;
     const mult = storeSortDir === 'desc' ? -1 : 1;
     return [...catalogGames].sort((a, b) => {
       const titleA = a.localizedTitles?.[locale] ?? a.title;
@@ -116,8 +122,9 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
       }
 
       if (storeSortBy === 'lastBought') {
-        const pa = latestPurchaseByGame.get(a.id) ?? '';
-        const pb = latestPurchaseByGame.get(b.id) ?? '';
+        const dateMap = storeSortDir === 'asc' ? earliestPurchaseByGame : latestPurchaseByGame;
+        const pa = dateMap.get(a.id) ?? '';
+        const pb = dateMap.get(b.id) ?? '';
         if (!pa && !pb) return collator.compare(titleA, titleB);
         if (!pa) return 1;
         if (!pb) return -1;
@@ -354,7 +361,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
 
           const trimmedCover = item.game.coverUrl?.trim() ?? '';
           const cardBgUrl = trimmedCover
-            ? trimmedCover.startsWith('/api/')
+            ? trimmedCover.startsWith('/api/') || !isOnline || item.game.id < 0
               ? trimmedCover
               : `/api/v1/covers/game/${item.game.id}?u=${encodeURIComponent(trimmedCover)}`
             : null;

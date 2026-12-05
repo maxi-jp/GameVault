@@ -130,7 +130,7 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
 
   const res = await fetch(`/api/v1/sync/snapshot?locale=${locale}`, {
     headers: prevEtag ? { 'If-None-Match': prevEtag } : undefined,
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(20000),
   });
   if (res.status === 304) {
     return {
@@ -240,6 +240,7 @@ export async function queueOrExecuteMutation(
   // Apply optimistic update to local IndexedDB immediately so offline store searches reflect the new purchase!
   if (action === 'CREATE_CATALOG_GAME') {
     const tempId = -Math.floor(Math.random() * 1_000_000);
+    payload.tempId = tempId;
     const titleStr = String(payload.title ?? '');
     await offlineDb.catalogGames.put({
       id: tempId,
@@ -359,9 +360,31 @@ export async function queueOrExecuteMutation(
         category === 'wishlist' && data.gameId
           ? Array.from(new Set([...(bundle.wishlistGameIds ?? []), Number(data.gameId)]))
           : bundle.wishlistGameIds;
+
+      const nextAncillary: CachedLookupBundle['ancillaryCountsByGame'] = {};
+      const ensureAnc = (gid: number) => {
+        if (!nextAncillary[gid]) {
+          nextAncillary[gid] = { steelbooks: 0, guides: 0, artbooks: 0, nfcFigures: 0 };
+        }
+        return nextAncillary[gid];
+      };
+      for (const s of (other.steelbooks ?? []) as Array<{ gameId?: number | null }>) {
+        if (s.gameId) ensureAnc(Number(s.gameId)).steelbooks += 1;
+      }
+      for (const g of (other.guides ?? []) as Array<{ gameId?: number | null }>) {
+        if (g.gameId) ensureAnc(Number(g.gameId)).guides += 1;
+      }
+      for (const a of (other.artbooks ?? []) as Array<{ gameId?: number | null }>) {
+        if (a.gameId) ensureAnc(Number(a.gameId)).artbooks += 1;
+      }
+      for (const n of (other['nfc-figures'] ?? []) as Array<{ gameId?: number | null }>) {
+        if (n.gameId) ensureAnc(Number(n.gameId)).nfcFigures += 1;
+      }
+
       await offlineDb.lookupBundles.put({
         ...bundle,
         otherCategories: other,
+        ancillaryCountsByGame: nextAncillary,
         wishlistGameIds: nextWishlistIds,
       });
     }
@@ -399,6 +422,24 @@ export async function queueOrExecuteMutation(
         ...(payload.developerId !== undefined
           ? { developerId: payload.developerId ? Number(payload.developerId) : null }
           : {}),
+        ...(payload.genreId !== undefined
+          ? { genreId: payload.genreId ? Number(payload.genreId) : null }
+          : {}),
+        ...(payload.seriesId !== undefined
+          ? { seriesId: payload.seriesId ? Number(payload.seriesId) : null }
+          : {}),
+        ...(payload.releaseDateJp !== undefined
+          ? { releaseDateJp: payload.releaseDateJp ? String(payload.releaseDateJp) : null }
+          : {}),
+        ...(payload.releaseDateUs !== undefined
+          ? { releaseDateUs: payload.releaseDateUs ? String(payload.releaseDateUs) : null }
+          : {}),
+        ...(payload.releaseDateEu !== undefined
+          ? { releaseDateEu: payload.releaseDateEu ? String(payload.releaseDateEu) : null }
+          : {}),
+        ...(payload.localizedTitles
+          ? { localizedTitles: payload.localizedTitles as CachedCatalogGame['localizedTitles'] }
+          : {}),
         hasUserOverride: true,
       });
     }
@@ -413,26 +454,6 @@ export async function queueOrExecuteMutation(
     } catch {
       return { queuedOffline: true };
     }
-  } else if (action === 'UPDATE_GAME_OVERRIDE') {
-    const gameId = Number(payload.gameId);
-    if (gameId > 0) {
-      await offlineDb.catalogGames.update(gameId, {
-        ...(payload.title ? { title: String(payload.title) } : {}),
-        ...(payload.coverUrl !== undefined
-          ? { coverUrl: payload.coverUrl ? String(payload.coverUrl) : null }
-          : {}),
-        ...(payload.shortCode !== undefined
-          ? { shortCode: payload.shortCode ? String(payload.shortCode) : null }
-          : {}),
-        ...(payload.companyId !== undefined
-          ? { companyId: payload.companyId ? Number(payload.companyId) : null }
-          : {}),
-        ...(payload.developerId !== undefined
-          ? { developerId: payload.developerId ? Number(payload.developerId) : null }
-          : {}),
-        hasUserOverride: true,
-      });
-    }
   }
   return { queuedOffline: true };
 }
@@ -445,7 +466,7 @@ export async function flushOfflineMutationQueue(): Promise<number> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mutations: pending }),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(20000),
   });
 
   if (!res.ok) {
