@@ -9,7 +9,11 @@ import {
   ArrowUp,
   ArrowDown,
   Trophy,
+  Play,
+  Check,
+  Star,
 } from 'lucide-react';
+import type { PlaylogStatus } from '@videogames-db/shared';
 import type { CachedGameEntry } from '../db/offline-db.js';
 import {
   useAppData,
@@ -246,6 +250,24 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     locale,
   ]);
 
+  const playlogStatusByGameId = useMemo(() => {
+    const priority: Record<string, number> = {
+      playing: 1,
+      completed: 2,
+      mastered: 3,
+    };
+    const map = new Map<number, PlaylogStatus>();
+    for (const p of lookups?.playlogs ?? []) {
+      const rank = priority[p.status] ?? 0;
+      if (rank === 0) continue;
+      const prev = map.get(p.gameId);
+      if (!prev || rank > (priority[prev] ?? 0)) {
+        map.set(p.gameId, p.status);
+      }
+    }
+    return map;
+  }, [lookups?.playlogs]);
+
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || visibleCount >= storeFilteredGames.length) return;
@@ -376,6 +398,8 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
             ON_WISHLIST: 'border-purple-500/40 bg-purple-500/15 text-purple-300',
             NOT_OWNED: 'border-slate-700 bg-slate-800/80 text-slate-400',
           };
+
+          const playStatus = playlogStatusByGameId.get(item.game.id);
 
           const totalAncillary =
             item.ancillary.steelbooks +
@@ -597,10 +621,29 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                 <button
                   type="button"
                   onClick={() => openPlaylogModal({ preselectedGame: item.game })}
-                  title={t('backlog.addEntry')}
-                  className="rounded-xl border border-slate-700 p-1.5 text-amber-400 hover:bg-slate-800 hover:text-amber-300"
+                  title={
+                    playStatus
+                      ? `${t('backlog.addEntry')} (${t(`backlog.statuses.${playStatus}`)})`
+                      : t('backlog.addEntry')
+                  }
+                  className="relative rounded-xl border border-slate-700 p-1.5 text-amber-400 hover:bg-slate-800 hover:text-amber-300"
                 >
                   <Trophy className="h-4 w-4" />
+                  {playStatus === 'playing' && (
+                    <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-sky-500 text-white shadow-sm ring-2 ring-slate-900">
+                      <Play className="h-2.5 w-2.5 fill-current" />
+                    </span>
+                  )}
+                  {playStatus === 'completed' && (
+                    <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-slate-900">
+                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
+                  )}
+                  {playStatus === 'mastered' && (
+                    <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow-sm ring-2 ring-slate-900">
+                      <Star className="h-2.5 w-2.5 fill-current" />
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
