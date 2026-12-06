@@ -13,8 +13,7 @@ import {
   Check,
   Star,
 } from 'lucide-react';
-import type { PlaylogStatus } from '@videogames-db/shared';
-import type { CachedGameEntry } from '../db/offline-db.js';
+import type { CachedGameEntry, CachedGamePlaylog } from '../db/offline-db.js';
 import {
   useAppData,
   matchesOwnershipFilter,
@@ -250,19 +249,21 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     locale,
   ]);
 
-  const playlogStatusByGameId = useMemo(() => {
+  const playlogByGameId = useMemo(() => {
     const priority: Record<string, number> = {
-      playing: 1,
-      completed: 2,
-      mastered: 3,
+      dropped: 0,
+      to_play: 1,
+      on_hold: 2,
+      playing: 3,
+      completed: 4,
+      mastered: 5,
     };
-    const map = new Map<number, PlaylogStatus>();
+    const map = new Map<number, CachedGamePlaylog>();
     for (const p of lookups?.playlogs ?? []) {
       const rank = priority[p.status] ?? 0;
-      if (rank === 0) continue;
       const prev = map.get(p.gameId);
-      if (!prev || rank > (priority[prev] ?? 0)) {
-        map.set(p.gameId, p.status);
+      if (!prev || rank > (priority[prev.status] ?? 0)) {
+        map.set(p.gameId, p);
       }
     }
     return map;
@@ -399,7 +400,8 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
             NOT_OWNED: 'border-slate-700 bg-slate-800/80 text-slate-400',
           };
 
-          const playStatus = playlogStatusByGameId.get(item.game.id);
+          const existingPlaylog = playlogByGameId.get(item.game.id);
+          const playStatus = existingPlaylog?.status;
 
           const totalAncillary =
             item.ancillary.steelbooks +
@@ -620,10 +622,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => openPlaylogModal({ preselectedGame: item.game })}
+                  onClick={() =>
+                    openPlaylogModal({
+                      editingPlaylog: existingPlaylog ?? null,
+                      preselectedGame: item.game,
+                    })
+                  }
                   title={
-                    playStatus
-                      ? `${t('backlog.addEntry')} (${t(`backlog.statuses.${playStatus}`)})`
+                    existingPlaylog
+                      ? `${t('backlog.editEntry')} (${t(`backlog.statuses.${existingPlaylog.status}`)})`
                       : t('backlog.addEntry')
                   }
                   className="relative rounded-xl border border-slate-700 p-1.5 text-amber-400 hover:bg-slate-800 hover:text-amber-300"
