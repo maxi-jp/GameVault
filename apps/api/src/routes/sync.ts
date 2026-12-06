@@ -201,6 +201,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 isFamilyShared: d.isFamilyShared ?? false,
                 barcode: d.barcode ?? null,
                 notes: d.notes ?? null,
+                imageUrl: d.imageUrl ?? null,
               });
             }
           }
@@ -226,6 +227,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               ...(d.isFamilyShared !== undefined ? { isFamilyShared: d.isFamilyShared } : {}),
               ...(d.barcode !== undefined ? { barcode: d.barcode } : {}),
               ...(d.notes !== undefined ? { notes: d.notes } : {}),
+              ...(d.imageUrl !== undefined ? { imageUrl: d.imageUrl } : {}),
             })
             .where(
               and(eq(schema.gameEntries.id, entryId), eq(schema.gameEntries.userId, jwtUser.id))
@@ -424,6 +426,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: p.storeId ? Number(p.storeId) : null,
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               notes: p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'controllers') {
             row = {
@@ -434,6 +437,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               price: priceStr,
               storeId: p.storeId ? Number(p.storeId) : null,
               conditionId: p.conditionId ? Number(p.conditionId) : null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'accessories') {
             row = {
@@ -445,6 +449,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: p.storeId ? Number(p.storeId) : null,
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               details: p.details || p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'emulation-consoles') {
             row = {
@@ -452,6 +457,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
               storeId: p.storeId ? Number(p.storeId) : null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'nfc-figures') {
             row = {
@@ -464,6 +470,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: p.storeId ? Number(p.storeId) : null,
               isFamilyShared: Boolean(p.isFamilyShared),
               details: p.details || p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'steelbooks') {
             row = {
@@ -474,6 +481,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: p.storeId ? Number(p.storeId) : null,
               includedWithGame: Boolean(p.includedWithGame),
               details: p.details || p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'guides') {
             row = {
@@ -483,6 +491,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               price: priceStr,
               storeId: p.storeId ? Number(p.storeId) : null,
               details: p.details || p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'artbooks') {
             row = {
@@ -492,6 +501,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               price: priceStr,
               storeId: p.storeId ? Number(p.storeId) : null,
               details: p.details || p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           } else if (category === 'wishlist') {
             row = {
@@ -503,6 +513,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               targetPrice: targetPriceStr,
               priority: 3,
               notes: p.notes || null,
+              imageUrl: p.imageUrl || null,
             };
           }
 

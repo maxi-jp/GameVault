@@ -3,20 +3,26 @@ import { getPlatformBadgeStyle } from '../utils/badges.js';
 
 interface GameCoverThumbnailProps {
   gameId?: number | null;
+  itemCategory?: string | null;
+  itemId?: number | null;
   title: string;
   coverUrl?: string | null;
   platformAbbreviation?: string | null;
   size?: 'sm' | 'md' | 'lg';
+  shape?: 'portrait' | 'square';
   directUrl?: boolean;
   onClickZoom?: (url: string, title: string) => void;
 }
 
 export const GameCoverThumbnail: React.FC<GameCoverThumbnailProps> = ({
   gameId,
+  itemCategory,
+  itemId,
   title,
   coverUrl,
   platformAbbreviation,
   size = 'sm',
+  shape = 'portrait',
   directUrl = false,
   onClickZoom,
 }) => {
@@ -30,7 +36,13 @@ export const GameCoverThumbnail: React.FC<GameCoverThumbnailProps> = ({
   }, [coverUrl]);
 
   const sizeClasses =
-    size === 'lg'
+    shape === 'square'
+      ? size === 'lg'
+        ? 'h-24 w-24 rounded-xl'
+        : size === 'md'
+        ? 'h-20 w-20 rounded-lg'
+        : 'h-12 w-12 rounded-md'
+      : size === 'lg'
       ? 'h-24 w-18 rounded-xl'
       : size === 'md'
       ? 'h-20 w-14 rounded-lg'
@@ -40,9 +52,13 @@ export const GameCoverThumbnail: React.FC<GameCoverThumbnailProps> = ({
 
   const resolvedSrc =
     trimmedUrl && !imgFailed
-      ? directUrl || useDirectFallback || trimmedUrl.startsWith('/api/') || !gameId
+      ? directUrl || useDirectFallback || trimmedUrl.startsWith('/api/') || trimmedUrl.startsWith('data:')
         ? trimmedUrl
-        : `/api/v1/covers/game/${gameId}?u=${encodeURIComponent(trimmedUrl)}`
+        : itemCategory && itemId && itemId > 0
+        ? `/api/v1/covers/item/${itemCategory}/${itemId}?u=${encodeURIComponent(trimmedUrl)}`
+        : gameId
+        ? `/api/v1/covers/game/${gameId}?u=${encodeURIComponent(trimmedUrl)}`
+        : trimmedUrl
       : null;
 
   const initials = title
@@ -59,7 +75,7 @@ export const GameCoverThumbnail: React.FC<GameCoverThumbnailProps> = ({
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          if (onClickZoom) onClickZoom(trimmedUrl || resolvedSrc, title);
+          if (onClickZoom) onClickZoom(resolvedSrc || trimmedUrl, title);
         }}
         title={title}
         className={`group relative shrink-0 overflow-hidden border border-slate-700/80 bg-slate-900 shadow-sm transition hover:scale-105 hover:border-indigo-400 ${sizeClasses}`}

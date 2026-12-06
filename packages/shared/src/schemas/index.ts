@@ -94,6 +94,7 @@ export const CreateGameEntrySchema = z.object({
   isFamilyShared: z.boolean().optional().default(false),
   barcode: z.string().max(64).nullable().optional(),
   notes: z.string().max(500).nullable().optional(),
+  imageUrl: z.string().nullable().optional(),
 });
 export type CreateGameEntryInput = z.infer<typeof CreateGameEntrySchema>;
 
@@ -106,6 +107,7 @@ export const CreateWishlistItemSchema = z.object({
   targetPrice: z.number().nonnegative().nullable().optional(),
   priority: z.number().int().min(1).max(5).default(3),
   notes: z.string().max(500).nullable().optional(),
+  imageUrl: z.string().nullable().optional(),
 });
 export type CreateWishlistItemInput = z.infer<typeof CreateWishlistItemSchema>;
 

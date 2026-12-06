@@ -94,6 +94,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   const [itemName, setItemName] = useState('');
   const [barcode, setBarcode] = useState('');
   const [notes, setNotes] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [gameFilterText, setGameFilterText] = useState('');
 
   // Catalog Game / Override state (including 3 regional release dates: JP, US, EU + Bilingual titles)
@@ -145,6 +146,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setItemName(editingItem.title ?? editingItem.name ?? editingItem.description ?? '');
       setBarcode(editingItem.barcode ?? '');
       setNotes(editingItem.notes ?? editingItem.details ?? editingItem.description ?? '');
+      setImageUrl(editingItem.imageUrl ?? '');
       return;
     }
 
@@ -172,6 +174,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       );
       setNotes(editingItem?.notes ?? '');
       setBarcode(editingItem?.barcode ?? '');
+      setImageUrl(editingItem?.imageUrl ?? '');
       setCoverCandidates([]);
       setHasSearchedCovers(false);
     } else if (sortedCatalogGames.length > 0) {
@@ -187,6 +190,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setItemName('');
       setNotes(editingItem?.notes ?? '');
       setBarcode(editingItem?.barcode ?? '');
+      setImageUrl(editingItem?.imageUrl ?? '');
       setCoverUrl('');
       setCoverCandidates([]);
       setHasSearchedCovers(false);
@@ -390,6 +394,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           isFamilyShared,
           barcode: barcode || null,
           notes: notes || null,
+          imageUrl: imageUrl.trim() || null,
         };
         if (isEditingCollectionItem && editingItem?.id) {
           const entryId = Number(editingItem.id);
@@ -443,6 +448,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
             : {}),
           details: notes || null,
           notes: notes || null,
+          imageUrl: imageUrl.trim() || null,
           purchaseDate: purchaseDate || null,
           price: price !== '' ? Number(price) : null,
           targetPrice: price !== '' ? Number(price) : null,
@@ -1117,6 +1123,30 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                     {t('fields.includedWithGame')}
                   </label>
                 )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-400">
+                  {t('fields.itemImageUrl')}
+                </label>
+                <div className="mt-1 flex items-center gap-3">
+                  <input
+                    type="text"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                  {imageUrl.trim() && (
+                    <GameCoverThumbnail
+                      title={itemName || title || 'Item'}
+                      coverUrl={imageUrl.trim()}
+                      directUrl={true}
+                      size="sm"
+                      shape={['games', 'steelbooks', 'guides', 'artbooks'].includes(category) ? 'portrait' : 'square'}
+                    />
+                  )}
+                </div>
               </div>
 
               <div>

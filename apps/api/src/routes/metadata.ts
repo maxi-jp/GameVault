@@ -14,12 +14,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COVERS_DIR = path.resolve(__dirname, '../../data/covers');
 
 /**
- * Maximum cover download size (5 MB) and standardized thumbnail dimensions (400x560 px)
+ * Maximum cover download size (5 MB) and standardized thumbnail dimensions (640x896 px WebP)
  */
 const MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024; // 5 MB max input download stream
-const COVER_MAX_WIDTH = 400;
-const COVER_MAX_HEIGHT = 560;
-const COVER_JPEG_QUALITY = 82;
+const COVER_MAX_WIDTH = 640;
+const COVER_MAX_HEIGHT = 896;
+const COVER_WEBP_QUALITY = 84;
 
 // Ensure local cover cache directory exists
 fs.mkdirSync(COVERS_DIR, { recursive: true });
@@ -62,7 +62,7 @@ const LIBRETRO_SYSTEM_BY_ABBR: Record<string, string> = {
 };
 
 export interface CoverCandidate {
-  source: 'libretro' | 'steam' | 'wikipedia-es' | 'wikipedia-en' | 'rawg' | 'igdb';
+  source: 'libretro' | 'imdb' | 'steam' | 'wikipedia-es' | 'wikipedia-en' | 'rawg' | 'igdb';
   label: string;
   url: string;
 }
@@ -275,7 +275,7 @@ async function searchWikipediaCovers(
     // CRITICAL: pilicense=any allows fair-use non-free video game box art infobox images!
     const api = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
       query
-    )}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pilicense=any&pithumbsize=450&format=json&origin=*`;
+    )}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pilicense=any&pithumbsize=800&format=json&origin=*`;
     const res = await fetchWithTimeout(api, {}, 3500);
     if (!res.ok) return [];
     const data = (await res.json()) as {
@@ -341,6 +341,52 @@ async function searchRawgCovers(title: string): Promise<CoverCandidate[]> {
 }
 
 /**
+ * 5. Search IMDb public suggestion endpoint for video game covers
+ */
+async function searchImdbCovers(title: string): Promise<CoverCandidate[]> {
+  const results: CoverCandidate[] = [];
+  try {
+    const clean = title.trim();
+    if (!clean) return [];
+    const url = `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(clean)}.json`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'application/json',
+        },
+      },
+      3500
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      d?: Array<{
+        l?: string;
+        q?: string;
+        qid?: string;
+        i?: { imageUrl?: string };
+      }>;
+    };
+    for (const item of data.d ?? []) {
+      const isVideoGame =
+        item.qid === 'videoGame' || (item.q?.toLowerCase().includes('video game') ?? false);
+      if (!isVideoGame || !item.l || !item.i?.imageUrl) continue;
+      if (!titlesMatchStrictly(clean, item.l)) continue;
+      results.push({
+        source: 'imdb',
+        label: `IMDb (${item.l})`,
+        url: item.i.imageUrl,
+      });
+    }
+  } catch {
+    // Ignore errors
+  }
+  return results;
+}
+
+/**
  * Multi-source cover search aggregator
  */
 export async function findCoverCandidates(
@@ -350,15 +396,16 @@ export async function findCoverCandidates(
   const cleanTitle = title.trim();
   if (!cleanTitle) return [];
 
-  const [libretro, wikiEn, wikiEs, steam, rawg] = await Promise.all([
+  const [libretro, imdb, wikiEn, wikiEs, steam, rawg] = await Promise.all([
     searchLibretroCovers(cleanTitle, platformAbbr),
+    searchImdbCovers(cleanTitle),
     searchWikipediaCovers(cleanTitle, 'en'),
     searchWikipediaCovers(cleanTitle, 'es'),
     searchSteamCovers(cleanTitle),
     searchRawgCovers(cleanTitle),
   ]);
 
-  return [...libretro, ...wikiEn, ...wikiEs, ...steam, ...rawg];
+  return [...libretro, ...imdb, ...wikiEn, ...wikiEs, ...steam, ...rawg];
 }
 
 function getUrlHash(remoteUrl: string): string {
@@ -367,18 +414,22 @@ function getUrlHash(remoteUrl: string): string {
 
 function getCoverFilePath(gameId: number, remoteUrl?: string | null) {
   if (!remoteUrl) {
-    return path.join(COVERS_DIR, `game-${gameId}.jpg`);
+    return path.join(COVERS_DIR, `game-${gameId}.webp`);
   }
   const hash = getUrlHash(remoteUrl);
-  return path.join(COVERS_DIR, `game-${gameId}-${hash}.jpg`);
+  return path.join(COVERS_DIR, `game-${gameId}-${hash}.webp`);
 }
 
-export async function deleteCachedCoverFromDisk(gameId: number): Promise<void> {
+function getItemCoverFilePath(category: string, itemId: number, remoteUrl: string) {
+  const hash = getUrlHash(remoteUrl);
+  return path.join(COVERS_DIR, `item-${category}-${itemId}-${hash}.webp`);
+}
+
+async function deleteCachedFilesByPrefix(prefix: string): Promise<void> {
   try {
     if (!fs.existsSync(COVERS_DIR)) return;
-    const prefix = `game-${gameId}`;
     for (const f of fs.readdirSync(COVERS_DIR)) {
-      if (f === `${prefix}.jpg` || f === `${prefix}.url` || f.startsWith(`${prefix}-`)) {
+      if (f === `${prefix}.jpg` || f === `${prefix}.webp` || f === `${prefix}.url` || f.startsWith(`${prefix}-`)) {
         try {
           fs.unlinkSync(path.join(COVERS_DIR, f));
         } catch {
@@ -389,6 +440,10 @@ export async function deleteCachedCoverFromDisk(gameId: number): Promise<void> {
   } catch {
     // Ignore unlink errors
   }
+}
+
+export async function deleteCachedCoverFromDisk(gameId: number): Promise<void> {
+  await deleteCachedFilesByPrefix(`game-${gameId}`);
 }
 
 /**
@@ -433,7 +488,7 @@ async function readResponseWithSizeLimit(
 }
 
 /**
- * Downscales and compresses an image buffer to max 400x560 px JPEG (82% quality, ~15-35 KB).
+ * Downscales and compresses an image buffer to max 640x896 px WebP (84% quality, preserving transparency).
  */
 async function resizeAndCompressCoverBuffer(inputBuffer: Buffer): Promise<Buffer> {
   return await sharp(inputBuffer, { failOn: 'none' })
@@ -442,30 +497,28 @@ async function resizeAndCompressCoverBuffer(inputBuffer: Buffer): Promise<Buffer
       fit: 'inside',
       withoutEnlargement: true,
     })
-    .flatten({ background: { r: 15, g: 23, b: 42 } }) // Slate-900 background if source is transparent PNG
-    .jpeg({ quality: COVER_JPEG_QUALITY, mozjpeg: true })
+    .webp({ quality: COVER_WEBP_QUALITY })
     .toBuffer();
 }
 
 /**
- * Downloads a remote image URL (max 5 MB), resizes it to max 400x560 px JPEG,
- * and caches it on disk at apps/api/data/covers/game-<id>-<urlhash>.jpg.
+ * Downloads a remote image URL (max 5 MB), converts it to WebP, and writes it to imgPath.
  */
-export async function cacheCoverImageToDisk(
-  gameId: number,
-  remoteUrl: string
+async function cacheRemoteImageToDisk(
+  imgPath: string,
+  remoteUrl: string,
+  beforeWrite?: () => Promise<void>
 ): Promise<string | null> {
-  if (!remoteUrl || remoteUrl.startsWith('/api/')) return null;
+  if (!remoteUrl || remoteUrl.startsWith('/api/') || remoteUrl.startsWith('data:')) return null;
   const cleanUrl = remoteUrl.trim();
-  const imgPath = getCoverFilePath(gameId, cleanUrl);
 
-  // If this exact URL hash is already cached on disk, return it immediately
   if (fs.existsSync(imgPath)) {
     return imgPath;
   }
 
-  // Delete any old cover files for this gameId (e.g., previous URL hashes or legacy game-<id>.jpg)
-  await deleteCachedCoverFromDisk(gameId);
+  if (beforeWrite) {
+    await beforeWrite();
+  }
 
   try {
     let originHeader: Record<string, string> = {};
@@ -503,6 +556,30 @@ export async function cacheCoverImageToDisk(
   }
 }
 
+/**
+ * Downloads a remote game cover URL and caches it on disk as WebP.
+ */
+export async function cacheCoverImageToDisk(
+  gameId: number,
+  remoteUrl: string
+): Promise<string | null> {
+  const cleanUrl = remoteUrl.trim();
+  const imgPath = getCoverFilePath(gameId, cleanUrl);
+  return cacheRemoteImageToDisk(imgPath, cleanUrl, () => deleteCachedCoverFromDisk(gameId));
+}
+
+export async function cacheItemImageToDisk(
+  category: string,
+  itemId: number,
+  remoteUrl: string
+): Promise<string | null> {
+  const cleanUrl = remoteUrl.trim();
+  const imgPath = getItemCoverFilePath(category, itemId, cleanUrl);
+  return cacheRemoteImageToDisk(imgPath, cleanUrl, () =>
+    deleteCachedFilesByPrefix(`item-${category}-${itemId}`)
+  );
+}
+
 export async function registerMetadataRoutes(app: FastifyInstance) {
   // 1. Serve cached cover image from disk (keyed by gameId + URL hash so any new URL never collides with an old file!)
   app.get('/api/v1/covers/game/:gameId', async (request, reply) => {
@@ -528,7 +605,7 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       if (fs.existsSync(hashedPath)) {
         const buf = fs.readFileSync(hashedPath);
         return reply
-          .header('Content-Type', 'image/jpeg')
+          .header('Content-Type', 'image/webp')
           .header('ETag', etag)
           .header('Cache-Control', 'public, max-age=604800, immutable')
           .send(buf);
@@ -538,7 +615,7 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       if (savedPath && fs.existsSync(savedPath)) {
         const buf = fs.readFileSync(savedPath);
         return reply
-          .header('Content-Type', 'image/jpeg')
+          .header('Content-Type', 'image/webp')
           .header('ETag', etag)
           .header('Cache-Control', 'public, max-age=604800, immutable')
           .send(buf);
@@ -548,6 +625,70 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     }
 
     return reply.status(404).send({ error: 'Cover not cached' });
+  });
+
+  // 1b. Serve cached collection-item image from disk as WebP
+  app.get('/api/v1/covers/item/:category/:id', async (request, reply) => {
+    const { category, id } = request.params as { category: string; id: string };
+    const query = request.query as { u?: string };
+    const itemId = Number(id);
+    if (!Number.isFinite(itemId) || itemId <= 0) {
+      return reply.status(400).send({ error: 'Invalid item id' });
+    }
+
+    let remoteUrl = query.u?.trim() ?? null;
+    if (!remoteUrl) {
+      const db = await getDb();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tableMap: Record<string, any> = {
+        games: schema.gameEntries,
+        platforms: schema.platformEntries,
+        controllers: schema.controllerEntries,
+        accessories: schema.accessoryEntries,
+        'emulation-consoles': schema.emulationConsoleEntries,
+        'nfc-figures': schema.nfcFigureEntries,
+        steelbooks: schema.steelbookEntries,
+        guides: schema.guideEntries,
+        artbooks: schema.artbookEntries,
+        wishlist: schema.wishlistItems,
+      };
+      const tbl = tableMap[category];
+      if (tbl) {
+        const [row] = await db.select().from(tbl).where(eq(tbl.id, itemId));
+        remoteUrl = row?.imageUrl ?? null;
+      }
+    }
+
+    if (remoteUrl) {
+      const urlHash = getUrlHash(remoteUrl);
+      const etag = `"item-${category}-${itemId}-${urlHash}"`;
+      if (request.headers['if-none-match'] === etag) {
+        return reply.status(304).send();
+      }
+
+      const hashedPath = getItemCoverFilePath(category, itemId, remoteUrl);
+      if (fs.existsSync(hashedPath)) {
+        const buf = fs.readFileSync(hashedPath);
+        return reply
+          .header('Content-Type', 'image/webp')
+          .header('ETag', etag)
+          .header('Cache-Control', 'public, max-age=604800, immutable')
+          .send(buf);
+      }
+
+      const savedPath = await cacheItemImageToDisk(category, itemId, remoteUrl);
+      if (savedPath && fs.existsSync(savedPath)) {
+        const buf = fs.readFileSync(savedPath);
+        return reply
+          .header('Content-Type', 'image/webp')
+          .header('ETag', etag)
+          .header('Cache-Control', 'public, max-age=604800, immutable')
+          .send(buf);
+      }
+      return reply.redirect(remoteUrl);
+    }
+
+    return reply.status(404).send({ error: 'Item image not cached' });
   });
 
   // 2. Clear all auto-cached covers so fresh searches can run cleanly

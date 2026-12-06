@@ -733,23 +733,22 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                 <tr key={item.id} className="hover:bg-slate-800/40">
                   <td className="px-4 py-3 font-semibold text-white">
                     <div className="flex items-center gap-3">
-                      {['games', 'steelbooks', 'guides', 'artbooks', 'nfc-figures', 'wishlist'].includes(
-                        selectedCategory
-                      ) && (
-                        <GameCoverThumbnail
-                          gameId={item.game?.id ?? item.gameId}
-                          title={primaryLabel}
-                          coverUrl={item.game?.coverUrl}
-                          platformAbbreviation={
-                            item.platform?.abbreviation ??
-                            (item.game?.originalPlatformId
-                              ? lookupMaps.platMap.get(item.game.originalPlatformId)?.abbreviation
-                              : null)
-                          }
-                          size="sm"
-                          onClickZoom={(url, title) => setLightboxCover({ url, title })}
-                        />
-                      )}
+                      <GameCoverThumbnail
+                        gameId={item.imageUrl ? undefined : (item.game?.id ?? item.gameId)}
+                        itemCategory={item.imageUrl ? selectedCategory : undefined}
+                        itemId={item.imageUrl ? item.id : undefined}
+                        title={primaryLabel}
+                        coverUrl={item.imageUrl || item.game?.coverUrl}
+                        platformAbbreviation={
+                          item.platform?.abbreviation ??
+                          (item.game?.originalPlatformId
+                            ? lookupMaps.platMap.get(item.game.originalPlatformId)?.abbreviation
+                            : null)
+                        }
+                        size="sm"
+                        shape={['games', 'steelbooks', 'guides', 'artbooks'].includes(selectedCategory) ? 'portrait' : 'square'}
+                        onClickZoom={(url, title) => setLightboxCover({ url, title })}
+                      />
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span>{primaryLabel}</span>

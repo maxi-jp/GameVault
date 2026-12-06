@@ -99,6 +99,7 @@ export const resources = {
       fields: {
         cover: 'Portada',
         coverUrl: 'URL de Portada / Thumbnail',
+        itemImageUrl: 'URL de Imagen del Artículo (opcional)',
         findCoverBtn: '🔍 Buscar Portada Automáticamente',
         searchingCovers: 'Buscando portadas...',
         noCoversFound: 'No se encontraron portadas automáticas (puedes pegar una URL).',
@@ -340,6 +341,7 @@ export const resources = {
       fields: {
         cover: 'Cover',
         coverUrl: 'Cover / Thumbnail URL',
+        itemImageUrl: 'Item Image URL (optional)',
         findCoverBtn: '🔍 Auto-Find Cover Art',
         searchingCovers: 'Searching covers...',
         noCoversFound: 'No automatic covers found (you can paste an image URL).',

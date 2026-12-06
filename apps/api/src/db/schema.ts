@@ -208,6 +208,7 @@ export const gameEntries = pgTable(
     conditionId: integer('condition_id').references(() => conditions.id),
     barcode: text('barcode'),
     notes: text('notes'),
+    imageUrl: text('image_url'),
   },
   (table) => [
     index('idx_game_entries_user_game').on(table.userId, table.gameId),
@@ -227,6 +228,7 @@ export const platformEntries = pgTable('platform_entries', {
   storeId: integer('store_id').references(() => stores.id),
   conditionId: integer('condition_id').references(() => conditions.id),
   notes: text('notes'),
+  imageUrl: text('image_url'),
 });
 
 // Category 3: Mandos -> controller_entries (229 records in Access)
@@ -242,6 +244,7 @@ export const controllerEntries = pgTable('controller_entries', {
   price: numeric('price', { precision: 10, scale: 2 }),
   storeId: integer('store_id').references(() => stores.id),
   conditionId: integer('condition_id').references(() => conditions.id),
+  imageUrl: text('image_url'),
 });
 
 // Category 4: Accesorios -> accessory_entries (84 records in Access)
@@ -258,6 +261,7 @@ export const accessoryEntries = pgTable('accessory_entries', {
   storeId: integer('store_id').references(() => stores.id),
   conditionId: integer('condition_id').references(() => conditions.id),
   details: text('details'),
+  imageUrl: text('image_url'),
 });
 
 // Category 5: ConsolaEmuladora -> emulation_console_entries (14 records in Access)
@@ -270,6 +274,7 @@ export const emulationConsoleEntries = pgTable('emulation_console_entries', {
   purchaseDate: text('purchase_date'),
   price: numeric('price', { precision: 10, scale: 2 }),
   storeId: integer('store_id').references(() => stores.id),
+  imageUrl: text('image_url'),
 });
 
 // Category 6: Figura NFC -> nfc_figure_entries (261 records in Access)
@@ -288,6 +293,7 @@ export const nfcFigureEntries = pgTable('nfc_figure_entries', {
   isFamilyShared: boolean('is_family_shared').notNull().default(false),
   details: text('details'),
   barcode: text('barcode'),
+  imageUrl: text('image_url'),
 });
 
 // Category 7: Steelbooks -> steelbook_entries (86 records in Access)
@@ -303,6 +309,7 @@ export const steelbookEntries = pgTable('steelbook_entries', {
   storeId: integer('store_id').references(() => stores.id),
   includedWithGame: boolean('included_with_game').notNull().default(false),
   details: text('details'),
+  imageUrl: text('image_url'),
 });
 
 // Category 8: Guia -> guide_entries (99 records in Access)
@@ -318,6 +325,7 @@ export const guideEntries = pgTable('guide_entries', {
   price: numeric('price', { precision: 10, scale: 2 }),
   storeId: integer('store_id').references(() => stores.id),
   details: text('details'),
+  imageUrl: text('image_url'),
 });
 
 // Category 9: Libro de Arte -> artbook_entries (83 records in Access)
@@ -332,6 +340,7 @@ export const artbookEntries = pgTable('artbook_entries', {
   price: numeric('price', { precision: 10, scale: 2 }),
   storeId: integer('store_id').references(() => stores.id),
   details: text('details'),
+  imageUrl: text('image_url'),
 });
 
 // Wanted Games (Standalone or catalog-linked wanted list with max price)
@@ -367,6 +376,7 @@ export const wishlistItems = pgTable('wishlist_items', {
   targetPrice: numeric('target_price', { precision: 10, scale: 2 }),
   priority: integer('priority').notNull().default(3),
   notes: text('notes'),
+  imageUrl: text('image_url'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 

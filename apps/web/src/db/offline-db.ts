@@ -34,6 +34,7 @@ export interface CachedGameEntry {
   conditionId: number | null;
   barcode: string | null;
   notes: string | null;
+  imageUrl?: string | null;
 }
 
 export interface CachedPlatform {
@@ -283,6 +284,7 @@ export async function queueOrExecuteMutation(
       isFamilyShared: Boolean(payload.isFamilyShared),
       barcode: payload.barcode ? String(payload.barcode) : null,
       notes: payload.notes ? String(payload.notes) : null,
+      imageUrl: payload.imageUrl ? String(payload.imageUrl) : null,
     });
   } else if (action === 'UPSERT_PLAYLOG' || action === 'DELETE_PLAYLOG') {
     const bundle = await offlineDb.lookupBundles.get('current');

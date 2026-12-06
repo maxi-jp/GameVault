@@ -639,6 +639,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           isFamilyShared: d.isFamilyShared ?? false,
           barcode: d.barcode ?? null,
           notes: d.notes ?? null,
+          imageUrl: d.imageUrl ?? null,
         })
         .returning();
 
@@ -676,6 +677,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           targetPrice: d.targetPrice !== undefined && d.targetPrice !== null ? d.targetPrice.toFixed(2) : null,
           priority: d.priority,
           notes: d.notes ?? null,
+          imageUrl: d.imageUrl ?? null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -692,6 +694,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           storeId: body.storeId ? Number(body.storeId) : null,
           conditionId: body.conditionId ? Number(body.conditionId) : null,
           notes: body.notes ? String(body.notes) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -709,6 +712,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           price: body.price !== undefined && body.price !== null ? Number(body.price).toFixed(2) : null,
           storeId: body.storeId ? Number(body.storeId) : null,
           conditionId: body.conditionId ? Number(body.conditionId) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -727,6 +731,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           storeId: body.storeId ? Number(body.storeId) : null,
           conditionId: body.conditionId ? Number(body.conditionId) : null,
           details: body.details ? String(body.details) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -741,6 +746,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           purchaseDate: body.purchaseDate ? String(body.purchaseDate) : null,
           price: body.price !== undefined && body.price !== null ? Number(body.price).toFixed(2) : null,
           storeId: body.storeId ? Number(body.storeId) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -760,6 +766,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           storeId: body.storeId ? Number(body.storeId) : null,
           isFamilyShared: Boolean(body.isFamilyShared),
           details: body.details ? String(body.details) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -777,6 +784,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           storeId: body.storeId ? Number(body.storeId) : null,
           includedWithGame: Boolean(body.includedWithGame),
           details: body.details ? String(body.details) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -794,6 +802,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           price: body.price !== undefined && body.price !== null ? Number(body.price).toFixed(2) : null,
           storeId: body.storeId ? Number(body.storeId) : null,
           details: body.details ? String(body.details) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -810,6 +819,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           price: body.price !== undefined && body.price !== null ? Number(body.price).toFixed(2) : null,
           storeId: body.storeId ? Number(body.storeId) : null,
           details: body.details ? String(body.details) : null,
+          imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         })
         .returning();
       return reply.status(201).send(created);
@@ -866,6 +876,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             ? { barcode: body.barcode ? String(body.barcode) : null }
             : {}),
           ...(body.notes !== undefined ? { notes: body.notes ? String(body.notes) : null } : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(and(eq(schema.gameEntries.id, itemId), eq(schema.gameEntries.userId, jwtUser.id)))
         .returning();
@@ -891,6 +904,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             ? { conditionId: body.conditionId ? Number(body.conditionId) : null }
             : {}),
           ...(body.notes !== undefined ? { notes: body.notes ? String(body.notes) : null } : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(
           and(eq(schema.platformEntries.id, itemId), eq(schema.platformEntries.userId, jwtUser.id))
@@ -922,6 +938,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             : {}),
           ...(body.conditionId !== undefined
             ? { conditionId: body.conditionId ? Number(body.conditionId) : null }
+            : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
             : {}),
         })
         .where(
@@ -961,6 +980,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           ...(body.details !== undefined
             ? { details: body.details ? String(body.details) : null }
             : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(
           and(
@@ -984,6 +1006,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           ...(body.price !== undefined ? { price: toPrice(body.price) } : {}),
           ...(body.storeId !== undefined
             ? { storeId: body.storeId ? Number(body.storeId) : null }
+            : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
             : {}),
         })
         .where(
@@ -1024,6 +1049,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           ...(body.details !== undefined
             ? { details: body.details ? String(body.details) : null }
             : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(
           and(
@@ -1058,6 +1086,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             : {}),
           ...(body.details !== undefined
             ? { details: body.details ? String(body.details) : null }
+            : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
             : {}),
         })
         .where(
@@ -1094,6 +1125,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           ...(body.details !== undefined
             ? { details: body.details ? String(body.details) : null }
             : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(
           and(eq(schema.guideEntries.id, itemId), eq(schema.guideEntries.userId, jwtUser.id))
@@ -1121,6 +1155,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           ...(body.details !== undefined
             ? { details: body.details ? String(body.details) : null }
             : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(
           and(eq(schema.artbookEntries.id, itemId), eq(schema.artbookEntries.userId, jwtUser.id))
@@ -1145,6 +1182,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             : {}),
           ...(body.targetPrice !== undefined ? { targetPrice: toPrice(body.targetPrice) } : {}),
           ...(body.notes !== undefined ? { notes: body.notes ? String(body.notes) : null } : {}),
+          ...(body.imageUrl !== undefined
+            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
+            : {}),
         })
         .where(
           and(eq(schema.wishlistItems.id, itemId), eq(schema.wishlistItems.userId, jwtUser.id))

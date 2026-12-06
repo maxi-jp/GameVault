@@ -192,6 +192,7 @@ CREATE TABLE IF NOT EXISTS game_entries (
 CREATE INDEX IF NOT EXISTS idx_game_entries_user_game ON game_entries(user_id, game_id);
 CREATE INDEX IF NOT EXISTS idx_game_entries_user_platform ON game_entries(user_id, platform_id);
 ALTER TABLE game_entries ADD COLUMN IF NOT EXISTS ownership_type TEXT NOT NULL DEFAULT 'physical';
+ALTER TABLE game_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
 
 CREATE TABLE IF NOT EXISTS platform_entries (
   id SERIAL PRIMARY KEY,
@@ -347,6 +348,16 @@ CREATE INDEX IF NOT EXISTS idx_steelbook_entries_user ON steelbook_entries(user_
 CREATE INDEX IF NOT EXISTS idx_guide_entries_user ON guide_entries(user_id);
 CREATE INDEX IF NOT EXISTS idx_artbook_entries_user ON artbook_entries(user_id);
 CREATE INDEX IF NOT EXISTS idx_wishlist_items_user ON wishlist_items(user_id);
+
+ALTER TABLE platform_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE controller_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE accessory_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE emulation_console_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE nfc_figure_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE steelbook_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE guide_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE artbook_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE wishlist_items ADD COLUMN IF NOT EXISTS image_url TEXT;
 
 CREATE TABLE IF NOT EXISTS processed_mutations (
   client_mutation_id TEXT PRIMARY KEY,
