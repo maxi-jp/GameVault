@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download } from 'lucide-react';
 import {
   COLLECTION_CATEGORIES,
   OWNERSHIP_TYPES,
@@ -8,6 +8,11 @@ import {
 } from '@videogames-db/shared';
 import { useAppData, type DateFormatOption } from '../context/AppDataContext.js';
 import type { ActiveTab } from '../hooks/useHashRoute.js';
+import {
+  exportFullJsonBackup,
+  exportFullCsvBackup,
+  exportGamesCustomCsv,
+} from '../utils/export.js';
 
 interface OptionsModalProps {
   isOpen: boolean;
@@ -19,7 +24,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
   const {
     locale,
     collator,
+    catalogGames,
+    gameEntries,
     lookups,
+    lookupMaps,
     syncing,
     handleSync,
     appOptions,
@@ -419,6 +427,32 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
                 {t('options.forceSync')}
+              </button>
+              <button
+                type="button"
+                onClick={() => exportFullJsonBackup({ gameEntries, catalogGames, lookups })}
+                className="flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t('options.exportJson')}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  exportFullCsvBackup({ gameEntries, lookups, lookupMaps, locale })
+                }
+                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t('options.exportCsv')}
+              </button>
+              <button
+                type="button"
+                onClick={() => exportGamesCustomCsv({ gameEntries, lookupMaps, locale })}
+                className="flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t('options.exportCustomCsv')}
               </button>
               <button
                 type="button"
