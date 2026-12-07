@@ -41,6 +41,7 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
   const [gameId, setGameId] = useState<number | ''>('');
   const [platformId, setPlatformId] = useState<number | ''>('');
   const [status, setStatus] = useState<PlaylogStatus>('playing');
+  const [addedDate, setAddedDate] = useState('');
   const [startedDate, setStartedDate] = useState('');
   const [finishedDate, setFinishedDate] = useState('');
   const [hoursPlayed, setHoursPlayed] = useState('');
@@ -71,8 +72,10 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
     if (editingPlaylog) {
       setGameId(editingPlaylog.gameId);
       setPlatformId(editingPlaylog.platformId ?? '');
-      setStatus(editingPlaylog.status ?? 'to_play');
-      setStartedDate(editingPlaylog.startedDate ?? '');
+      const initialStatus = editingPlaylog.status ?? 'to_play';
+      setStatus(initialStatus);
+      setAddedDate(editingPlaylog.addedDate ?? '');
+      setStartedDate(initialStatus === 'to_play' ? '' : (editingPlaylog.startedDate ?? ''));
       setFinishedDate(editingPlaylog.finishedDate ?? '');
       setHoursPlayed(
         editingPlaylog.hoursPlayed !== null && editingPlaylog.hoursPlayed !== undefined
@@ -89,8 +92,10 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
       const initialGame = preselectedGame ?? sortedCatalogGames[0] ?? null;
       setGameId(initialGame?.id ?? '');
       setPlatformId(initialGame?.originalPlatformId ?? '');
+      const today = new Date().toISOString().slice(0, 10);
       setStatus('playing');
-      setStartedDate(new Date().toISOString().slice(0, 10));
+      setAddedDate(today);
+      setStartedDate(today);
       setFinishedDate('');
       setHoursPlayed('');
       setScore('');
@@ -150,7 +155,8 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
         gameId: Number(gameId),
         platformId: platformId ? Number(platformId) : null,
         status,
-        startedDate: startedDate || null,
+        addedDate: addedDate || null,
+        startedDate: status === 'to_play' ? null : startedDate || null,
         finishedDate: finishedDate || null,
         hoursPlayed: hoursPlayed !== '' ? Number(hoursPlayed) : null,
         score: score !== '' ? Number(score) : null,
@@ -312,6 +318,11 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
                 onChange={(e) => {
                   const nextStatus = e.target.value as PlaylogStatus;
                   setStatus(nextStatus);
+                  if (nextStatus === 'to_play') {
+                    setStartedDate('');
+                  } else if (nextStatus === 'playing' && !startedDate) {
+                    setStartedDate(new Date().toISOString().slice(0, 10));
+                  }
                   if (
                     (nextStatus === 'completed' || nextStatus === 'mastered') &&
                     !finishedDate
@@ -348,8 +359,20 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
             </div>
           </div>
 
-          {/* Started On & Finished On Dates */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Added On, Started On & Finished On Dates */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-400">
+                {t('backlog.addedOn')}
+              </label>
+              <input
+                type="date"
+                value={addedDate}
+                onChange={(e) => setAddedDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              />
+            </div>
+
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
                 {t('backlog.startedOn')}

@@ -53,6 +53,7 @@ export interface CachedGamePlaylog {
   gameId: number;
   platformId: number | null;
   status: PlaylogStatus;
+  addedDate?: string | null;
   startedDate: string | null;
   finishedDate: string | null;
   hoursPlayed: number | null;
@@ -303,6 +304,7 @@ export async function queueOrExecuteMutation(
           gameId: Number(payload.gameId),
           platformId: payload.platformId ? Number(payload.platformId) : null,
           status: (payload.status as PlaylogStatus) ?? 'to_play',
+          addedDate: payload.addedDate ? String(payload.addedDate) : null,
           startedDate: payload.startedDate ? String(payload.startedDate) : null,
           finishedDate: payload.finishedDate ? String(payload.finishedDate) : null,
           hoursPlayed:

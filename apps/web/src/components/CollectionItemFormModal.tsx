@@ -80,8 +80,22 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   );
   const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [price, setPrice] = useState<string>('0');
+  const defaultMarketId = useMemo(() => {
+    const markets = lookups?.markets ?? [];
+    return (
+      markets.find(
+        (m) =>
+          m.code.toUpperCase() === 'PAL-ESP' ||
+          m.nameEn.toUpperCase() === 'PAL-ESP' ||
+          m.nameEs.toUpperCase() === 'PAL-ESP'
+      )?.id ??
+      markets[0]?.id ??
+      ''
+    );
+  }, [lookups?.markets]);
+
   const [storeId, setStoreId] = useState<number | ''>(lookups?.stores[0]?.id ?? '');
-  const [marketId, setMarketId] = useState<number | ''>(lookups?.markets[0]?.id ?? '');
+  const [marketId, setMarketId] = useState<number | ''>(defaultMarketId);
   const [conditionId, setConditionId] = useState<number | ''>(lookups?.conditions[0]?.id ?? '');
   const [isSpecialEdition, setIsSpecialEdition] = useState(false);
   const [isFamilyShared, setIsFamilyShared] = useState(false);
@@ -134,8 +148,13 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       );
       setStoreId(editingItem.storeId ?? editingItem.store?.id ?? '');
       setMarketId(editingItem.marketId ?? editingItem.market?.id ?? '');
-      setConditionId(editingItem.conditionId ?? editingItem.condition?.id ?? '');
-      setOwnershipType(editingItem.ownershipType ?? 'physical');
+      const initialOwnership: OwnershipType = editingItem.ownershipType ?? 'physical';
+      setOwnershipType(initialOwnership);
+      setConditionId(
+        initialOwnership === 'digital' || initialOwnership === 'subscription'
+          ? ''
+          : (editingItem.conditionId ?? editingItem.condition?.id ?? '')
+      );
       setIsSpecialEdition(Boolean(editingItem.isSpecialEdition));
       setIsFamilyShared(Boolean(editingItem.isFamilyShared));
       setIncludedWithConsole(Boolean(editingItem.includedWithConsole));
@@ -153,7 +172,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     if (preselectedGame) {
       setGameId(preselectedGame.id);
       setPlatformId(editingItem?.platformId ?? preselectedGame.originalPlatformId ?? '');
-      setMarketId(editingItem?.marketId ?? '');
+      setMarketId(editingItem?.marketId ?? defaultMarketId);
       setTitle(preselectedGame.title);
       setTitleEs(preselectedGame.localizedTitles?.es ?? preselectedGame.title);
       setTitleEn(preselectedGame.localizedTitles?.en ?? preselectedGame.title);
@@ -182,6 +201,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setCompanyId('');
       setDeveloperId('');
       setPlatformId(editingItem?.platformId ?? '');
+      setMarketId(editingItem?.marketId ?? defaultMarketId);
       setPrice(
         editingItem?.price !== undefined && editingItem?.price !== null
           ? String(editingItem.price)
@@ -195,7 +215,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setCoverCandidates([]);
       setHasSearchedCovers(false);
     }
-  }, [initialCategory, preselectedGame, editingItem, mode, isOpen, sortedCatalogGames]);
+  }, [initialCategory, preselectedGame, editingItem, mode, isOpen, sortedCatalogGames, defaultMarketId]);
 
   const visibleGameOptions = useMemo(() => {
     const q = gameFilterText.trim().toLowerCase();
@@ -388,7 +408,12 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           price: price !== '' ? Number(price) : null,
           storeId: storeId ? Number(storeId) : null,
           marketId: marketId ? Number(marketId) : null,
-          conditionId: conditionId ? Number(conditionId) : null,
+          conditionId:
+            ownershipType === 'digital' || ownershipType === 'subscription'
+              ? null
+              : conditionId
+                ? Number(conditionId)
+                : null,
           ownershipType,
           isSpecialEdition,
           isFamilyShared,
@@ -1058,7 +1083,15 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                   </label>
                   <select
                     value={ownershipType}
-                    onChange={(e) => setOwnershipType(e.target.value as OwnershipType)}
+                    onChange={(e) => {
+                      const next = e.target.value as OwnershipType;
+                      setOwnershipType(next);
+                      if (next === 'digital' || next === 'subscription') {
+                        setConditionId('');
+                      } else if (!conditionId && lookups?.conditions[0]?.id) {
+                        setConditionId(lookups.conditions[0].id);
+                      }
+                    }}
                     className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
                   >
                     {OWNERSHIP_TYPES.map((ot) => (

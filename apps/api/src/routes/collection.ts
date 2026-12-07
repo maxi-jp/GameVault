@@ -1273,6 +1273,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
         gameId: d.gameId,
         platformId: d.platformId ?? null,
         status: d.status,
+        addedDate: d.addedDate || null,
         startedDate: d.startedDate || null,
         finishedDate: d.finishedDate || null,
         hoursPlayed: d.hoursPlayed !== undefined && d.hoursPlayed !== null ? d.hoursPlayed.toFixed(1) : null,
@@ -1357,6 +1358,9 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           : {}),
         ...(body.status !== undefined ? { status: String(body.status) } : {}),
         ...(nextSortOrder !== undefined ? { sortOrder: nextSortOrder } : {}),
+        ...(body.addedDate !== undefined
+          ? { addedDate: body.addedDate ? String(body.addedDate) : null }
+          : {}),
         ...(body.startedDate !== undefined
           ? { startedDate: body.startedDate ? String(body.startedDate) : null }
           : {}),

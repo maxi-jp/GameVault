@@ -134,6 +134,7 @@ export const CreateGamePlaylogSchema = z.object({
   gameId: z.number().int(),
   platformId: z.number().int().nullable().optional(),
   status: PlaylogStatusSchema.default('to_play'),
+  addedDate: z.string().nullable().optional(),
   startedDate: z.string().nullable().optional(),
   finishedDate: z.string().nullable().optional(),
   hoursPlayed: z.number().nonnegative().nullable().optional(),

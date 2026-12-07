@@ -308,6 +308,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             gameId: resolveGameId(d.gameId),
             platformId: d.platformId ?? null,
             status: d.status,
+            addedDate: d.addedDate ?? null,
             startedDate: d.startedDate ?? null,
             finishedDate: d.finishedDate ?? null,
             hoursPlayed:

@@ -325,6 +325,7 @@ CREATE TABLE IF NOT EXISTS game_playlogs (
   game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   platform_id INTEGER REFERENCES platforms(id),
   status TEXT NOT NULL DEFAULT 'to_play',
+  added_date TEXT,
   started_date TEXT,
   finished_date TEXT,
   hours_played NUMERIC(7, 1),
@@ -336,6 +337,7 @@ CREATE TABLE IF NOT EXISTS game_playlogs (
 );
 
 ALTER TABLE game_playlogs ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE game_playlogs ADD COLUMN IF NOT EXISTS added_date TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_game_playlogs_user_game ON game_playlogs(user_id, game_id);
 CREATE INDEX IF NOT EXISTS idx_game_playlogs_user_status ON game_playlogs(user_id, status);

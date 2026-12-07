@@ -393,6 +393,7 @@ export const gamePlaylogs = pgTable(
       .references(() => games.id, { onDelete: 'cascade' }),
     platformId: integer('platform_id').references(() => platforms.id),
     status: text('status').notNull().default('to_play'),
+    addedDate: text('added_date'),
     startedDate: text('started_date'),
     finishedDate: text('finished_date'),
     hoursPlayed: numeric('hours_played', { precision: 7, scale: 1 }),
