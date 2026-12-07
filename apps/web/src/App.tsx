@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Search,
@@ -148,6 +148,73 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     playlogModalOpen ||
     wantedModalOpen ||
     Boolean(lightboxCover);
+
+  const modalHistoryPushedRef = useRef(false);
+
+  useEffect(() => {
+    if (anyModalOpen) {
+      if (!modalHistoryPushedRef.current) {
+        window.history.pushState({ ...(window.history.state ?? {}), __modalOpen: true }, '');
+        modalHistoryPushedRef.current = true;
+      }
+    } else if (modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      window.history.back();
+    }
+  }, [anyModalOpen]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (!anyModalOpen || !modalHistoryPushedRef.current) return;
+      modalHistoryPushedRef.current = false;
+
+      if (lightboxCover) {
+        setLightboxCover(null);
+      } else if (scannerOpen) {
+        setScannerOpen(false);
+      } else if (formModalOpen) {
+        setFormModalOpen(false);
+        setEditingCollectionItem(null);
+        setPurchasingWantedId(null);
+        setPendingBarcodeAfterCatalog(null);
+      } else if (catalogModalOpen) {
+        setCatalogModalOpen(false);
+        setEditingCatalogEntityType(null);
+        setEditingCatalogEntity(null);
+      } else if (playlogModalOpen) {
+        setPlaylogModalOpen(false);
+        setEditingPlaylog(null);
+        setPreselectedGameForPlaylog(null);
+      } else if (wantedModalOpen) {
+        setWantedModalOpen(false);
+        setEditingWantedGame(null);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [
+    anyModalOpen,
+    lightboxCover,
+    scannerOpen,
+    formModalOpen,
+    catalogModalOpen,
+    playlogModalOpen,
+    wantedModalOpen,
+    setLightboxCover,
+    setScannerOpen,
+    setFormModalOpen,
+    setEditingCollectionItem,
+    setPurchasingWantedId,
+    setCatalogModalOpen,
+    setEditingCatalogEntityType,
+    setEditingCatalogEntity,
+    setPlaylogModalOpen,
+    setEditingPlaylog,
+    setPreselectedGameForPlaylog,
+    setWantedModalOpen,
+    setEditingWantedGame,
+  ]);
 
   useEffect(() => {
     if (!anyModalOpen) return;
