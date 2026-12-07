@@ -499,14 +499,14 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         {['stores', 'nfcTypes', 'nfcSeries', 'series', 'companies', 'developers'].includes(
           catalogSubTab
         ) && (
-          <form onSubmit={handleQuickAddCatalogEntity} className="flex flex-wrap gap-2">
+          <form onSubmit={handleQuickAddCatalogEntity} className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
             <input
               type="text"
               required
               value={newCatalogName}
               onChange={(e) => setNewCatalogName(e.target.value)}
               placeholder={t('fields.title')}
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+              className="w-full min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white sm:w-auto"
             />
             {['stores', 'companies', 'developers'].includes(catalogSubTab) && (
               <input
@@ -514,7 +514,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                 value={newCatalogUrl}
                 onChange={(e) => setNewCatalogUrl(e.target.value)}
                 placeholder="https://..."
-                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white sm:w-auto"
               />
             )}
             {catalogSubTab === 'nfcSeries' && (
@@ -523,7 +523,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                 onChange={(e) =>
                   setNewCatalogNfcTypeId(e.target.value ? Number(e.target.value) : '')
                 }
-                className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white sm:w-auto"
               >
                 <option value="">-- {t('fields.nfcType')} --</option>
                 {lookups?.nfcFigureTypes.map((nt) => (
@@ -539,7 +539,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                 onChange={(e) =>
                   setNewCatalogCompanyId(e.target.value ? Number(e.target.value) : '')
                 }
-                className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white sm:w-auto"
               >
                 <option value="">-- {t('fields.company')} --</option>
                 {[...(lookups?.companies ?? [])]
@@ -557,7 +557,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                 onChange={(e) =>
                   setNewCatalogDeveloperId(e.target.value ? Number(e.target.value) : '')
                 }
-                className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white sm:w-auto"
               >
                 <option value="">-- {t('fields.developer')} --</option>
                 {[...(lookups?.developers ?? [])]
