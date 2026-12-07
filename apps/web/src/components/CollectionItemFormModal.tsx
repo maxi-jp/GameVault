@@ -153,7 +153,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
 
   useEffect(() => {
     setCategory(initialCategory);
-    if (editingItem && editingItem.id && mode === 'collection-item') {
+    if (editingItem && (editingItem.id || editingItem.__isDuplicate) && mode === 'collection-item') {
       setGameId(editingItem.gameId ?? editingItem.game?.id ?? sortedCatalogGames[0]?.id ?? 1);
       setPlatformId(editingItem.platformId ?? editingItem.platform?.id ?? '');
       setPurchaseDate(editingItem.purchaseDate ?? '');

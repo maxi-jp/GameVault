@@ -144,6 +144,7 @@ export const resources = {
         barcode: 'Código de barras (EAN/UPC)',
         notes: 'Descripción / Detalles',
         actions: 'Acciones',
+        duplicate: 'Duplicar',
       },
       pagination: {
         showing: 'Mostrando {{from}}–{{to}} de {{total}}',
@@ -196,6 +197,7 @@ export const resources = {
         title: 'Backlog y Seguimiento de Partidas',
         subtitle: 'Registra los videojuegos pendientes, en curso, completados o al 100%, con fechas de inicio/fin, horas, puntuación y reseña personal.',
         addEntry: 'Registrar Partida / Backlog',
+        pickRandom: 'Elegir aleatorio',
         editEntry: 'Editar Partida / Backlog',
         deleteConfirm: '¿Eliminar este registro de partida?',
         allStatuses: 'Todos los estados',
@@ -422,6 +424,7 @@ export const resources = {
         barcode: 'Barcode (EAN/UPC)',
         notes: 'Description / Details',
         actions: 'Actions',
+        duplicate: 'Duplicate',
       },
       pagination: {
         showing: 'Showing {{from}}–{{to}} of {{total}}',
@@ -474,6 +477,7 @@ export const resources = {
         title: 'Backlog & Playthrough Tracker',
         subtitle: 'Track games to play, currently playing, completed, or 100% mastered with start/finish dates, hours, score, and personal review notes.',
         addEntry: 'Log Playthrough / Backlog',
+        pickRandom: 'Pick Random',
         editEntry: 'Edit Playthrough / Backlog',
         deleteConfirm: 'Delete this playthrough record?',
         allStatuses: 'All statuses',

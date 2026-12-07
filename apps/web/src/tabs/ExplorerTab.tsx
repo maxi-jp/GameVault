@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit3, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Plus, Edit3, Copy, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
 import {
   useAppData,
@@ -921,20 +921,37 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                     {formatPrice(item.price ?? item.targetPrice)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openCollectionModal({
-                          mode: 'collection-item',
-                          category: selectedCategory,
-                          editingItem: item,
-                          preselectedGame: item.game ?? null,
-                        })
-                      }
-                      className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        title={t('fields.duplicate')}
+                        onClick={() =>
+                          openCollectionModal({
+                            mode: 'collection-item',
+                            category: selectedCategory,
+                            editingItem: { ...item, id: undefined, __isDuplicate: true },
+                            preselectedGame: item.game ?? null,
+                          })
+                        }
+                        className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-indigo-300"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCollectionModal({
+                            mode: 'collection-item',
+                            category: selectedCategory,
+                            editingItem: item,
+                            preselectedGame: item.game ?? null,
+                          })
+                        }
+                        className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );

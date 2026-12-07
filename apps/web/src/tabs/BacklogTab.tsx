@@ -11,6 +11,7 @@ import {
   ArrowUpDown,
   GripVertical,
   ArrowUpToLine,
+  Dices,
 } from 'lucide-react';
 import { PLAYLOG_STATUSES, type PlaylogStatus } from '@videogames-db/shared';
 import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
@@ -24,6 +25,7 @@ type PlaylogSortField =
   | 'title'
   | 'status'
   | 'platform'
+  | 'addedDate'
   | 'startedDate'
   | 'finishedDate'
   | 'hoursPlayed'
@@ -179,6 +181,15 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
           if (!pa) return 1;
           if (!pb) return -1;
           const cmp = collator.compare(pa, pb) * mult;
+          return cmp !== 0 ? cmp : collator.compare(a.displayTitle, b.displayTitle);
+        }
+        if (playlogSortBy === 'addedDate') {
+          const da = a.addedDate ?? '';
+          const db = b.addedDate ?? '';
+          if (!da && !db) return collator.compare(a.displayTitle, b.displayTitle);
+          if (!da) return 1;
+          if (!db) return -1;
+          const cmp = da.localeCompare(db) * mult;
           return cmp !== 0 ? cmp : collator.compare(a.displayTitle, b.displayTitle);
         }
         if (playlogSortBy === 'startedDate') {
@@ -340,6 +351,31 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
             </div>
             <button
               type="button"
+              disabled={(countsByStatus.to_play ?? 0) === 0}
+              onClick={() => {
+                const candidates = enrichedPlaylogs.filter(
+                  (p) =>
+                    p.status === 'to_play' &&
+                    (!playlogPlatformId || p.platformId === Number(playlogPlatformId))
+                );
+                const pool =
+                  candidates.length > 0
+                    ? candidates
+                    : enrichedPlaylogs.filter((p) => p.status === 'to_play');
+                if (pool.length === 0) return;
+                const picked = pool[Math.floor(Math.random() * pool.length)];
+                openPlaylogModal({
+                  editingPlaylog: picked,
+                  preselectedGame: picked.game ?? null,
+                });
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+            >
+              <Dices className="h-4 w-4 text-indigo-400" />
+              {t('backlog.pickRandom')}
+            </button>
+            <button
+              type="button"
               onClick={() => openPlaylogModal({})}
               className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-600/30 hover:bg-indigo-500"
             >
@@ -474,6 +510,16 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
               <th className="px-4 py-3">
                 <button
                   type="button"
+                  onClick={() => togglePlaylogSort('addedDate')}
+                  className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
+                >
+                  <span>{t('backlog.addedOn')}</span>
+                  {renderPlaylogSortIcon('addedDate')}
+                </button>
+              </th>
+              <th className="px-4 py-3">
+                <button
+                  type="button"
                   onClick={() => togglePlaylogSort('startedDate')}
                   className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
                 >
@@ -594,6 +640,9 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
                       {item.status === 'mastered' && '★ '}
                       {t(`backlog.statuses.${item.status}`)}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-slate-300">
+                    {formatDate(item.addedDate)}
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-300">
                     {formatDate(item.startedDate)}
