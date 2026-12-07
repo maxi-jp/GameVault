@@ -66,6 +66,8 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     applyResolvedCovers,
     scheduleVisibleCoverResolution,
     attemptedCoverIdsRef,
+    formatDate,
+    appOptions,
     renderPlatformBadge,
     openCollectionModal,
     openCatalogEntityModal,
@@ -381,7 +383,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     setNewCatalogUrl('');
   };
 
-  const subTabs: Array<{ id: CatalogSubTab; label: string; count: number }> = [
+  const allSubTabs: Array<{ id: CatalogSubTab; label: string; count: number }> = [
     { id: 'games', label: t('catalogTabs.games'), count: catalogGames.length },
     { id: 'platforms', label: t('catalogTabs.platforms'), count: lookups?.platforms.length ?? 0 },
     { id: 'stores', label: t('catalogTabs.stores'), count: lookups?.stores.length ?? 0 },
@@ -404,6 +406,14 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     },
     { id: 'genres', label: t('catalogTabs.genres'), count: lookups?.genres.length ?? 0 },
   ];
+
+  const subTabs = allSubTabs.filter((st) => appOptions.visibleCatalogSubTabs[st.id]);
+
+  useEffect(() => {
+    if (subTabs.length > 0 && !appOptions.visibleCatalogSubTabs[catalogSubTab]) {
+      selectSubTab(subTabs[0].id);
+    }
+  }, [subTabs, catalogSubTab, appOptions.visibleCatalogSubTabs, selectSubTab]);
 
   const coversCount = useMemo(
     () => catalogGames.filter((g) => Boolean(g.coverUrl)).length,
@@ -777,6 +787,11 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                                 </div>
                               )}
                               <span>{title}</span>
+                              {appOptions.showDbIds && (
+                                <span className="font-mono text-[10px] font-normal text-slate-500">
+                                  #{g.id}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="px-4 py-2 font-mono text-indigo-300">
@@ -792,7 +807,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                           <td className="px-4 py-2 text-slate-300">{dev?.name ?? '—'}</td>
                           <td className="px-4 py-2 text-slate-300">{pub?.name ?? '—'}</td>
                           <td className="px-4 py-2 font-mono text-slate-400">
-                            {g.releaseDateEu ?? '—'}
+                            {formatDate(g.releaseDateEu)}
                           </td>
                           <td className="px-4 py-2 text-right">
                             <button
@@ -907,13 +922,13 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                         {plat.generation ? `Gen ${plat.generation}` : '—'}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-slate-300">
-                        {plat.releaseDateJp ?? '—'}
+                        {formatDate(plat.releaseDateJp)}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-slate-300">
-                        {plat.releaseDateUs ?? '—'}
+                        {formatDate(plat.releaseDateUs)}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-emerald-300 font-medium">
-                        {plat.releaseDateEu ?? '—'}
+                        {formatDate(plat.releaseDateEu)}
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <button

@@ -49,6 +49,8 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     setOwnershipFilter,
     pageSize,
     formatPrice,
+    formatDate,
+    appOptions,
     renderPlatformBadge,
     renderConditionBadge,
     renderMarketBadge,
@@ -397,6 +399,16 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     );
   };
 
+  useEffect(() => {
+    if (
+      selectedCategory !== 'games' &&
+      !appOptions.visibleCollectionCategories[selectedCategory]
+    ) {
+      setSelectedCategory('games');
+      onCategoryChange?.('games');
+    }
+  }, [selectedCategory, appOptions.visibleCollectionCategories, onCategoryChange]);
+
   const hasPlatformColumn = [
     'games',
     'platforms',
@@ -417,7 +429,9 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     <div className="space-y-4">
       {/* Category Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2">
-        {([...COLLECTION_CATEGORIES, 'wishlist'] as const).map((cat) => (
+        {([...COLLECTION_CATEGORIES, 'wishlist'] as const)
+          .filter((cat) => cat === 'games' || appOptions.visibleCollectionCategories[cat])
+          .map((cat) => (
           <button
             key={cat}
             onClick={() => {
@@ -752,6 +766,11 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span>{primaryLabel}</span>
+                          {appOptions.showDbIds && (
+                            <span className="font-mono text-[10px] font-normal text-slate-500">
+                              #{item.id}
+                            </span>
+                          )}
                           {selectedCategory === 'games' && item.game?.shortCode && (
                             <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
                               {item.game.shortCode}
@@ -882,7 +901,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                   {selectedCategory !== 'wishlist' && (
                     <>
                       <td className="px-4 py-3 font-mono text-slate-300">
-                        {item.purchaseDate ?? '—'}
+                        {formatDate(item.purchaseDate)}
                       </td>
                       <td className="px-4 py-3 text-slate-300">{item.store?.name ?? '—'}</td>
                     </>

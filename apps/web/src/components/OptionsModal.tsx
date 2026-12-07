@@ -1,0 +1,450 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { X, Settings, RefreshCw, RotateCcw } from 'lucide-react';
+import {
+  COLLECTION_CATEGORIES,
+  OWNERSHIP_TYPES,
+  type OwnershipType,
+} from '@videogames-db/shared';
+import { useAppData, type DateFormatOption } from '../context/AppDataContext.js';
+import type { ActiveTab } from '../hooks/useHashRoute.js';
+
+interface OptionsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) => {
+  const { t, i18n } = useTranslation();
+  const {
+    locale,
+    collator,
+    lookups,
+    syncing,
+    handleSync,
+    appOptions,
+    updateAppOptions,
+    resetAppOptions,
+    setHidePrices,
+  } = useAppData();
+
+  if (!isOpen) return null;
+
+  const setLanguage = (lang: 'es' | 'en') => {
+    i18n.changeLanguage(lang);
+    try {
+      localStorage.setItem('vgdb_locale', lang);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const sortedStores = [...(lookups?.stores ?? [])].sort((a, b) =>
+    collator.compare(a.name, b.name)
+  );
+  const sortedMarkets = [...(lookups?.markets ?? [])].sort((a, b) =>
+    collator.compare(locale === 'en' ? a.nameEn : a.nameEs, locale === 'en' ? b.nameEn : b.nameEs)
+  );
+
+  const landingTabOptions: Array<{ id: ActiveTab; label: string; visible: boolean }> = [
+    { id: 'store', label: t('nav.storeMode'), visible: true },
+    { id: 'explorer', label: t('nav.explorer'), visible: true },
+    { id: 'backlog', label: t('nav.backlog'), visible: appOptions.visibleTabs.backlog },
+    { id: 'wanted', label: t('nav.wanted'), visible: appOptions.visibleTabs.wanted },
+    { id: 'catalog', label: t('nav.catalog'), visible: appOptions.visibleTabs.catalog },
+    { id: 'analytics', label: t('nav.analytics'), visible: appOptions.visibleTabs.analytics },
+    { id: 'public', label: t('nav.publicProfile'), visible: appOptions.visibleTabs.public },
+  ];
+
+  const viewCheckboxes: Array<{
+    key: keyof typeof appOptions.visibleTabs;
+    label: string;
+  }> = [
+    { key: 'backlog', label: t('nav.backlog') },
+    { key: 'wanted', label: t('nav.wanted') },
+    { key: 'catalog', label: t('nav.catalog') },
+    { key: 'analytics', label: t('nav.analytics') },
+    { key: 'public', label: t('nav.publicProfile') },
+  ];
+
+  const catalogSubCheckboxes: Array<{
+    key: keyof typeof appOptions.visibleCatalogSubTabs;
+    label: string;
+  }> = [
+    { key: 'games', label: t('catalogTabs.games') },
+    { key: 'platforms', label: t('catalogTabs.platforms') },
+    { key: 'stores', label: t('catalogTabs.stores') },
+    { key: 'nfcTypes', label: t('catalogTabs.nfcTypes') },
+    { key: 'nfcSeries', label: t('catalogTabs.nfcSeries') },
+    { key: 'series', label: t('catalogTabs.series') },
+    { key: 'companies', label: t('catalogTabs.companies') },
+    { key: 'developers', label: t('catalogTabs.developers') },
+    { key: 'genres', label: t('catalogTabs.genres') },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm overscroll-contain">
+      <div className="flex max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 pt-4 pb-3">
+          <h3 className="flex items-center gap-2 text-lg font-semibold text-white">
+            <Settings className="h-5 w-5 text-indigo-400" />
+            {t('options.title')}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4 text-sm">
+          {/* General & Language */}
+          <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              {t('options.groups.general')}
+            </h4>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.language')}
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setLanguage('es')}
+                    className={`flex-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      locale === 'es'
+                        ? 'border-indigo-500 bg-indigo-600/25 text-white'
+                        : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {t('options.languageEs')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLanguage('en')}
+                    className={`flex-1 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      locale === 'en'
+                        ? 'border-indigo-500 bg-indigo-600/25 text-white'
+                        : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {t('options.languageEn')}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.defaultTab')}
+                </label>
+                <select
+                  value={appOptions.defaultTab}
+                  onChange={(e) =>
+                    updateAppOptions({ defaultTab: e.target.value as ActiveTab })
+                  }
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  {landingTabOptions
+                    .filter((opt) => opt.visible)
+                    .map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          </section>
+
+          {/* Header & Privacy */}
+          <section className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              {t('options.groups.headerControls')}
+            </h4>
+            <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-200">
+              <input
+                type="checkbox"
+                checked={appOptions.showIncludeFamilyButton}
+                onChange={(e) =>
+                  updateAppOptions({ showIncludeFamilyButton: e.target.checked })
+                }
+              />
+              {t('options.showIncludeFamily')}
+            </label>
+            <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-200">
+              <input
+                type="checkbox"
+                checked={appOptions.showHidePricesButton}
+                onChange={(e) =>
+                  updateAppOptions({ showHidePricesButton: e.target.checked })
+                }
+              />
+              {t('options.showHidePrices')}
+            </label>
+            <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-200">
+              <input
+                type="checkbox"
+                checked={appOptions.hidePricesByDefault}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateAppOptions({ hidePricesByDefault: checked });
+                  setHidePrices(checked);
+                }}
+              />
+              {t('options.hidePricesByDefault')}
+            </label>
+          </section>
+
+          {/* Visible Views */}
+          <section className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              {t('options.groups.views')}
+            </h4>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {viewCheckboxes.map((v) => (
+                <label
+                  key={v.key}
+                  className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-200"
+                >
+                  <input
+                    type="checkbox"
+                    checked={appOptions.visibleTabs[v.key]}
+                    onChange={(e) => {
+                      const nextVisible = {
+                        ...appOptions.visibleTabs,
+                        [v.key]: e.target.checked,
+                      };
+                      const patch: Partial<typeof appOptions> = { visibleTabs: nextVisible };
+                      if (!e.target.checked && appOptions.defaultTab === v.key) {
+                        patch.defaultTab = 'store';
+                      }
+                      updateAppOptions(patch);
+                    }}
+                  />
+                  {v.label}
+                </label>
+              ))}
+            </div>
+
+            <div className="mt-2 rounded-lg border border-slate-800/80 bg-slate-900/60 p-3">
+              <p className="mb-2 text-[11px] font-medium text-slate-400">
+                {t('options.collectionSubViews')}
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {([...COLLECTION_CATEGORIES, 'wishlist'] as const).map((cat) => {
+                  const isLocked = cat === 'games';
+                  return (
+                    <label
+                      key={cat}
+                      className={`flex items-center gap-2 text-xs ${
+                        isLocked
+                          ? 'cursor-not-allowed text-slate-400 opacity-70'
+                          : 'cursor-pointer text-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isLocked ? true : appOptions.visibleCollectionCategories[cat]}
+                        disabled={isLocked}
+                        onChange={(e) => {
+                          if (isLocked) return;
+                          updateAppOptions({
+                            visibleCollectionCategories: {
+                              ...appOptions.visibleCollectionCategories,
+                              [cat]: e.target.checked,
+                            },
+                          });
+                        }}
+                      />
+                      {t(`categories.${cat}`)}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {appOptions.visibleTabs.catalog && (
+              <div className="mt-2 rounded-lg border border-slate-800/80 bg-slate-900/60 p-3">
+                <p className="mb-2 text-[11px] font-medium text-slate-400">
+                  {t('options.catalogSubViews')}
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {catalogSubCheckboxes.map((sc) => (
+                    <label
+                      key={sc.key}
+                      className="flex cursor-pointer items-center gap-2 text-xs text-slate-300"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={appOptions.visibleCatalogSubTabs[sc.key]}
+                        onChange={(e) =>
+                          updateAppOptions({
+                            visibleCatalogSubTabs: {
+                              ...appOptions.visibleCatalogSubTabs,
+                              [sc.key]: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      {sc.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Form Defaults */}
+          <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              {t('options.groups.formDefaults')}
+            </h4>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.defaultStore')}
+                </label>
+                <select
+                  value={appOptions.defaultStoreId ?? ''}
+                  onChange={(e) =>
+                    updateAppOptions({
+                      defaultStoreId: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="">Auto</option>
+                  {sortedStores.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.defaultRegion')}
+                </label>
+                <select
+                  value={appOptions.defaultMarketId ?? ''}
+                  onChange={(e) =>
+                    updateAppOptions({
+                      defaultMarketId: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="">Auto (PAL-ESP)</option>
+                  {sortedMarkets.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.code} ({locale === 'en' ? m.nameEn : m.nameEs})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.defaultOwnership')}
+                </label>
+                <select
+                  value={appOptions.defaultOwnershipType}
+                  onChange={(e) =>
+                    updateAppOptions({
+                      defaultOwnershipType: e.target.value as OwnershipType,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  {OWNERSHIP_TYPES.map((ot) => (
+                    <option key={ot} value={ot}>
+                      {t(`fields.ownershipTypes.${ot}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </section>
+
+          {/* Display & Dates */}
+          <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              {t('options.groups.display')}
+            </h4>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.dateFormat')}
+                </label>
+                <select
+                  value={appOptions.dateFormat}
+                  onChange={(e) =>
+                    updateAppOptions({ dateFormat: e.target.value as DateFormatOption })
+                  }
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="auto">{t('options.dateFormats.auto')}</option>
+                  <option value="dmy">{t('options.dateFormats.dmy')}</option>
+                  <option value="mdy">{t('options.dateFormats.mdy')}</option>
+                  <option value="ymd">{t('options.dateFormats.ymd')}</option>
+                </select>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2.5 pt-2 text-xs text-slate-200 sm:pt-5">
+                <input
+                  type="checkbox"
+                  checked={appOptions.showDbIds}
+                  onChange={(e) => updateAppOptions({ showDbIds: e.target.checked })}
+                />
+                {t('options.showDbIds')}
+              </label>
+            </div>
+          </section>
+
+          {/* Maintenance */}
+          <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              {t('options.groups.maintenance')}
+            </h4>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSync}
+                disabled={syncing}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                {t('options.forceSync')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetAppOptions();
+                  setHidePrices(false);
+                }}
+                className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {t('options.resetDefaults')}
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div className="flex shrink-0 justify-end border-t border-slate-800 px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+          >
+            {t('options.close')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

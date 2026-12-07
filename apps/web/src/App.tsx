@@ -16,6 +16,7 @@ import {
   Globe,
   Trophy,
   Bookmark,
+  Settings,
   X,
 } from 'lucide-react';
 import { AppDataProvider, useAppData } from './context/AppDataContext.js';
@@ -24,6 +25,7 @@ import { CollectionItemFormModal } from './components/CollectionItemFormModal.js
 import { CatalogEntityEditModal } from './components/CatalogEntityEditModal.js';
 import { PlaylogFormModal } from './components/PlaylogFormModal.js';
 import { WantedGameFormModal } from './components/WantedGameFormModal.js';
+import { OptionsModal } from './components/OptionsModal.js';
 import {
   offlineDb,
   queueOrExecuteMutation,
@@ -80,7 +82,10 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     handleSync,
     loadFromIndexedDb,
     openCollectionModal,
+    appOptions,
   } = useAppData();
+
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const toggleLanguage = () => {
     const next = locale === 'es' ? 'en' : 'es';
@@ -88,7 +93,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     localStorage.setItem('vgdb_locale', next);
   };
 
-  const navTabs: ReadonlyArray<{
+  const allNavTabs: ReadonlyArray<{
     id: ActiveTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -101,6 +106,33 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     { id: 'analytics', label: t('nav.analytics'), icon: BarChart3 },
     { id: 'public', label: t('nav.publicProfile'), icon: Share2 },
   ];
+
+  const navTabs = allNavTabs.filter((item) => {
+    if (item.id === 'store' || item.id === 'explorer') return true;
+    return appOptions.visibleTabs[item.id];
+  });
+
+  useEffect(() => {
+    if (!window.location.hash && appOptions.defaultTab !== 'store') {
+      const target = navTabs.some((item) => item.id === appOptions.defaultTab)
+        ? appOptions.defaultTab
+        : 'store';
+      if (target !== 'store') {
+        navigate(target);
+      }
+    }
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!navTabs.some((item) => item.id === activeTab)) {
+      const fallback = navTabs.some((item) => item.id === appOptions.defaultTab)
+        ? appOptions.defaultTab
+        : 'store';
+      navigate(fallback);
+    }
+  }, [activeTab, navTabs, appOptions.defaultTab, navigate]);
 
   const {
     scannerOpen,
@@ -147,6 +179,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     catalogModalOpen ||
     playlogModalOpen ||
     wantedModalOpen ||
+    optionsOpen ||
     Boolean(lightboxCover);
 
   const modalHistoryPushedRef = useRef(false);
@@ -188,6 +221,8 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
       } else if (wantedModalOpen) {
         setWantedModalOpen(false);
         setEditingWantedGame(null);
+      } else if (optionsOpen) {
+        setOptionsOpen(false);
       }
     };
 
@@ -201,6 +236,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     catalogModalOpen,
     playlogModalOpen,
     wantedModalOpen,
+    optionsOpen,
     setLightboxCover,
     setScannerOpen,
     setFormModalOpen,
@@ -285,30 +321,44 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIncludeFamily((v) => !v)}
-              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
-                includeFamily
-                  ? 'border-blue-500/40 bg-blue-500/15 text-blue-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-400'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>{includeFamily ? t('toggles.includeFamily') : t('toggles.personalOnly')}</span>
-            </button>
+            {appOptions.showIncludeFamilyButton && (
+              <button
+                type="button"
+                onClick={() => setIncludeFamily((v) => !v)}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+                  includeFamily
+                    ? 'border-blue-500/40 bg-blue-500/15 text-blue-300'
+                    : 'border-slate-800 bg-slate-900 text-slate-400'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>{includeFamily ? t('toggles.includeFamily') : t('toggles.personalOnly')}</span>
+              </button>
+            )}
+
+            {appOptions.showHidePricesButton && (
+              <button
+                type="button"
+                onClick={() => setHidePrices((v) => !v)}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+                  hidePrices
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {hidePrices ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                <span>{hidePrices ? t('toggles.showPrices') : t('toggles.hidePrices')}</span>
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={() => setHidePrices((v) => !v)}
-              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
-                hidePrices
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
-              }`}
+              onClick={() => setOptionsOpen(true)}
+              title={t('options.title')}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
             >
-              {hidePrices ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              <span>{hidePrices ? t('toggles.showPrices') : t('toggles.hidePrices')}</span>
+              <Settings className="h-3.5 w-3.5 text-indigo-400" />
+              <span className="hidden sm:inline">{t('options.button')}</span>
             </button>
 
             <button
@@ -636,6 +686,11 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
           }}
           onPurchased={handlePurchasedFromWanted}
         />
+      )}
+
+      {/* Options Modal (mounted only when open) */}
+      {optionsOpen && (
+        <OptionsModal isOpen={optionsOpen} onClose={() => setOptionsOpen(false)} />
       )}
 
       {/* Full-Size Cover Lightbox Preview Modal */}

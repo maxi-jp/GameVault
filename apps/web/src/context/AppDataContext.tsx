@@ -8,7 +8,8 @@ import React, {
   useRef,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CollectionCategory } from '@videogames-db/shared';
+import type { CollectionCategory, OwnershipType } from '@videogames-db/shared';
+import type { ActiveTab } from '../hooks/useHashRoute.js';
 import {
   offlineDb,
   syncSnapshotFromServer,
@@ -32,6 +33,110 @@ function normalizeSearchStr(str: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+export type DateFormatOption = 'auto' | 'dmy' | 'mdy' | 'ymd';
+
+export interface AppOptions {
+  showIncludeFamilyButton: boolean;
+  showHidePricesButton: boolean;
+  hidePricesByDefault: boolean;
+  visibleTabs: {
+    backlog: boolean;
+    wanted: boolean;
+    catalog: boolean;
+    analytics: boolean;
+    public: boolean;
+  };
+  visibleCatalogSubTabs: {
+    games: boolean;
+    platforms: boolean;
+    stores: boolean;
+    nfcTypes: boolean;
+    nfcSeries: boolean;
+    series: boolean;
+    companies: boolean;
+    developers: boolean;
+    genres: boolean;
+  };
+  visibleCollectionCategories: Record<CollectionCategory | 'wishlist', boolean>;
+  defaultTab: ActiveTab;
+  showDbIds: boolean;
+  defaultStoreId: number | null;
+  defaultMarketId: number | null;
+  defaultOwnershipType: OwnershipType;
+  dateFormat: DateFormatOption;
+}
+
+export const DEFAULT_APP_OPTIONS: AppOptions = {
+  showIncludeFamilyButton: true,
+  showHidePricesButton: true,
+  hidePricesByDefault: false,
+  visibleTabs: {
+    backlog: true,
+    wanted: true,
+    catalog: true,
+    analytics: true,
+    public: true,
+  },
+  visibleCatalogSubTabs: {
+    games: true,
+    platforms: true,
+    stores: true,
+    nfcTypes: true,
+    nfcSeries: true,
+    series: true,
+    companies: true,
+    developers: true,
+    genres: true,
+  },
+  visibleCollectionCategories: {
+    games: true,
+    platforms: true,
+    controllers: true,
+    accessories: true,
+    'emulation-consoles': true,
+    'nfc-figures': true,
+    steelbooks: true,
+    guides: true,
+    artbooks: true,
+    wishlist: true,
+  },
+  defaultTab: 'store',
+  showDbIds: false,
+  defaultStoreId: null,
+  defaultMarketId: null,
+  defaultOwnershipType: 'physical',
+  dateFormat: 'auto',
+};
+
+const APP_OPTIONS_STORAGE_KEY = 'vgdb_options_v1';
+
+function loadAppOptions(): AppOptions {
+  try {
+    const raw = localStorage.getItem(APP_OPTIONS_STORAGE_KEY);
+    if (!raw) return DEFAULT_APP_OPTIONS;
+    const parsed = JSON.parse(raw) as Partial<AppOptions>;
+    return {
+      ...DEFAULT_APP_OPTIONS,
+      ...parsed,
+      visibleTabs: {
+        ...DEFAULT_APP_OPTIONS.visibleTabs,
+        ...(parsed.visibleTabs ?? {}),
+      },
+      visibleCatalogSubTabs: {
+        ...DEFAULT_APP_OPTIONS.visibleCatalogSubTabs,
+        ...(parsed.visibleCatalogSubTabs ?? {}),
+      },
+      visibleCollectionCategories: {
+        ...DEFAULT_APP_OPTIONS.visibleCollectionCategories,
+        ...(parsed.visibleCollectionCategories ?? {}),
+        games: true,
+      },
+    };
+  } catch {
+    return DEFAULT_APP_OPTIONS;
+  }
 }
 
 export type OwnershipFilter = 'physical' | 'owned' | 'all' | 'digital_and_sub' | 'digital';
@@ -94,6 +199,10 @@ export interface AppDataContextValue {
   handleSync: () => Promise<void>;
   loadFromIndexedDb: () => Promise<void>;
   formatPrice: (val: number | null | undefined) => string;
+  formatDate: (val: string | null | undefined) => string;
+  appOptions: AppOptions;
+  updateAppOptions: (patch: Partial<AppOptions>) => void;
+  resetAppOptions: () => void;
   renderPlatformBadge: (abbreviation?: string | null, fullName?: string | null) => React.ReactNode;
   renderConditionBadge: (conditionId?: number | null, label?: string | null) => React.ReactNode;
   renderMarketBadge: (marketCode?: string | null, marketName?: string | null) => React.ReactNode;
@@ -178,7 +287,44 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     [locale]
   );
 
-  const [hidePrices, setHidePrices] = useState(false);
+  const [appOptions, setAppOptions] = useState<AppOptions>(() => loadAppOptions());
+  const updateAppOptions = useCallback((patch: Partial<AppOptions>) => {
+    setAppOptions((prev) => {
+      const next: AppOptions = {
+        ...prev,
+        ...patch,
+        visibleTabs: {
+          ...prev.visibleTabs,
+          ...(patch.visibleTabs ?? {}),
+        },
+        visibleCatalogSubTabs: {
+          ...prev.visibleCatalogSubTabs,
+          ...(patch.visibleCatalogSubTabs ?? {}),
+        },
+        visibleCollectionCategories: {
+          ...prev.visibleCollectionCategories,
+          ...(patch.visibleCollectionCategories ?? {}),
+          games: true,
+        },
+      };
+      try {
+        localStorage.setItem(APP_OPTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+  const resetAppOptions = useCallback(() => {
+    setAppOptions(DEFAULT_APP_OPTIONS);
+    try {
+      localStorage.setItem(APP_OPTIONS_STORAGE_KEY, JSON.stringify(DEFAULT_APP_OPTIONS));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
+  const [hidePrices, setHidePrices] = useState(() => loadAppOptions().hidePricesByDefault);
   const [includeFamily, setIncludeFamily] = useState(true);
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('physical');
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -410,6 +556,20 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     []
   );
 
+  const formatDate = useCallback(
+    (val: string | null | undefined): string => {
+      if (!val) return '—';
+      const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(val.trim());
+      if (!match) return val;
+      const [, y, m, d] = match;
+      if (appOptions.dateFormat === 'dmy') return `${d}/${m}/${y}`;
+      if (appOptions.dateFormat === 'mdy') return `${m}/${d}/${y}`;
+      if (appOptions.dateFormat === 'ymd') return `${y}-${m}-${d}`;
+      return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString();
+    },
+    [appOptions.dateFormat]
+  );
+
   const openCollectionModal: AppDataContextValue['openCollectionModal'] = useCallback((opts) => {
     setFormMode(opts.mode);
     if (opts.category) setModalCategory(opts.category);
@@ -465,6 +625,10 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     handleSync,
     loadFromIndexedDb,
     formatPrice,
+    formatDate,
+    appOptions,
+    updateAppOptions,
+    resetAppOptions,
     renderPlatformBadge,
     renderConditionBadge,
     renderMarketBadge,

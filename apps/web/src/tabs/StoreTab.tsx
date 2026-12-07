@@ -41,6 +41,8 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     setOwnershipFilter,
     isOnline,
     formatPrice,
+    formatDate,
+    appOptions,
     renderPlatformBadge,
     renderConditionBadge,
     renderMarketBadge,
@@ -475,6 +477,11 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                   <div className="min-w-0 flex-1">
                     <h3 className="text-base font-bold text-white leading-snug">
                       {item.displayTitle}
+                      {appOptions.showDbIds && (
+                        <span className="ml-1.5 font-mono text-[10px] font-normal text-slate-500">
+                          #{item.game.id}
+                        </span>
+                      )}
                     </h3>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
@@ -490,15 +497,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                     <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-slate-400">
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5">
                         🇪🇺 {locale === 'en' ? 'EU' : 'UE'}:{' '}
-                        <strong className="text-slate-200">{item.game.releaseDateEu ?? '—'}</strong>
+                        <strong className="text-slate-200">{formatDate(item.game.releaseDateEu)}</strong>
                       </span>
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5">
                         🇺🇸 USA:{' '}
-                        <strong className="text-slate-200">{item.game.releaseDateUs ?? '—'}</strong>
+                        <strong className="text-slate-200">{formatDate(item.game.releaseDateUs)}</strong>
                       </span>
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5">
                         🇯🇵 JP:{' '}
-                        <strong className="text-slate-200">{item.game.releaseDateJp ?? '—'}</strong>
+                        <strong className="text-slate-200">{formatDate(item.game.releaseDateJp)}</strong>
                       </span>
                     </div>
                   </div>
@@ -516,6 +523,11 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                         className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-xs"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {appOptions.showDbIds && (
+                            <span className="font-mono text-[10px] text-slate-500">
+                              #{copy.id}
+                            </span>
+                          )}
                           {renderPlatformBadge(
                             copy.platform?.abbreviation,
                             copy.platform?.name

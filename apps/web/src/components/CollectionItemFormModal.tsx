@@ -10,6 +10,7 @@ import {
   type CachedLookupBundle,
   queueOrExecuteMutation,
 } from '../db/offline-db.js';
+import { useAppData } from '../context/AppDataContext.js';
 
 interface CollectionItemFormModalProps {
   isOpen: boolean;
@@ -36,6 +37,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   onSuccess,
 }) => {
   const { t, i18n } = useTranslation();
+  const { appOptions } = useAppData();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const isEditingCollectionItem = mode === 'collection-item' && Boolean(editingItem && editingItem.id);
   const collator = useMemo(
@@ -80,8 +82,19 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   );
   const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [price, setPrice] = useState<string>('0');
+  const defaultStoreId = useMemo(() => {
+    const stores = lookups?.stores ?? [];
+    if (appOptions.defaultStoreId && stores.some((s) => s.id === appOptions.defaultStoreId)) {
+      return appOptions.defaultStoreId;
+    }
+    return stores[0]?.id ?? '';
+  }, [lookups?.stores, appOptions.defaultStoreId]);
+
   const defaultMarketId = useMemo(() => {
     const markets = lookups?.markets ?? [];
+    if (appOptions.defaultMarketId && markets.some((m) => m.id === appOptions.defaultMarketId)) {
+      return appOptions.defaultMarketId;
+    }
     return (
       markets.find(
         (m) =>
@@ -92,16 +105,21 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       markets[0]?.id ??
       ''
     );
-  }, [lookups?.markets]);
+  }, [lookups?.markets, appOptions.defaultMarketId]);
 
-  const [storeId, setStoreId] = useState<number | ''>(lookups?.stores[0]?.id ?? '');
+  const [storeId, setStoreId] = useState<number | ''>(defaultStoreId);
   const [marketId, setMarketId] = useState<number | ''>(defaultMarketId);
-  const [conditionId, setConditionId] = useState<number | ''>(lookups?.conditions[0]?.id ?? '');
+  const [conditionId, setConditionId] = useState<number | ''>(
+    appOptions.defaultOwnershipType === 'digital' ||
+      appOptions.defaultOwnershipType === 'subscription'
+      ? ''
+      : (lookups?.conditions[0]?.id ?? '')
+  );
   const [isSpecialEdition, setIsSpecialEdition] = useState(false);
   const [isFamilyShared, setIsFamilyShared] = useState(false);
   const [includedWithConsole, setIncludedWithConsole] = useState(false);
   const [includedWithGame, setIncludedWithGame] = useState(false);
-  const [ownershipType, setOwnershipType] = useState<OwnershipType>('physical');
+  const [ownershipType, setOwnershipType] = useState<OwnershipType>(appOptions.defaultOwnershipType);
   const [languageRaw, setLanguageRaw] = useState('español');
   const [nfcTypeId, setNfcTypeId] = useState<number | ''>('');
   const [nfcSeriesId, setNfcSeriesId] = useState<number | ''>('');
@@ -172,7 +190,15 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     if (preselectedGame) {
       setGameId(preselectedGame.id);
       setPlatformId(editingItem?.platformId ?? preselectedGame.originalPlatformId ?? '');
+      setStoreId(editingItem?.storeId ?? defaultStoreId);
       setMarketId(editingItem?.marketId ?? defaultMarketId);
+      const nextOwnership: OwnershipType = editingItem?.ownershipType ?? appOptions.defaultOwnershipType;
+      setOwnershipType(nextOwnership);
+      setConditionId(
+        nextOwnership === 'digital' || nextOwnership === 'subscription'
+          ? ''
+          : (editingItem?.conditionId ?? lookups?.conditions[0]?.id ?? '')
+      );
       setTitle(preselectedGame.title);
       setTitleEs(preselectedGame.localizedTitles?.es ?? preselectedGame.title);
       setTitleEn(preselectedGame.localizedTitles?.en ?? preselectedGame.title);
@@ -201,7 +227,15 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setCompanyId('');
       setDeveloperId('');
       setPlatformId(editingItem?.platformId ?? '');
+      setStoreId(editingItem?.storeId ?? defaultStoreId);
       setMarketId(editingItem?.marketId ?? defaultMarketId);
+      const nextOwnership: OwnershipType = editingItem?.ownershipType ?? appOptions.defaultOwnershipType;
+      setOwnershipType(nextOwnership);
+      setConditionId(
+        nextOwnership === 'digital' || nextOwnership === 'subscription'
+          ? ''
+          : (editingItem?.conditionId ?? lookups?.conditions[0]?.id ?? '')
+      );
       setPrice(
         editingItem?.price !== undefined && editingItem?.price !== null
           ? String(editingItem.price)
@@ -215,7 +249,18 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setCoverCandidates([]);
       setHasSearchedCovers(false);
     }
-  }, [initialCategory, preselectedGame, editingItem, mode, isOpen, sortedCatalogGames, defaultMarketId]);
+  }, [
+    initialCategory,
+    preselectedGame,
+    editingItem,
+    mode,
+    isOpen,
+    sortedCatalogGames,
+    defaultStoreId,
+    defaultMarketId,
+    appOptions.defaultOwnershipType,
+    lookups?.conditions,
+  ]);
 
   const visibleGameOptions = useMemo(() => {
     const q = gameFilterText.trim().toLowerCase();

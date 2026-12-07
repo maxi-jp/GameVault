@@ -25,6 +25,8 @@ export const WantedTab: React.FC<{
     lookups,
     lookupMaps,
     formatPrice,
+    formatDate,
+    appOptions,
     renderPlatformBadge,
     openWantedModal,
     setLightboxCover,
@@ -264,6 +266,11 @@ export const WantedTab: React.FC<{
                           </div>
                         )}
                         <span>{w.name}</span>
+                        {appOptions.showDbIds && (
+                          <span className="font-mono text-[10px] font-normal text-slate-500">
+                            #{w.id}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-2.5">
@@ -275,7 +282,7 @@ export const WantedTab: React.FC<{
                         : '—'}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-slate-300">
-                      {w.addedDate ?? '—'}
+                      {formatDate(w.addedDate)}
                     </td>
                     <td className="px-4 py-2.5">
                       {linked ? (

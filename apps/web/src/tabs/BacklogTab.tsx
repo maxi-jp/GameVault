@@ -62,6 +62,8 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
     setLookups,
     lookupMaps,
     pageSize,
+    formatDate,
+    appOptions,
     renderPlatformBadge,
     openPlaylogModal,
     setLightboxCover,
@@ -566,6 +568,11 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span>{item.displayTitle}</span>
+                          {appOptions.showDbIds && (
+                            <span className="font-mono text-[10px] font-normal text-slate-500">
+                              #{item.id}
+                            </span>
+                          )}
                           {item.game?.shortCode && (
                             <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
                               {item.game.shortCode}
@@ -589,10 +596,10 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-300">
-                    {item.startedDate ?? '—'}
+                    {formatDate(item.startedDate)}
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-300">
-                    {item.finishedDate ?? '—'}
+                    {formatDate(item.finishedDate)}
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-300">
                     {item.hoursPlayed !== null && item.hoursPlayed !== undefined
