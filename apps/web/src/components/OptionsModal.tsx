@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw, Download } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download, Image, Trash2 } from 'lucide-react';
 import {
   COLLECTION_CATEGORIES,
   OWNERSHIP_TYPES,
@@ -30,13 +30,77 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     lookupMaps,
     syncing,
     handleSync,
+    applyResolvedCovers,
     appOptions,
     updateAppOptions,
     resetAppOptions,
     setHidePrices,
   } = useAppData();
 
+  const [coverTaskBusy, setCoverTaskBusy] = useState(false);
+  const [coverStatusMsg, setCoverStatusMsg] = useState<string | null>(null);
+
   if (!isOpen) return null;
+
+  const handleSearchMissingCovers = async () => {
+    const missingIds = catalogGames.filter((g) => !g.coverUrl).map((g) => g.id);
+    if (missingIds.length === 0) {
+      setCoverStatusMsg(t('options.noMissingCovers'));
+      return;
+    }
+    setCoverTaskBusy(true);
+    let foundTotal = 0;
+    try {
+      for (let i = 0; i < missingIds.length; i += 25) {
+        const batch = missingIds.slice(i, i + 25);
+        setCoverStatusMsg(
+          t('options.searchingCoversProgress', {
+            done: Math.min(i + batch.length, missingIds.length),
+            total: missingIds.length,
+          })
+        );
+        const res = await fetch('/api/v1/metadata/covers/resolve-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameIds: batch }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            results?: Array<{ gameId: number; coverUrl: string | null }>;
+          };
+          const resolved = (data.results ?? [])
+            .filter((r): r is { gameId: number; coverUrl: string } => Boolean(r.coverUrl))
+            .map((r) => ({ gameId: r.gameId, coverUrl: r.coverUrl }));
+          if (resolved.length > 0) {
+            foundTotal += resolved.length;
+            await applyResolvedCovers(resolved);
+          }
+        }
+      }
+      setCoverStatusMsg(
+        t('options.missingCoversResult', { found: foundTotal, total: missingIds.length })
+      );
+    } finally {
+      setCoverTaskBusy(false);
+    }
+  };
+
+  const handleRefreshDiskCache = async () => {
+    setCoverTaskBusy(true);
+    try {
+      const res = await fetch('/api/v1/metadata/covers/refresh-disk-cache', {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { clearedFiles?: number };
+        setCoverStatusMsg(
+          t('options.diskCacheRefreshed', { count: data.clearedFiles ?? 0 })
+        );
+      }
+    } finally {
+      setCoverTaskBusy(false);
+    }
+  };
 
   const setLanguage = (lang: 'es' | 'en') => {
     i18n.changeLanguage(lang);
@@ -456,6 +520,24 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
               </button>
               <button
                 type="button"
+                onClick={handleSearchMissingCovers}
+                disabled={coverTaskBusy}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Image className="h-3.5 w-3.5 text-indigo-400" />
+                {t('options.searchMissingCovers')}
+              </button>
+              <button
+                type="button"
+                onClick={handleRefreshDiskCache}
+                disabled={coverTaskBusy}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5 text-amber-400" />
+                {t('options.refreshDiskCache')}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   resetAppOptions();
                   setHidePrices(false);
@@ -466,6 +548,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 {t('options.resetDefaults')}
               </button>
             </div>
+            {coverStatusMsg && (
+              <p className="text-[11px] text-slate-400">{coverStatusMsg}</p>
+            )}
           </section>
         </div>
 

@@ -6,8 +6,6 @@ import {
   ArrowUpDown,
   Image,
   Plus,
-  RefreshCw,
-  Trash2,
   Edit3,
 } from 'lucide-react';
 import { SearchInput } from '../components/SearchInput.js';
@@ -63,9 +61,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     searchKeyByGameId,
     pageSize,
     handleSync,
-    applyResolvedCovers,
     scheduleVisibleCoverResolution,
-    attemptedCoverIdsRef,
     formatDate,
     appOptions,
     renderPlatformBadge,
@@ -94,13 +90,6 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
   const [newCatalogCompanyId, setNewCatalogCompanyId] = useState<number | ''>('');
   const [newCatalogDeveloperId, setNewCatalogDeveloperId] = useState<number | ''>('');
   const [newCatalogNfcTypeId, setNewCatalogNfcTypeId] = useState<number | ''>('');
-
-  // Batch cover enricher state
-  const [batchFetchingCovers, setBatchFetchingCovers] = useState<boolean>(false);
-  const [batchScanProgress, setBatchScanProgress] = useState<{
-    scanned: number;
-    total: number;
-  } | null>(null);
 
   useEffect(() => {
     if (initialSubTab && VALID_SUB_TABS.has(initialSubTab as CatalogSubTab)) {
@@ -218,55 +207,6 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       .map((g) => g.id);
     return scheduleVisibleCoverResolution(visibleGameIds);
   }, [catalogSubTab, catalogFilteredGames, catalogPage, pageSize, scheduleVisibleCoverResolution]);
-
-  const handleBatchEnrichCovers = async () => {
-    if (batchFetchingCovers) return;
-    const missing = catalogGames.filter(
-      (g) => !g.coverUrl && !attemptedCoverIdsRef.current.has(g.id)
-    );
-    if (missing.length === 0) return;
-
-    setBatchFetchingCovers(true);
-    setBatchScanProgress({ scanned: 0, total: missing.length });
-
-    for (let i = 0; i < missing.length; i += 10) {
-      const chunkIds = missing.slice(i, i + 10).map((g) => g.id);
-      chunkIds.forEach((id) => attemptedCoverIdsRef.current.add(id));
-      try {
-        const res = await fetch('/api/v1/catalog/games/covers/resolve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ gameIds: chunkIds }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.covers) {
-            applyResolvedCovers(data.covers);
-          }
-        }
-      } catch {
-        // continue to next batch
-      }
-      setBatchScanProgress({
-        scanned: Math.min(i + chunkIds.length, missing.length),
-        total: missing.length,
-      });
-    }
-    setBatchFetchingCovers(false);
-    setBatchScanProgress(null);
-  };
-
-  const handleClearAutoCovers = async () => {
-    try {
-      const res = await fetch('/api/v1/catalog/games/covers/clear-auto', { method: 'POST' });
-      if (res.ok) {
-        attemptedCoverIdsRef.current.clear();
-        await handleSync();
-      }
-    } catch {
-      // ignore offline
-    }
-  };
 
   const handleQuickAddCatalogEntity = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -415,11 +355,6 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     }
   }, [subTabs, catalogSubTab, appOptions.visibleCatalogSubTabs, selectSubTab]);
 
-  const coversCount = useMemo(
-    () => catalogGames.filter((g) => Boolean(g.coverUrl)).length,
-    [catalogGames]
-  );
-
   return (
     <div className="space-y-4">
       {/* Sub-tab Selector Pills */}
@@ -453,46 +388,14 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         />
 
         {catalogSubTab === 'games' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-[11px] text-slate-300">
-              {t('catalogTabs.coversProgress', {
-                withCover: coversCount,
-                total: catalogGames.length,
-              })}
-              {batchFetchingCovers && batchScanProgress && (
-                <span className="ml-1.5 text-indigo-400">
-                  ({batchScanProgress.scanned}/{batchScanProgress.total})
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              disabled={batchFetchingCovers}
-              onClick={handleBatchEnrichCovers}
-              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${batchFetchingCovers ? 'animate-spin' : ''}`} />
-              {batchFetchingCovers
-                ? t('fields.searchingCovers')
-                : t('catalogTabs.batchFetchCovers')}
-            </button>
-            <button
-              type="button"
-              onClick={handleClearAutoCovers}
-              title={t('catalogTabs.clearAllCovers')}
-              className="flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-500/20"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => openCollectionModal({ mode: 'catalog-game', preselectedGame: null })}
-              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-            >
-              <Plus className="h-4 w-4" />
-              {t('forms.addCatalogGame')}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => openCollectionModal({ mode: 'catalog-game', preselectedGame: null })}
+            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+          >
+            <Plus className="h-4 w-4" />
+            {t('forms.addCatalogGame')}
+          </button>
         )}
 
         {catalogSubTab === 'platforms' && (

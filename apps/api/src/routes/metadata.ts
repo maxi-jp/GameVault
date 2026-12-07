@@ -770,6 +770,25 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     return { cleared: true };
   });
 
+  // 2b. Refresh only cached remote-mirror files on disk without touching DB URLs or uploaded photos
+  app.post('/api/v1/metadata/covers/refresh-disk-cache', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    let clearedFiles = 0;
+    if (fs.existsSync(COVERS_DIR)) {
+      for (const f of fs.readdirSync(COVERS_DIR)) {
+        if (f.startsWith('game-') || f.startsWith('item-')) {
+          try {
+            fs.unlinkSync(path.join(COVERS_DIR, f));
+            clearedFiles += 1;
+          } catch {
+            // ignore individual unlink error
+          }
+        }
+      }
+    }
+    return { clearedFiles };
+  });
+
   // 3. Interactive Multi-Source Cover Search (for New Game / Edit Game dialog)
   app.get('/api/v1/metadata/covers/search', async (request) => {
     const query = request.query as { q?: string; platform?: string };
