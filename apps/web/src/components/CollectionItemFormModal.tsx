@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Plus, Edit3, Globe, Calendar } from 'lucide-react';
+import { X, Plus, Edit3, Globe, Calendar, Camera } from 'lucide-react';
 import { GameCoverThumbnail } from './GameCoverThumbnail.js';
 import type { CollectionCategory, OwnershipType } from '@videogames-db/shared';
 import { OWNERSHIP_TYPES } from '@videogames-db/shared';
@@ -150,6 +150,8 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   const [hasSearchedCovers, setHasSearchedCovers] = useState(false);
   const [isPrivateCatalog, setIsPrivateCatalog] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setCategory(initialCategory);
@@ -292,6 +294,55 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       setGameId(visibleGameOptions[0].id);
     }
   }, [gameFilterText, visibleGameOptions, gameId]);
+
+  const handleUploadPhotoFile = async (file: File) => {
+    setUploadingImage(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Read failed'));
+        reader.onload = () => {
+          const rawResult = String(reader.result ?? '');
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1200;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const scale = maxDim / Math.max(width, height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(rawResult);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/webp', 0.88));
+          };
+          img.onerror = () => resolve(rawResult);
+          img.src = rawResult;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      const res = await fetch('/api/v1/covers/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageData: dataUrl }),
+      });
+      if (!res.ok) throw new Error('Upload failed');
+      const data = (await res.json()) as { url?: string };
+      if (data.url) {
+        setImageUrl(data.url);
+      }
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -1207,14 +1258,38 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                 <label className="block text-xs font-medium text-slate-400">
                   {t('fields.itemImageUrl')}
                 </label>
-                <div className="mt-1 flex items-center gap-3">
+                <div className="mt-1 flex items-center gap-2">
                   <input
                     type="text"
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
                     placeholder="https://..."
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
                   />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) {
+                        void handleUploadPhotoFile(f);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingImage}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <Camera className="h-4 w-4 text-indigo-400" />
+                    <span className="hidden sm:inline">
+                      {uploadingImage ? t('fields.uploadingPhoto') : t('fields.uploadPhoto')}
+                    </span>
+                  </button>
                   {imageUrl.trim() && (
                     <GameCoverThumbnail
                       title={itemName || title || 'Item'}

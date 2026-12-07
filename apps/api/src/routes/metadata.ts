@@ -691,6 +691,65 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     return reply.status(404).send({ error: 'Item image not cached' });
   });
 
+  // 1c. Upload a local photo / image file and convert it to WebP on disk
+  app.post(
+    '/api/v1/covers/upload',
+    { bodyLimit: 10 * 1024 * 1024 },
+    async (request, reply) => {
+      await authenticateOrDefault(request, reply);
+      const parsed = z.object({ imageData: z.string().min(1) }).safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'imageData is required' });
+      }
+      const match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/.exec(
+        parsed.data.imageData.trim()
+      );
+      if (!match) {
+        return reply.status(400).send({ error: 'Invalid base64 image data URL' });
+      }
+      const rawBuffer = Buffer.from(match[1], 'base64');
+      if (rawBuffer.length < 100 || rawBuffer.length > 8 * 1024 * 1024) {
+        return reply.status(400).send({ error: 'Image size must be between 100 B and 8 MB' });
+      }
+
+      const optimizedBuffer = await resizeAndCompressCoverBuffer(rawBuffer);
+      const hash = crypto
+        .createHash('sha256')
+        .update(optimizedBuffer)
+        .digest('hex')
+        .slice(0, 16);
+      const filename = `uploaded-${hash}.webp`;
+      const destPath = path.join(COVERS_DIR, filename);
+      if (!fs.existsSync(destPath)) {
+        fs.writeFileSync(destPath, optimizedBuffer);
+      }
+
+      return { url: `/api/v1/covers/uploaded/${filename}` };
+    }
+  );
+
+  // 1d. Serve uploaded WebP image from disk
+  app.get('/api/v1/covers/uploaded/:filename', async (request, reply) => {
+    const { filename } = request.params as { filename: string };
+    if (!/^uploaded-[a-f0-9]{16}\.webp$/.test(filename)) {
+      return reply.status(400).send({ error: 'Invalid filename' });
+    }
+    const etag = `"${filename}"`;
+    if (request.headers['if-none-match'] === etag) {
+      return reply.status(304).send();
+    }
+    const filePath = path.join(COVERS_DIR, filename);
+    if (!fs.existsSync(filePath)) {
+      return reply.status(404).send({ error: 'Uploaded image not found' });
+    }
+    const buf = fs.readFileSync(filePath);
+    return reply
+      .header('Content-Type', 'image/webp')
+      .header('ETag', etag)
+      .header('Cache-Control', 'public, max-age=604800, immutable')
+      .send(buf);
+  });
+
   // 2. Clear all auto-cached covers so fresh searches can run cleanly
   app.delete('/api/v1/metadata/covers/clear-all', async (request, reply) => {
     await authenticateOrDefault(request, reply);
