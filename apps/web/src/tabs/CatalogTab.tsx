@@ -713,15 +713,31 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                             {formatDate(g.releaseDateEu)}
                           </td>
                           <td className="px-4 py-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openCollectionModal({ mode: 'game-override', preselectedGame: g })
-                              }
-                              className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                title={t('storeMode.quickAdd')}
+                                onClick={() =>
+                                  openCollectionModal({
+                                    mode: 'collection-item',
+                                    category: 'games',
+                                    preselectedGame: g,
+                                  })
+                                }
+                                className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 p-1 text-indigo-300 hover:bg-indigo-600 hover:text-white"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openCollectionModal({ mode: 'game-override', preselectedGame: g })
+                                }
+                                className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
