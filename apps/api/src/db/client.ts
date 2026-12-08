@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS user_game_overrides (
   localized_titles JSONB,
   short_code TEXT,
   cover_url TEXT,
+  original_platform_id INTEGER REFERENCES platforms(id),
   genre_id INTEGER REFERENCES genres(id),
   series_id INTEGER REFERENCES series(id),
   company_id INTEGER REFERENCES companies(id),
@@ -144,6 +145,7 @@ CREATE TABLE IF NOT EXISTS user_game_overrides (
 
 ALTER TABLE user_game_overrides ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id);
 ALTER TABLE user_game_overrides ADD COLUMN IF NOT EXISTS developer_id INTEGER REFERENCES developers(id);
+ALTER TABLE user_game_overrides ADD COLUMN IF NOT EXISTS original_platform_id INTEGER REFERENCES platforms(id);
 
 CREATE TABLE IF NOT EXISTS catalog_barcodes (
   id SERIAL PRIMARY KEY,

@@ -26,7 +26,7 @@ export function resolveEffectiveGame(
     canonicalTitle: game.title,
     localizedTitles: mergedLocalized,
     shortCode: override?.shortCode ?? game.shortCode,
-    originalPlatformId: game.originalPlatformId,
+    originalPlatformId: override?.originalPlatformId ?? game.originalPlatformId,
     genreId: override?.genreId ?? game.genreId,
     releaseDateJp: override?.releaseDateJp ?? game.releaseDateJp,
     releaseDateUs: override?.releaseDateUs ?? game.releaseDateUs,

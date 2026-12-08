@@ -346,6 +346,43 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
 
   if (!isOpen) return null;
 
+  const searchWikipediaClientFallback = async (
+    searchTitle: string
+  ): Promise<Array<{ source: string; label: string; url: string }>> => {
+    const langs: Array<'en' | 'es'> = ['en', 'es'];
+    const lists = await Promise.all(
+      langs.map(async (lang) => {
+        try {
+          const suffix = lang === 'es' ? 'videojuego' : 'video game';
+          const api = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+            `${searchTitle} ${suffix}`
+          )}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pilicense=any&pithumbsize=800&format=json&origin=*`;
+          const res = await fetch(api, { signal: AbortSignal.timeout(4500) });
+          if (!res.ok) return [];
+          const data = (await res.json()) as {
+            query?: {
+              pages?: Record<
+                string,
+                { title: string; index?: number; thumbnail?: { source?: string } }
+              >;
+            };
+          };
+          return Object.values(data.query?.pages ?? {})
+            .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
+            .filter((p) => Boolean(p.thumbnail?.source))
+            .map((p) => ({
+              source: `wikipedia-${lang}`,
+              label: `Wikipedia ${lang.toUpperCase()} (${p.title})`,
+              url: p.thumbnail!.source!,
+            }));
+        } catch {
+          return [];
+        }
+      })
+    );
+    return lists.flat();
+  };
+
   const handleFindCoverCandidates = async () => {
     const searchTitle = (title || titleEn || titleEs).trim();
     if (!searchTitle) return;
@@ -355,14 +392,24 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       const selectedPlat = lookups?.platforms.find((p) => p.id === Number(platformId));
       const params = new URLSearchParams({ q: searchTitle });
       if (selectedPlat?.abbreviation) params.set('platform', selectedPlat.abbreviation);
-      const res = await fetch(`/api/v1/metadata/covers/search?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        const cands = data.candidates ?? [];
-        setCoverCandidates(cands);
-        if (cands.length > 0 && !coverUrl) {
-          setCoverUrl(cands[0].url);
+      let cands: Array<{ source: string; label: string; url: string }> = [];
+      try {
+        const res = await fetch(`/api/v1/metadata/covers/search?${params.toString()}`, {
+          signal: AbortSignal.timeout(4500),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          cands = data.candidates ?? [];
         }
+      } catch {
+        // API unreachable (e.g. away from home server) — fall back to direct CORS-enabled search
+      }
+      if (cands.length === 0) {
+        cands = await searchWikipediaClientFallback(searchTitle);
+      }
+      setCoverCandidates(cands);
+      if (cands.length > 0 && !coverUrl) {
+        setCoverUrl(cands[0].url);
       }
     } finally {
       setSearchingCovers(false);
@@ -450,6 +497,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           },
           shortCode: shortCode || null,
           coverUrl: cleanCover,
+          originalPlatformId: platformId ? Number(platformId) : null,
           genreId: genreId ? Number(genreId) : null,
           seriesId: seriesId ? Number(seriesId) : null,
           companyId: companyId ? Number(companyId) : null,
@@ -465,6 +513,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
             ...overridePayload.localizedTitles,
           },
           shortCode: overridePayload.shortCode,
+          originalPlatformId: overridePayload.originalPlatformId,
           genreId: overridePayload.genreId,
           seriesId: overridePayload.seriesId,
           companyId: overridePayload.companyId,
@@ -886,18 +935,32 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                     directUrl={true}
                   />
                   <div className="flex-1 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="block text-xs font-medium text-slate-300">
                         {t('fields.coverUrl')}
                       </label>
-                      <button
-                        type="button"
-                        disabled={searchingCovers || !(title || titleEn || titleEs).trim()}
-                        onClick={handleFindCoverCandidates}
-                        className="rounded-lg bg-indigo-600/30 border border-indigo-500/40 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
-                      >
-                        {searchingCovers ? t('fields.searchingCovers') : t('fields.findCoverBtn')}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(title || titleEn || titleEs).trim() && (
+                          <a
+                            href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+                              `${(title || titleEn || titleEs).trim()} cover imdb`
+                            )}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 hover:text-white"
+                          >
+                            {t('fields.googleImdbSearchBtn')}
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          disabled={searchingCovers || !(title || titleEn || titleEs).trim()}
+                          onClick={handleFindCoverCandidates}
+                          className="rounded-lg bg-indigo-600/30 border border-indigo-500/40 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+                        >
+                          {searchingCovers ? t('fields.searchingCovers') : t('fields.findCoverBtn')}
+                        </button>
+                      </div>
                     </div>
                     <input
                       type="text"

@@ -138,6 +138,7 @@ export const userGameOverrides = pgTable(
     localizedTitles: jsonb('localized_titles').$type<LocalizedTitles>(),
     shortCode: text('short_code'),
     coverUrl: text('cover_url'),
+    originalPlatformId: integer('original_platform_id').references(() => platforms.id),
     genreId: integer('genre_id').references(() => genres.id),
     seriesId: integer('series_id').references(() => series.id),
     companyId: integer('company_id').references(() => companies.id),

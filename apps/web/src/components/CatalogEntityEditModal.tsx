@@ -106,13 +106,23 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
     const bundle = await offlineDb.lookupBundles.get('current');
     if (!bundle) return;
 
-    if (type === 'platforms') {
+    const upsertById = <T extends { id: number }>(
+      list: T[],
+      buildItem: (id: number) => T
+    ): T[] => {
       const nextId =
         existingId && existingId > 0
           ? existingId
-          : Math.max(0, ...bundle.platforms.map((p) => p.id)) + 1;
-      const newPlat = {
-        id: nextId,
+          : -Math.floor(Math.random() * 1_000_000);
+      const item = buildItem(nextId);
+      return existingId && existingId > 0
+        ? list.map((x) => (x.id === existingId ? item : x))
+        : [...list, item];
+    };
+
+    if (type === 'platforms') {
+      bundle.platforms = upsertById(bundle.platforms, (id) => ({
+        id,
         abbreviation: payload.abbreviation,
         name: payload.name,
         companyId: payload.companyId ?? null,
@@ -120,11 +130,52 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         releaseDateJp: payload.releaseDateJp ?? null,
         releaseDateUs: payload.releaseDateUs ?? null,
         releaseDateEu: payload.releaseDateEu ?? null,
-      };
-      bundle.platforms =
-        existingId && existingId > 0
-          ? bundle.platforms.map((p) => (p.id === existingId ? newPlat : p))
-          : [...bundle.platforms, newPlat];
+      }));
+    } else if (type === 'stores') {
+      bundle.stores = upsertById(bundle.stores, (id) => ({
+        id,
+        name: payload.name,
+        websiteUrl: payload.websiteUrl ?? null,
+      }));
+    } else if (type === 'companies') {
+      bundle.companies = upsertById(bundle.companies, (id) => ({
+        id,
+        name: payload.name,
+        websiteUrl: payload.websiteUrl ?? null,
+      }));
+    } else if (type === 'developers') {
+      bundle.developers = upsertById(bundle.developers, (id) => ({
+        id,
+        name: payload.name,
+        websiteUrl: payload.websiteUrl ?? null,
+      }));
+    } else if (type === 'nfcTypes') {
+      bundle.nfcFigureTypes = upsertById(bundle.nfcFigureTypes, (id) => ({
+        id,
+        name: payload.name,
+        companyId: payload.companyId ?? null,
+      }));
+    } else if (type === 'nfcSeries') {
+      bundle.nfcFigureSeries = upsertById(bundle.nfcFigureSeries, (id) => ({
+        id,
+        name: payload.name,
+        typeId: payload.typeId ?? null,
+        companyId: payload.companyId ?? null,
+      }));
+    } else if (type === 'series') {
+      bundle.series = upsertById(bundle.series, (id) => ({
+        id,
+        name: payload.name,
+        companyId: payload.companyId ?? null,
+        developerId: payload.developerId ?? null,
+      }));
+    } else if (type === 'genres') {
+      bundle.genres = upsertById(bundle.genres, (id) => ({
+        id,
+        code: payload.code,
+        nameEs: payload.nameEs,
+        nameEn: payload.nameEn,
+      }));
     }
     await offlineDb.lookupBundles.put(bundle);
   };
