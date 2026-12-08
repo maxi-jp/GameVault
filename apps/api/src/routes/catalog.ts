@@ -355,13 +355,18 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
   app.patch('/api/v1/catalog/stores/:id', async (request, reply) => {
     await authenticateOrDefault(request, reply);
     const id = Number((request.params as { id: string }).id);
-    const body = request.body as { name?: string; websiteUrl?: string | null };
+    const body = request.body as {
+      name?: string;
+      websiteUrl?: string | null;
+      isDigital?: boolean;
+    };
     const db = await getDb();
     const [updated] = await db
       .update(schema.stores)
       .set({
         ...(body.name !== undefined ? { name: body.name.trim() } : {}),
         ...(body.websiteUrl !== undefined ? { websiteUrl: body.websiteUrl?.trim() || null } : {}),
+        ...(body.isDigital !== undefined ? { isDigital: Boolean(body.isDigital) } : {}),
       })
       .where(eq(schema.stores.id, id))
       .returning();
@@ -510,7 +515,11 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
   // Create a new Store in the catalog
   app.post('/api/v1/catalog/stores', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
-    const body = request.body as { name?: string; websiteUrl?: string | null };
+    const body = request.body as {
+      name?: string;
+      websiteUrl?: string | null;
+      isDigital?: boolean;
+    };
     if (!body.name || !body.name.trim()) {
       return reply.status(400).send({ error: 'Store name is required' });
     }
@@ -520,6 +529,7 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
       .values({
         name: body.name.trim(),
         websiteUrl: body.websiteUrl?.trim() || null,
+        isDigital: Boolean(body.isDigital),
         createdByUserId: jwtUser.id,
       })
       .returning();

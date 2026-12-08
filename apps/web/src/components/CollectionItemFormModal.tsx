@@ -120,6 +120,16 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   const [includedWithConsole, setIncludedWithConsole] = useState(false);
   const [includedWithGame, setIncludedWithGame] = useState(false);
   const [ownershipType, setOwnershipType] = useState<OwnershipType>(appOptions.defaultOwnershipType);
+
+  const isDigitalOwnership =
+    category === 'games' &&
+    (ownershipType === 'digital' || ownershipType === 'subscription');
+
+  const visibleStores = useMemo(() => {
+    if (!isDigitalOwnership) return sortedStores;
+    const digitalOnly = sortedStores.filter((s) => Boolean(s.isDigital));
+    return digitalOnly.length > 0 ? digitalOnly : sortedStores;
+  }, [sortedStores, isDigitalOwnership]);
   const [languageRaw, setLanguageRaw] = useState('español');
   const [nfcTypeId, setNfcTypeId] = useState<number | ''>('');
   const [nfcSeriesId, setNfcSeriesId] = useState<number | ''>('');
@@ -1192,7 +1202,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                     className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
                   >
                     <option value="">--</option>
-                    {sortedStores.map((s) => (
+                    {visibleStores.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
                       </option>
@@ -1247,8 +1257,21 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                       setOwnershipType(next);
                       if (next === 'digital' || next === 'subscription') {
                         setConditionId('');
-                      } else if (!conditionId && lookups?.conditions[0]?.id) {
-                        setConditionId(lookups.conditions[0].id);
+                        const digitalOnly = sortedStores.filter((s) => Boolean(s.isDigital));
+                        if (
+                          digitalOnly.length > 0 &&
+                          !digitalOnly.some((s) => s.id === Number(storeId))
+                        ) {
+                          setStoreId(digitalOnly[0].id);
+                        }
+                      } else {
+                        if (!conditionId && lookups?.conditions[0]?.id) {
+                          setConditionId(lookups.conditions[0].id);
+                        }
+                        const currentStore = sortedStores.find((s) => s.id === Number(storeId));
+                        if (currentStore?.isDigital && defaultStoreId) {
+                          setStoreId(defaultStoreId);
+                        }
                       }
                     }}
                     className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"

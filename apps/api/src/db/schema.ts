@@ -83,6 +83,7 @@ export const stores = pgTable('stores', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   websiteUrl: text('website_url'),
+  isDigital: boolean('is_digital').notNull().default(false),
   createdByUserId: integer('created_by_user_id').references(() => users.id),
 });
 

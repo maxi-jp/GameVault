@@ -893,6 +893,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                       </button>
                     </th>
                     <th className="px-4 py-3">{t('catalogTabs.website')}</th>
+                    <th className="px-4 py-3">{t('fields.ownershipTypes.digital')}</th>
                     <th className="px-4 py-3 text-right">{t('fields.actions')}</th>
                   </tr>
                 </thead>
@@ -910,6 +911,15 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                           >
                             {st.websiteUrl}
                           </a>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {st.isDigital ? (
+                          <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+                            {t('fields.yes')}
+                          </span>
                         ) : (
                           <span className="text-slate-500">—</span>
                         )}

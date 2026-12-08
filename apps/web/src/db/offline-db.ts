@@ -80,7 +80,7 @@ export interface CachedLookupBundle {
   genres: Array<{ id: number; code: string; nameEs: string; nameEn: string }>;
   conditions: Array<{ id: number; nameEs: string; nameEn: string; gradeOrder: number }>;
   markets: Array<{ id: number; code: string; nameEs: string; nameEn: string; regionGroup: string }>;
-  stores: Array<{ id: number; name: string; websiteUrl: string | null }>;
+  stores: Array<{ id: number; name: string; websiteUrl: string | null; isDigital?: boolean }>;
   series: Array<{ id: number; name: string; companyId?: number | null; developerId?: number | null }>;
   companies: Array<{ id: number; name: string; websiteUrl?: string | null }>;
   developers: Array<{ id: number; name: string; websiteUrl?: string | null }>;

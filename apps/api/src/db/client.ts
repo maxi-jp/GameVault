@@ -89,8 +89,31 @@ CREATE TABLE IF NOT EXISTS stores (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   website_url TEXT,
+  is_digital BOOLEAN NOT NULL DEFAULT FALSE,
   created_by_user_id INTEGER REFERENCES users(id)
 );
+
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS is_digital BOOLEAN NOT NULL DEFAULT FALSE;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM stores WHERE is_digital = TRUE) THEN
+    UPDATE stores
+    SET is_digital = TRUE
+    WHERE LOWER(TRIM(name)) IN (
+      'ea app / origin',
+      'epic games store',
+      'gog',
+      'itch.io',
+      'nintendo eshop',
+      'playstation store (psn)',
+      'prime gaming',
+      'steam',
+      'ubisoft connect',
+      'xbox / ms store'
+    );
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS series (
   id SERIAL PRIMARY KEY,

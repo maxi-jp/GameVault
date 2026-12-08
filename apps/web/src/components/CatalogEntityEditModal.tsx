@@ -39,6 +39,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
   const [name, setName] = useState('');
   const [abbreviation, setAbbreviation] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState('');
+  const [isDigital, setIsDigital] = useState(false);
   const [companyId, setCompanyId] = useState<number | ''>('');
   const [developerId, setDeveloperId] = useState<number | ''>('');
   const [nfcTypeId, setNfcTypeId] = useState<number | ''>('');
@@ -57,6 +58,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
       setName('');
       setAbbreviation('');
       setWebsiteUrl('');
+      setIsDigital(false);
       setCompanyId('');
       setDeveloperId('');
       setNfcTypeId('');
@@ -71,6 +73,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
     setName(entity.name ?? '');
     setAbbreviation(entity.abbreviation ?? entity.code ?? '');
     setWebsiteUrl(entity.websiteUrl ?? '');
+    setIsDigital(Boolean(entity.isDigital));
     setCompanyId(entity.companyId ?? '');
     setDeveloperId(entity.developerId ?? '');
     setNfcTypeId(entity.typeId ?? '');
@@ -136,6 +139,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         id,
         name: payload.name,
         websiteUrl: payload.websiteUrl ?? null,
+        isDigital: Boolean(payload.isDigital),
       }));
     } else if (type === 'companies') {
       bundle.companies = upsertById(bundle.companies, (id) => ({
@@ -203,6 +207,9 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
       ) {
         payload.name = name.trim();
         payload.websiteUrl = websiteUrl.trim() || null;
+        if (entityType === 'stores') {
+          payload.isDigital = isDigital;
+        }
       } else if (entityType === 'nfcTypes') {
         payload.name = name.trim();
         payload.companyId = companyId ? Number(companyId) : null;
@@ -372,6 +379,16 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
                 placeholder="https://..."
                 className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
               />
+              {entityType === 'stores' && (
+                <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={isDigital}
+                    onChange={(e) => setIsDigital(e.target.checked)}
+                  />
+                  {t('fields.isDigitalStore')}
+                </label>
+              )}
             </div>
           )}
 
