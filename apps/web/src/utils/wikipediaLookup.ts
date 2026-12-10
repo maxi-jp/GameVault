@@ -9,6 +9,7 @@ export interface WikipediaGameMetadata {
   releaseDateUs: string | null;
   releaseDateEu: string | null;
   platformId: number | null;
+  genreId: number | null;
   seriesId: number | null;
   developerId: number | null;
   companyId: number | null;
@@ -63,22 +64,92 @@ function cleanWikiText(raw: string): string {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1')
     .replace(/'''?/g, '')
-    .replace(/\{\{(?:small|nowrap|abbr|sup|sub)\|([^|}]+)[^}]*\}\}/gi, '$1')
+    .replace(/\{\{(?:small|nowrap|abbr|sup|sub|lang\|[a-z-]+)\|([^|}]+)[^}]*\}\}/gi, '$1')
     .replace(/&nbsp;/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function extractInfoboxField(wikitext: string, fieldNames: string[]): string | null {
-  for (const field of fieldNames) {
-    const regex = new RegExp(
-      `^\\|\\s*${field}\\s*=\\s*([\\s\\S]*?)(?=\\n\\|\\s*[a-zA-Z0-9_ ]+\\s*=|\\n\\}\\})`,
-      'im'
-    );
-    const match = regex.exec(wikitext);
-    if (match && match[1]?.trim()) {
-      return match[1].trim();
+/**
+ * Brace-depth-aware Infobox video game field parser so nested templates
+ * like {{Plainlist|...}}, {{ubl|...}}, or {{vgrelease|...}} are never truncated.
+ */
+function parseInfoboxFields(wikitext: string): Record<string, string> {
+  const startMatch = /\{\{\s*Infobox video game\b/i.exec(wikitext);
+  if (!startMatch) return {};
+
+  let i = startMatch.index + 2;
+  let braceDepth = 1;
+  let bracketDepth = 0;
+  let bodyEnd = wikitext.length;
+
+  while (i < wikitext.length && braceDepth > 0) {
+    const two = wikitext.slice(i, i + 2);
+    if (two === '{{') {
+      braceDepth += 1;
+      i += 2;
+    } else if (two === '}}') {
+      braceDepth -= 1;
+      if (braceDepth === 0) {
+        bodyEnd = i;
+        break;
+      }
+      i += 2;
+    } else if (two === '[[') {
+      bracketDepth += 1;
+      i += 2;
+    } else if (two === ']]') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      i += 2;
+    } else {
+      i += 1;
     }
+  }
+
+  const body = wikitext.slice(startMatch.index + startMatch[0].length, bodyEnd);
+  const chunks: string[] = [];
+  let curStart = 0;
+  braceDepth = 0;
+  bracketDepth = 0;
+
+  for (let j = 0; j < body.length; j++) {
+    const two = body.slice(j, j + 2);
+    if (two === '{{') {
+      braceDepth += 1;
+      j += 1;
+    } else if (two === '}}') {
+      braceDepth = Math.max(0, braceDepth - 1);
+      j += 1;
+    } else if (two === '[[') {
+      bracketDepth += 1;
+      j += 1;
+    } else if (two === ']]') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      j += 1;
+    } else if (body[j] === '|' && braceDepth === 0 && bracketDepth === 0) {
+      chunks.push(body.slice(curStart, j));
+      curStart = j + 1;
+    }
+  }
+  chunks.push(body.slice(curStart));
+
+  const fields: Record<string, string> = {};
+  for (const chunk of chunks) {
+    const eqIdx = chunk.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = chunk.slice(0, eqIdx).trim().toLowerCase();
+    const val = chunk.slice(eqIdx + 1).trim();
+    if (key && val) {
+      fields[key] = val;
+    }
+  }
+  return fields;
+}
+
+function getField(fields: Record<string, string>, names: string[]): string | null {
+  for (const n of names) {
+    const v = fields[n.toLowerCase()];
+    if (v) return v;
   }
   return null;
 }
@@ -115,21 +186,22 @@ function parseReleaseDates(releasedRaw: string | null): {
   let eu: string | null = null;
 
   const assignRegion = (regionToken: string, dateStr: string) => {
-    const r = regionToken.toUpperCase().trim();
-    if (r === 'JP' || r === 'JPN' || r === 'JAPAN') {
-      if (!jp) jp = dateStr;
-    } else if (r === 'NA' || r === 'US' || r === 'USA' || r === 'NORTH AMERICA') {
-      if (!us) us = dateStr;
-    } else if (r === 'EU' || r === 'EUR' || r === 'EUROPE' || r === 'PAL' || r === 'AUS' || r === 'AU') {
-      if (!eu) eu = dateStr;
-    } else if (r === 'WW' || r === 'WORLDWIDE' || r === 'INT') {
-      if (!jp) jp = dateStr;
-      if (!us) us = dateStr;
-      if (!eu) eu = dateStr;
+    const tokens = regionToken.split(/[/,;&]+/).map((t) => t.toUpperCase().trim());
+    for (const r of tokens) {
+      if (r === 'JP' || r === 'JPN' || r === 'JAPAN') {
+        if (!jp) jp = dateStr;
+      } else if (r === 'NA' || r === 'US' || r === 'USA' || r === 'NORTH AMERICA') {
+        if (!us) us = dateStr;
+      } else if (r === 'EU' || r === 'EUR' || r === 'EUROPE' || r === 'PAL' || r === 'AUS' || r === 'AU') {
+        if (!eu) eu = dateStr;
+      } else if (r === 'WW' || r === 'WORLDWIDE' || r === 'INT') {
+        if (!jp) jp = dateStr;
+        if (!us) us = dateStr;
+        if (!eu) eu = dateStr;
+      }
     }
   };
 
-  // Match {{vgrelease|...}} or {{video game release|...}}
   const vgReleaseMatches = releasedRaw.matchAll(
     /\{\{(?:vgrelease|video game release|vgr)([^}]+)\}\}/gi
   );
@@ -153,7 +225,6 @@ function parseReleaseDates(releasedRaw: string | null): {
     }
   }
 
-  // Fallback: line-by-line region prefixes like "JP: May 12, 2023"
   if (!jp && !us && !eu) {
     const lines = releasedRaw.split(/\n|<br\s*\/?>|\*/i);
     for (const line of lines) {
@@ -177,25 +248,39 @@ function parseReleaseDates(releasedRaw: string | null): {
 
 function splitWikiList(raw: string | null): string[] {
   if (!raw) return [];
-  const unwrapped = raw
-    .replace(/\{\{(?:plainlist|unbulleted list|ubl|ublist|flatlist|hlist|collapsible list)\s*\|/gi, '\n')
+  // Protect pipe inside [[Target|Display]] before splitting on top-level |
+  const protectedLinks = raw.replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, '[[$2]]');
+  const unwrapped = protectedLinks
+    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
+    .replace(/<ref[^/]*\/>/gi, '')
+    .replace(
+      /\{\{(?:plainlist|unbulleted list|ubl|ublist|flatlist|hlist|collapsible list)\s*\|?/gi,
+      '\n'
+    )
     .replace(/\}\}/g, '\n');
+
   return unwrapped
-    .split(/\n|<br\s*\/?>|\*|,/i)
+    .split(/\n|<br\s*\/?>|\*|\||,/i)
+    .filter((s) => !/^\s*(?:title|framestyle|liststyle|bullets)\s*=/i.test(s))
     .map((s) => cleanWikiText(s))
     .map((s) => s.replace(/\s*\([^)]*\)\s*$/, '').trim())
-    .filter((s) => s.length > 1 && !/^(title|released|platforms?|developer|publisher|vgrelease)$/i.test(s));
+    .filter((s) => s.length > 1 && !/^(vgrelease|plainlist|ubl|hlist)$/i.test(s));
 }
 
 function extractJapaneseTitle(wikitext: string): string | null {
-  // Look in lead section (before first == heading ==)
   const lead = wikitext.split(/\n==/)[0] ?? wikitext;
-  const knownInJapan = /known in Japan as\s+(?:\{\{(?:nihongo\d?|lang-ja|transl)\s*\|([^|}]+)(?:\|([^|}]+))?[^}]*\}\}|''+([^']+)''+|"([^"]+)")/i.exec(
-    lead
-  );
-  if (knownInJapan) {
-    const candidate = (knownInJapan[1] || knownInJapan[3] || knownInJapan[4] || '').trim();
-    if (candidate) return cleanWikiText(candidate);
+  const knownPatterns = [
+    /(?:known|released)\s+in\s+Japan\s+as\s+(?:\{\{(?:nihongo\d?|lang-ja|transl)\s*\|([^|}]+)(?:\|([^|}]+))?[^}]*\}\}|''+([^']+)''+|"([^"]+)")/i,
+    /(?:known|released)\s+as\s+(?:\{\{(?:nihongo\d?|lang-ja|transl)\s*\|([^|}]+)(?:\|([^|}]+))?[^}]*\}\}|''+([^']+)''+|"([^"]+)")\s+in\s+Japan/i,
+  ];
+  for (const pat of knownPatterns) {
+    const m = pat.exec(lead);
+    if (m) {
+      const romaji = cleanWikiText(m[1] || m[3] || m[4] || '');
+      const ja = cleanWikiText(m[2] || '');
+      if (romaji && ja) return `${romaji} (${ja})`;
+      if (romaji || ja) return romaji || ja;
+    }
   }
 
   const nihongo = /\{\{nihongo\d?\s*\|([^|}]+)(?:\|([^|}]+))?/i.exec(lead);
@@ -210,32 +295,36 @@ function extractJapaneseTitle(wikitext: string): string | null {
 }
 
 const PLATFORM_ALIASES: Record<string, string[]> = {
-  ps1: ['playstation', 'ps1', 'psx'],
+  psx: ['playstation', 'ps1', 'psx'],
   ps2: ['playstation 2', 'ps2'],
   ps3: ['playstation 3', 'ps3'],
   ps4: ['playstation 4', 'ps4'],
   ps5: ['playstation 5', 'ps5'],
   psp: ['playstation portable', 'psp'],
-  psv: ['playstation vita', 'ps vita', 'psv'],
+  'ps vita': ['playstation vita', 'ps vita', 'psv'],
   nes: ['nintendo entertainment system', 'nes', 'famicom'],
   snes: ['super nintendo entertainment system', 'super nintendo', 'snes', 'super famicom'],
   n64: ['nintendo 64', 'n64'],
-  gc: ['gamecube', 'nintendo gamecube', 'ngc', 'gc'],
+  ngc: ['gamecube', 'nintendo gamecube', 'ngc', 'gc'],
   wii: ['wii', 'nintendo wii'],
-  wiiu: ['wii u', 'nintendo wii u'],
-  nsw: ['nintendo switch', 'switch', 'nsw'],
+  wiiu: ['wii u', 'wiiu', 'nintendo wii u'],
+  ns: ['nintendo switch', 'switch', 'ns', 'nsw'],
+  ns2: ['nintendo switch 2', 'switch 2', 'ns2'],
   gb: ['game boy'],
   gbc: ['game boy color'],
   gba: ['game boy advance', 'gba'],
   nds: ['nintendo ds', 'nds'],
   '3ds': ['nintendo 3ds', '3ds'],
-  md: ['sega genesis', 'mega drive', 'sega mega drive'],
+  smd: ['sega genesis', 'mega drive', 'sega mega drive', 'smd'],
+  sms: ['master system', 'sega master system', 'sms'],
+  ss: ['sega saturn', 'saturn'],
   dc: ['dreamcast', 'sega dreamcast'],
+  gg: ['game gear', 'sega game gear'],
   xbox: ['xbox'],
   x360: ['xbox 360'],
   xone: ['xbox one'],
-  xsx: ['xbox series x', 'xbox series s', 'xbox series x s'],
-  pc: ['microsoft windows', 'windows', 'pc', 'ms dos', 'dos'],
+  xs: ['xbox series x', 'xbox series s', 'xbox series x s', 'xbox series x and series s'],
+  pc: ['microsoft windows', 'windows', 'pc', 'ms dos', 'dos', 'macos', 'linux'],
 };
 
 function matchPlatformId(
@@ -259,10 +348,11 @@ function matchPlatformId(
       return p.id;
     }
   }
-  for (const [, aliases] of Object.entries(PLATFORM_ALIASES)) {
+  for (const [abbr, aliases] of Object.entries(PLATFORM_ALIASES)) {
     if (aliases.includes(target)) {
       const found = platforms.find(
         (p) =>
+          normalizeStr(p.abbreviation) === abbr ||
           aliases.includes(normalizeStr(p.name)) ||
           aliases.includes(normalizeStr(p.abbreviation))
       );
@@ -275,6 +365,90 @@ function matchPlatformId(
         normalizeStr(p.name).includes(target) || target.includes(normalizeStr(p.name))
     )?.id ?? null
   );
+}
+
+const GENRE_SYNONYMS: Array<[string[], string[]]> = [
+  [['metroidvania'], ['metroidvania']],
+  [['roguelite'], ['roguelite']],
+  [['roguelike'], ['roguelike']],
+  [['survival horror'], ['survival horror']],
+  [['action role playing', 'action rpg'], ['a rpg', 'action rpg']],
+  [['tactical role playing', 'tactical rpg'], ['trpg']],
+  [['japanese role playing', 'jrpg'], ['jrpg']],
+  [['mmorpg', 'massively multiplayer online role playing'], ['mmorpg']],
+  [['role playing', 'rpg'], ['rpg']],
+  [['first person shooter', 'fps'], ['fps']],
+  [['third person shooter', 'tps'], ['tps']],
+  [['tactical shooter'], ['tactical shooter']],
+  [['rail shooter'], ['rail shooter']],
+  [['shoot em up', 'shmup'], ['shoot em up']],
+  [['scrolling shooter'], ['scrolling shooter']],
+  [['real time strategy', 'rts'], ['rts']],
+  [['turn based strategy', 'turn based tactics'], ['turnos', 'estrategia']],
+  [['tower defense'], ['tower defense']],
+  [['strategy'], ['estrategia']],
+  [['action adventure'], ['action adventure']],
+  [['graphic adventure'], ['aventura grafica']],
+  [['visual novel'], ['novela visual']],
+  [['interactive drama', 'interactive film'], ['interactive drama']],
+  [['puzzle platformer', 'puzzle platform'], ['puzzle platformer']],
+  [['action platformer', 'action platform'], ['action platformer']],
+  [['platformer', 'platform'], ['plat']],
+  [['beat em up', 'brawler'], ['beat em up']],
+  [['hack and slash', 'hack n slash'], ['h s', 'hack and slash']],
+  [['fighting'], ['fighting', '1vs1']],
+  [['stealth'], ['infiltracion']],
+  [['rhythm'], ['rhythm game', 'musical']],
+  [['music'], ['musical']],
+  [['sim racing', 'racing simulation'], ['conduccion simulacion']],
+  [['kart racing', 'arcade racing', 'racing'], ['arcade racing', 'conduccion simulacion']],
+  [['sandbox'], ['sandbox']],
+  [['life simulation', 'social simulation'], ['life simulation', 'social simulation']],
+  [['city building', 'construction and management'], ['construccion y simulacion']],
+  [['simulation'], ['sim']],
+  [['puzzle'], ['puzzle']],
+  [['party'], ['party']],
+  [['pinball'], ['pinball']],
+  [['dungeon crawler'], ['dungeon crawler']],
+  [['adventure'], ['aventuras']],
+  [['action'], ['accion']],
+  [['arcade'], ['arcade']],
+  [['sports', 'sport'], ['dep']],
+];
+
+function matchGenreId(
+  genreNames: string[],
+  genres: CachedLookupBundle['genres']
+): number | null {
+  for (const raw of genreNames) {
+    const target = normalizeStr(raw);
+    if (!target) continue;
+
+    // 1. Direct match on code / nameEn / nameEs
+    const direct = genres.find(
+      (g) =>
+        normalizeStr(g.code) === target ||
+        normalizeStr(g.nameEn) === target ||
+        normalizeStr(g.nameEs) === target
+    );
+    if (direct) return direct.id;
+
+    // 2. Synonym table match
+    for (const [wikiTerms, dbTargets] of GENRE_SYNONYMS) {
+      if (wikiTerms.some((term) => target === term || target.includes(term))) {
+        for (const dbTarget of dbTargets) {
+          const found = genres.find(
+            (g) =>
+              normalizeStr(g.code) === dbTarget ||
+              normalizeStr(g.nameEn) === dbTarget ||
+              normalizeStr(g.nameEs) === dbTarget
+          );
+          if (found) return found.id;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 function matchEntityByName<T extends { id: number; name: string }>(
@@ -335,7 +509,8 @@ export async function lookupGameFromWikipedia(
     ) ?? pages[0];
 
   const wikitext = bestPage.revisions?.[0]?.slots?.main?.['*'] ?? '';
-  const infoboxTitle = extractInfoboxField(wikitext, ['title']);
+  const fields = parseInfoboxFields(wikitext);
+  const infoboxTitle = getField(fields, ['title']);
   const titleEn = infoboxTitle
     ? cleanWikiText(infoboxTitle)
     : stripArticleSuffix(bestPage.title);
@@ -345,7 +520,6 @@ export async function lookupGameFromWikipedia(
     : null;
   let titleJa: string | null = extractJapaneseTitle(wikitext);
 
-  // Wikidata fallback for ES/JA labels if missing
   const qid = bestPage.pageprops?.wikibase_item;
   if (qid && (!titleEs || !titleJa)) {
     try {
@@ -369,7 +543,6 @@ export async function lookupGameFromWikipedia(
     }
   }
 
-  // Spanish Wikipedia fallback if still no Spanish title
   if (!titleEs) {
     try {
       const esUrl = `https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
@@ -388,17 +561,15 @@ export async function lookupGameFromWikipedia(
     }
   }
 
-  const releasedRaw = extractInfoboxField(wikitext, ['released', 'release']);
-  const dates = parseReleaseDates(releasedRaw);
+  const dates = parseReleaseDates(getField(fields, ['released', 'release']));
+  const platformNames = splitWikiList(getField(fields, ['platforms', 'platform']));
+  const genreNames = splitWikiList(getField(fields, ['genre', 'genres']));
+  const devNames = splitWikiList(getField(fields, ['developer', 'developers']));
+  const pubNames = splitWikiList(getField(fields, ['publisher', 'publishers']));
+  const seriesNames = splitWikiList(getField(fields, ['series']));
 
-  const platformsRaw = extractInfoboxField(wikitext, ['platforms', 'platform']);
-  const platformNames = splitWikiList(platformsRaw);
-
-  const devRaw = extractInfoboxField(wikitext, ['developer', 'developers']);
-  const pubRaw = extractInfoboxField(wikitext, ['publisher', 'publishers']);
-  const seriesRaw = extractInfoboxField(wikitext, ['series']);
   const seriesList = lookups?.series ?? [];
-  let seriesId = matchEntityByName(splitWikiList(seriesRaw), seriesList);
+  let seriesId = matchEntityByName(seriesNames, seriesList);
   if (!seriesId && titleEn) {
     const normTitle = normalizeStr(titleEn);
     const prefixMatch = [...seriesList]
@@ -419,8 +590,9 @@ export async function lookupGameFromWikipedia(
     releaseDateUs: dates.us,
     releaseDateEu: dates.eu,
     platformId: matchPlatformId(platformNames, lookups?.platforms ?? []),
+    genreId: matchGenreId(genreNames, lookups?.genres ?? []),
     seriesId,
-    developerId: matchEntityByName(splitWikiList(devRaw), lookups?.developers ?? []),
-    companyId: matchEntityByName(splitWikiList(pubRaw), lookups?.companies ?? []),
+    developerId: matchEntityByName(devNames, lookups?.developers ?? []),
+    companyId: matchEntityByName(pubNames, lookups?.companies ?? []),
   };
 }

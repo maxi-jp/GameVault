@@ -380,6 +380,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     setReleaseDateUs(pickStr(releaseDateUs, meta.releaseDateUs));
     setReleaseDateEu(pickStr(releaseDateEu, meta.releaseDateEu));
     setPlatformId(pickNum(platformId, meta.platformId));
+    setGenreId(pickNum(genreId, meta.genreId));
     setSeriesId(pickNum(seriesId, meta.seriesId));
     setDeveloperId(pickNum(developerId, meta.developerId));
     setCompanyId(pickNum(companyId, meta.companyId));
@@ -408,6 +409,7 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           (meta.releaseDateUs && releaseDateUs && releaseDateUs !== meta.releaseDateUs) ||
           (meta.releaseDateEu && releaseDateEu && releaseDateEu !== meta.releaseDateEu) ||
           (meta.platformId && platformId && Number(platformId) !== meta.platformId) ||
+          (meta.genreId && genreId && Number(genreId) !== meta.genreId) ||
           (meta.seriesId && seriesId && Number(seriesId) !== meta.seriesId) ||
           (meta.developerId && developerId && Number(developerId) !== meta.developerId) ||
           (meta.companyId && companyId && Number(companyId) !== meta.companyId)
