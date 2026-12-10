@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Plus, Edit3, Globe, Calendar, Camera } from 'lucide-react';
 import { GameCoverThumbnail } from './GameCoverThumbnail.js';
+import {
+  lookupGameFromWikipedia,
+  type WikipediaGameMetadata,
+} from '../utils/wikipediaLookup.js';
 import type { CollectionCategory, OwnershipType } from '@videogames-db/shared';
 import { OWNERSHIP_TYPES } from '@videogames-db/shared';
 import {
@@ -161,10 +165,15 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
   const [isPrivateCatalog, setIsPrivateCatalog] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [wikiLoading, setWikiLoading] = useState(false);
+  const [wikiStatusMsg, setWikiStatusMsg] = useState<string | null>(null);
+  const [pendingWikiData, setPendingWikiData] = useState<WikipediaGameMetadata | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setCategory(initialCategory);
+    setWikiStatusMsg(null);
+    setPendingWikiData(null);
     if (editingItem && (editingItem.id || editingItem.__isDuplicate) && mode === 'collection-item') {
       setGameId(editingItem.gameId ?? editingItem.game?.id ?? sortedCatalogGames[0]?.id ?? 1);
       setPlatformId(editingItem.platformId ?? editingItem.platform?.id ?? '');
@@ -351,6 +360,68 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       }
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  const applyWikiMetadata = (meta: WikipediaGameMetadata, overwrite: boolean) => {
+    const pickStr = (cur: string, next: string | null) =>
+      next && (overwrite || !cur.trim()) ? next : cur;
+    const pickNum = (cur: number | '', next: number | null) =>
+      next && (overwrite || !cur) ? next : cur;
+
+    const officialTitle = meta.titleEn ?? (locale === 'es' ? meta.titleEs : null);
+    if (officialTitle && (overwrite || !title.trim())) {
+      setTitle(officialTitle);
+    }
+    setTitleEn(pickStr(titleEn, meta.titleEn));
+    setTitleEs(pickStr(titleEs, meta.titleEs));
+    setTitleJa(pickStr(titleJa, meta.titleJa));
+    setReleaseDateJp(pickStr(releaseDateJp, meta.releaseDateJp));
+    setReleaseDateUs(pickStr(releaseDateUs, meta.releaseDateUs));
+    setReleaseDateEu(pickStr(releaseDateEu, meta.releaseDateEu));
+    setPlatformId(pickNum(platformId, meta.platformId));
+    setSeriesId(pickNum(seriesId, meta.seriesId));
+    setDeveloperId(pickNum(developerId, meta.developerId));
+    setCompanyId(pickNum(companyId, meta.companyId));
+    setPendingWikiData(null);
+    setWikiStatusMsg(t('fields.wikiFilled', { title: meta.sourceTitle }));
+  };
+
+  const handleLookupWikipedia = async () => {
+    const query = (title || titleEn || titleEs).trim();
+    if (!query) return;
+    setWikiLoading(true);
+    setWikiStatusMsg(null);
+    setPendingWikiData(null);
+    try {
+      const meta = await lookupGameFromWikipedia(query, lookups);
+      if (!meta) {
+        setWikiStatusMsg(t('fields.wikiNotFound'));
+        return;
+      }
+
+      const hasConflict = Boolean(
+        (meta.titleEn && titleEn.trim() && titleEn.trim() !== meta.titleEn) ||
+          (meta.titleEs && titleEs.trim() && titleEs.trim() !== meta.titleEs) ||
+          (meta.titleJa && titleJa.trim() && titleJa.trim() !== meta.titleJa) ||
+          (meta.releaseDateJp && releaseDateJp && releaseDateJp !== meta.releaseDateJp) ||
+          (meta.releaseDateUs && releaseDateUs && releaseDateUs !== meta.releaseDateUs) ||
+          (meta.releaseDateEu && releaseDateEu && releaseDateEu !== meta.releaseDateEu) ||
+          (meta.platformId && platformId && Number(platformId) !== meta.platformId) ||
+          (meta.seriesId && seriesId && Number(seriesId) !== meta.seriesId) ||
+          (meta.developerId && developerId && Number(developerId) !== meta.developerId) ||
+          (meta.companyId && companyId && Number(companyId) !== meta.companyId)
+      );
+
+      if (hasConflict) {
+        setPendingWikiData(meta);
+      } else {
+        applyWikiMetadata(meta, false);
+      }
+    } catch {
+      setWikiStatusMsg(t('fields.wikiNotFound'));
+    } finally {
+      setWikiLoading(false);
     }
   };
 
@@ -705,7 +776,17 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           {mode === 'catalog-game' || mode === 'game-override' ? (
             <>
               <div>
-                <label className="block text-xs font-medium text-slate-400">{t('fields.title')}</label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.title')}</label>
+                  <button
+                    type="button"
+                    disabled={wikiLoading || !(title || titleEn || titleEs).trim()}
+                    onClick={handleLookupWikipedia}
+                    className="rounded-lg border border-indigo-500/40 bg-indigo-600/20 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+                  >
+                    {wikiLoading ? t('fields.wikiFilling') : t('fields.wikiFillBtn')}
+                  </button>
+                </div>
                 <input
                   type="text"
                   required
@@ -713,6 +794,39 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
                   onChange={(e) => setTitle(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
                 />
+                {wikiStatusMsg && (
+                  <p className="mt-1.5 text-[11px] text-slate-400">{wikiStatusMsg}</p>
+                )}
+                {pendingWikiData && (
+                  <div className="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+                    <p className="font-medium">
+                      {t('fields.wikiOverwriteWarning', { title: pendingWikiData.sourceTitle })}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => applyWikiMetadata(pendingWikiData, false)}
+                        className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                      >
+                        {t('fields.wikiFillEmptyOnly')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyWikiMetadata(pendingWikiData, true)}
+                        className="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-500"
+                      >
+                        {t('fields.wikiOverwriteAll')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingWikiData(null)}
+                        className="rounded-lg border border-slate-700 px-3 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+                      >
+                        {t('forms.cancel')}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
