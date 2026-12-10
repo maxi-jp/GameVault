@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Edit3, Plus, Calendar, Globe } from 'lucide-react';
+import { X, Edit3, Plus, Calendar, Globe, Trash2 } from 'lucide-react';
 import { offlineDb, queueOrExecuteMutation, type CachedLookupBundle } from '../db/offline-db.js';
+import { useAppData } from '../context/AppDataContext.js';
 
 export type EditableCatalogEntityType =
   | 'platforms'
@@ -33,6 +34,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
   onSuccess,
 }) => {
   const { t, i18n } = useTranslation();
+  const { appOptions } = useAppData();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const isCreateMode = !entity || !entity.id;
 
@@ -272,6 +274,63 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
   const sortedDevelopers = [...(lookups?.developers ?? [])].sort((a, b) =>
     a.name.localeCompare(b.name, locale, { sensitivity: 'base' })
   );
+
+  const handleDelete = async () => {
+    if (isCreateMode || !entity?.id || !entityType || !appOptions.allowCatalogDelete) return;
+    if (!window.confirm(t('forms.deleteCatalogConfirm'))) return;
+    const entityId = Number(entity.id);
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const removeFromLocalBundle = async () => {
+        const bundle = await offlineDb.lookupBundles.get('current');
+        if (!bundle) return;
+        const next = { ...bundle };
+        if (entityType === 'platforms') next.platforms = bundle.platforms.filter((x) => x.id !== entityId);
+        else if (entityType === 'stores') next.stores = bundle.stores.filter((x) => x.id !== entityId);
+        else if (entityType === 'nfcTypes')
+          next.nfcFigureTypes = bundle.nfcFigureTypes.filter((x) => x.id !== entityId);
+        else if (entityType === 'nfcSeries')
+          next.nfcFigureSeries = bundle.nfcFigureSeries.filter((x) => x.id !== entityId);
+        else if (entityType === 'series') next.series = bundle.series.filter((x) => x.id !== entityId);
+        else if (entityType === 'companies')
+          next.companies = bundle.companies.filter((x) => x.id !== entityId);
+        else if (entityType === 'developers')
+          next.developers = bundle.developers.filter((x) => x.id !== entityId);
+        else if (entityType === 'genres') next.genres = bundle.genres.filter((x) => x.id !== entityId);
+        await offlineDb.lookupBundles.put(next);
+      };
+
+      if (!navigator.onLine || entityId < 0) {
+        await removeFromLocalBundle();
+        if (entityId > 0) {
+          await queueOrExecuteMutation('DELETE_CATALOG_ENTITY', { entityType, id: entityId });
+        }
+      } else {
+        try {
+          const res = await fetch(`${baseEndpoints[entityType]}/${entityId}`, {
+            method: 'DELETE',
+            signal: AbortSignal.timeout(5000),
+          });
+          if (res.status === 409) {
+            setErrorMsg(t('forms.deleteInUseError'));
+            return;
+          }
+          if (!res.ok) throw new Error('Delete failed');
+          await removeFromLocalBundle();
+        } catch {
+          await removeFromLocalBundle();
+          await queueOrExecuteMutation('DELETE_CATALOG_ENTITY', { entityType, id: entityId });
+        }
+      }
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-sm overscroll-contain">
@@ -534,21 +593,36 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
             </>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-slate-800 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-            >
-              {t('forms.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-            >
-              {t('forms.save')}
-            </button>
+          <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-4">
+            {!isCreateMode && entity?.id && appOptions.allowCatalogDelete ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleDelete}
+                className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t('forms.deleteItem')}
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              >
+                {t('forms.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                {t('forms.save')}
+              </button>
+            </div>
           </div>
         </form>
       </div>

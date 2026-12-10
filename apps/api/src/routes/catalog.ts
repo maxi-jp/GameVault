@@ -632,4 +632,69 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
       .returning();
     return reply.status(201).send(created);
   });
+
+  // Delete a catalog game (fails with 409 if still referenced by collection/wishlist/etc.)
+  app.delete('/api/v1/catalog/games/:id', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const id = Number((request.params as { id: string }).id);
+    if (!Number.isFinite(id) || id <= 0) {
+      return reply.status(400).send({ error: 'Invalid game id' });
+    }
+    const db = await getDb();
+    try {
+      const deleted = await db
+        .delete(schema.games)
+        .where(eq(schema.games.id, id))
+        .returning({ id: schema.games.id });
+      if (deleted.length === 0) return reply.status(404).send({ error: 'Game not found' });
+      return { deleted: true, id };
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === '23503') {
+        return reply.status(409).send({
+          error: 'Cannot delete: game is still referenced by collection or wishlist items.',
+        });
+      }
+      throw err;
+    }
+  });
+
+  // Delete a catalog lookup entity (platforms, stores, companies, developers, series, nfc, genres)
+  app.delete('/api/v1/catalog/:entitySlug/:id', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const { entitySlug, id: rawId } = request.params as { entitySlug: string; id: string };
+    const id = Number(rawId);
+    if (!Number.isFinite(id) || id <= 0) {
+      return reply.status(400).send({ error: 'Invalid entity id' });
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const slugMap: Record<string, any> = {
+      platforms: schema.platforms,
+      stores: schema.stores,
+      'nfc-types': schema.nfcFigureTypes,
+      'nfc-series': schema.nfcFigureSeries,
+      series: schema.series,
+      companies: schema.companies,
+      developers: schema.developers,
+      genres: schema.genres,
+    };
+    const tbl = slugMap[entitySlug];
+    if (!tbl) {
+      return reply.status(400).send({ error: `Unsupported catalog entity: ${entitySlug}` });
+    }
+    const db = await getDb();
+    try {
+      const deleted = await db.delete(tbl).where(eq(tbl.id, id)).returning({ id: tbl.id });
+      if (deleted.length === 0) return reply.status(404).send({ error: 'Entity not found' });
+      return { deleted: true, id };
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === '23503') {
+        return reply.status(409).send({
+          error: 'Cannot delete: entity is still referenced by games or collection items.',
+        });
+      }
+      throw err;
+    }
+  });
 }

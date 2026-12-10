@@ -392,6 +392,55 @@ export async function queueOrExecuteMutation(
         wishlistGameIds: nextWishlistIds,
       });
     }
+  } else if (action === 'DELETE_COLLECTION_ITEM') {
+    const category = String(payload.category ?? '');
+    const itemId = Number(payload.id);
+    if (category === 'games') {
+      await offlineDb.gameEntries.delete(itemId);
+    } else {
+      const bundle = await offlineDb.lookupBundles.get('current');
+      if (bundle) {
+        const other = { ...(bundle.otherCategories ?? {}) };
+        const prevList = (other[category] ?? []) as Array<Record<string, unknown>>;
+        other[category] = prevList.filter((x) => Number(x.id) !== itemId);
+        const nextWishlistIds =
+          category === 'wishlist'
+            ? (other.wishlist ?? [])
+                .map((w: { gameId?: number | null }) => w.gameId)
+                .filter((id): id is number => typeof id === 'number' && id > 0)
+            : bundle.wishlistGameIds;
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          otherCategories: other,
+          wishlistGameIds: nextWishlistIds,
+        });
+      }
+    }
+  } else if (action === 'DELETE_CATALOG_GAME') {
+    const gameId = Number(payload.id);
+    if (gameId) {
+      await offlineDb.catalogGames.delete(gameId);
+    }
+  } else if (action === 'DELETE_CATALOG_ENTITY') {
+    const entityType = String(payload.entityType ?? '');
+    const entityId = Number(payload.id);
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle && entityId) {
+      const next = { ...bundle };
+      if (entityType === 'platforms') next.platforms = bundle.platforms.filter((x) => x.id !== entityId);
+      else if (entityType === 'stores') next.stores = bundle.stores.filter((x) => x.id !== entityId);
+      else if (entityType === 'nfcTypes')
+        next.nfcFigureTypes = bundle.nfcFigureTypes.filter((x) => x.id !== entityId);
+      else if (entityType === 'nfcSeries')
+        next.nfcFigureSeries = bundle.nfcFigureSeries.filter((x) => x.id !== entityId);
+      else if (entityType === 'series') next.series = bundle.series.filter((x) => x.id !== entityId);
+      else if (entityType === 'companies')
+        next.companies = bundle.companies.filter((x) => x.id !== entityId);
+      else if (entityType === 'developers')
+        next.developers = bundle.developers.filter((x) => x.id !== entityId);
+      else if (entityType === 'genres') next.genres = bundle.genres.filter((x) => x.id !== entityId);
+      await offlineDb.lookupBundles.put(next);
+    }
   } else if (action === 'LINK_BARCODE') {
     const bundle = await offlineDb.lookupBundles.get('current');
     if (bundle && payload.barcode && payload.gameId) {
@@ -462,23 +511,35 @@ export async function queueOrExecuteMutation(
   return { queuedOffline: true };
 }
 
+let flushInFlight: Promise<number> | null = null;
+
 export async function flushOfflineMutationQueue(): Promise<number> {
-  const pending = await offlineDb.mutationQueue.toArray();
-  if (pending.length === 0) return 0;
+  if (flushInFlight) return flushInFlight;
 
-  const res = await fetch('/api/v1/sync/push', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mutations: pending }),
-    signal: AbortSignal.timeout(20000),
-  });
+  flushInFlight = (async () => {
+    const pending = await offlineDb.mutationQueue.toArray();
+    if (pending.length === 0) return 0;
 
-  if (!res.ok) {
-    throw new Error('Failed to push offline mutations');
+    const res = await fetch('/api/v1/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mutations: pending }),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (!res.ok) {
+      throw new Error('Failed to push offline mutations');
+    }
+    const result = (await res.json()) as { appliedIds: string[] };
+    if (result.appliedIds?.length) {
+      await offlineDb.mutationQueue.bulkDelete(result.appliedIds);
+    }
+    return result.appliedIds?.length ?? 0;
+  })();
+
+  try {
+    return await flushInFlight;
+  } finally {
+    flushInFlight = null;
   }
-  const result = (await res.json()) as { appliedIds: string[] };
-  if (result.appliedIds?.length) {
-    await offlineDb.mutationQueue.bulkDelete(result.appliedIds);
-  }
-  return result.appliedIds?.length ?? 0;
 }

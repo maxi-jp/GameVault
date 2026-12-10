@@ -144,11 +144,16 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const resolveGameId = (rawId: number) => tempGameIdMap.get(rawId) ?? rawId;
 
     for (const mutation of parsed.data.mutations) {
-      const existing = await db
-        .select()
-        .from(schema.processedMutations)
-        .where(eq(schema.processedMutations.clientMutationId, mutation.clientMutationId));
-      if (existing.length > 0) {
+      const [claimed] = await db
+        .insert(schema.processedMutations)
+        .values({
+          clientMutationId: mutation.clientMutationId,
+          userId: jwtUser.id,
+          action: mutation.action,
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!claimed) {
         appliedIds.push(mutation.clientMutationId);
         continue;
       }
@@ -603,6 +608,53 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               .onConflictDoNothing();
           }
         }
+      } else if (mutation.action === 'DELETE_COLLECTION_ITEM') {
+        const category = String(mutation.payload.category ?? '');
+        const itemId = Number(mutation.payload.id);
+        if (itemId > 0) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const delTableMap: Record<string, any> = {
+            games: schema.gameEntries,
+            platforms: schema.platformEntries,
+            controllers: schema.controllerEntries,
+            accessories: schema.accessoryEntries,
+            'emulation-consoles': schema.emulationConsoleEntries,
+            'nfc-figures': schema.nfcFigureEntries,
+            steelbooks: schema.steelbookEntries,
+            guides: schema.guideEntries,
+            artbooks: schema.artbookEntries,
+            wishlist: schema.wishlistItems,
+          };
+          const tbl = delTableMap[category];
+          if (tbl) {
+            await db
+              .delete(tbl)
+              .where(and(eq(tbl.id, itemId), eq(tbl.userId, jwtUser.id)));
+          }
+        }
+      } else if (mutation.action === 'DELETE_CATALOG_GAME') {
+        const gameId = resolveGameId(Number(mutation.payload.id));
+        if (gameId > 0) {
+          await db.delete(schema.games).where(eq(schema.games.id, gameId));
+        }
+      } else if (mutation.action === 'DELETE_CATALOG_ENTITY') {
+        const entityType = String(mutation.payload.entityType ?? '');
+        const entityId = Number(mutation.payload.id);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const delCatMap: Record<string, any> = {
+          platforms: schema.platforms,
+          stores: schema.stores,
+          nfcTypes: schema.nfcFigureTypes,
+          nfcSeries: schema.nfcFigureSeries,
+          series: schema.series,
+          companies: schema.companies,
+          developers: schema.developers,
+          genres: schema.genres,
+        };
+        const tbl = delCatMap[entityType];
+        if (tbl && entityId > 0) {
+          await db.delete(tbl).where(eq(tbl.id, entityId));
+        }
       }
       } catch (err) {
         console.error(
@@ -613,11 +665,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         );
       }
 
-      await db.insert(schema.processedMutations).values({
-        clientMutationId: mutation.clientMutationId,
-        userId: jwtUser.id,
-        action: mutation.action,
-      });
       appliedIds.push(mutation.clientMutationId);
     }
 

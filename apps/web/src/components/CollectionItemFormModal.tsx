@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Plus, Edit3, Globe, Calendar, Camera } from 'lucide-react';
+import { X, Plus, Edit3, Globe, Calendar, Camera, Trash2 } from 'lucide-react';
 import { GameCoverThumbnail } from './GameCoverThumbnail.js';
 import {
   lookupGameFromWikipedia,
@@ -740,6 +740,82 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       }
 
       onSuccess(createdCatalogGame ? { createdCatalogGame } : undefined);
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (mode === 'game-override' && preselectedGame && appOptions.allowCatalogDelete) {
+      if (!window.confirm(t('forms.deleteCatalogConfirm'))) return;
+      const gId = Number(preselectedGame.id);
+      setSubmitting(true);
+      try {
+        if (!navigator.onLine || gId < 0) {
+          await offlineDb.catalogGames.delete(gId);
+          if (gId > 0) {
+            await queueOrExecuteMutation('DELETE_CATALOG_GAME', { id: gId });
+          }
+        } else {
+          try {
+            const res = await fetch(`/api/v1/catalog/games/${gId}`, {
+              method: 'DELETE',
+              signal: AbortSignal.timeout(5000),
+            });
+            if (res.status === 409) {
+              window.alert(t('forms.deleteInUseError'));
+              return;
+            }
+            if (!res.ok) throw new Error('Delete failed');
+            await offlineDb.catalogGames.delete(gId);
+          } catch {
+            await offlineDb.catalogGames.delete(gId);
+            await queueOrExecuteMutation('DELETE_CATALOG_GAME', { id: gId });
+          }
+        }
+        onSuccess();
+        onClose();
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!isEditingCollectionItem || !editingItem?.id) return;
+    if (!window.confirm(t('forms.deleteConfirm'))) return;
+    const itemId = Number(editingItem.id);
+    setSubmitting(true);
+    try {
+      if (category === 'games') {
+        await offlineDb.gameEntries.delete(itemId);
+      } else {
+        const bundle = await offlineDb.lookupBundles.get('current');
+        if (bundle) {
+          const other = { ...(bundle.otherCategories ?? {}) };
+          const prevList = (other[category] ?? []) as Array<Record<string, unknown>>;
+          other[category] = prevList.filter((x) => Number(x.id) !== itemId);
+          await offlineDb.lookupBundles.put({ ...bundle, otherCategories: other });
+        }
+      }
+
+      if (!navigator.onLine || itemId < 0) {
+        if (itemId > 0) {
+          await queueOrExecuteMutation('DELETE_COLLECTION_ITEM', { category, id: itemId });
+        }
+      } else {
+        try {
+          const res = await fetch(`/api/v1/collection/${category}/${itemId}`, {
+            method: 'DELETE',
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) throw new Error('Delete failed');
+        } catch {
+          await queueOrExecuteMutation('DELETE_COLLECTION_ITEM', { category, id: itemId });
+        }
+      }
+
+      onSuccess();
       onClose();
     } finally {
       setSubmitting(false);
@@ -1514,21 +1590,37 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
             </>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-slate-800 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
-            >
-              {t('forms.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-            >
-              {t('forms.save')}
-            </button>
+          <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-4">
+            {(isEditingCollectionItem && editingItem?.id) ||
+            (mode === 'game-override' && preselectedGame && appOptions.allowCatalogDelete) ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleDelete}
+                className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t('forms.deleteItem')}
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              >
+                {t('forms.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                {t('forms.save')}
+              </button>
+            </div>
           </div>
         </form>
       </div>

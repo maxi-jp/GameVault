@@ -482,6 +482,16 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
             <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
               {t('options.groups.maintenance')}
             </h4>
+            <label className="flex cursor-pointer items-center gap-2.5 text-xs text-rose-300">
+              <input
+                type="checkbox"
+                checked={appOptions.allowCatalogDelete}
+                onChange={(e) =>
+                  updateAppOptions({ allowCatalogDelete: e.target.checked })
+                }
+              />
+              {t('options.allowCatalogDelete')}
+            </label>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
