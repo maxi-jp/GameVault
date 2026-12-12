@@ -4,6 +4,9 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  Copy,
   Image,
   Plus,
   Edit3,
@@ -11,7 +14,7 @@ import {
 import { SearchInput } from '../components/SearchInput.js';
 import { PaginationBar } from '../components/PaginationBar.js';
 import { useAppData } from '../context/AppDataContext.js';
-import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
+import { offlineDb, queueOrExecuteMutation, type CachedGameEntry } from '../db/offline-db.js';
 
 function normalizeSearch(str: string): string {
   return str
@@ -55,6 +58,8 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     locale,
     collator,
     catalogGames,
+    gameEntries,
+    includeFamily,
     lookups,
     setLookups,
     lookupMaps,
@@ -63,8 +68,11 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     handleSync,
     scheduleVisibleCoverResolution,
     formatDate,
+    formatPrice,
     appOptions,
     renderPlatformBadge,
+    renderConditionBadge,
+    renderMarketBadge,
     openCollectionModal,
     openCatalogEntityModal,
     setLightboxCover,
@@ -81,6 +89,30 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
   const [catalogSortBy, setCatalogSortBy] = useState<string>('name');
   const [catalogSortDir, setCatalogSortDir] = useState<'asc' | 'desc'>('asc');
   const [catalogPage, setCatalogPage] = useState<number>(1);
+  const [expandedGameIds, setExpandedGameIds] = useState<Set<number>>(() => new Set());
+
+  const entriesByGameId = useMemo(() => {
+    const map = new Map<number, CachedGameEntry[]>();
+    for (const entry of gameEntries) {
+      if (!includeFamily && entry.isFamilyShared) continue;
+      const list = map.get(entry.gameId) ?? [];
+      list.push(entry);
+      map.set(entry.gameId, list);
+    }
+    return map;
+  }, [gameEntries, includeFamily]);
+
+  const toggleExpandGame = (gameId: number) => {
+    setExpandedGameIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(gameId)) {
+        next.delete(gameId);
+      } else {
+        next.add(gameId);
+      }
+      return next;
+    });
+  };
 
   // Quick-add catalog entity state
   const [newCatalogName, setNewCatalogName] = useState<string>('');
@@ -678,81 +710,224 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                       const ser = g.seriesId ? seriesMap.get(g.seriesId) : null;
                       const dev = g.developerId ? devMap.get(g.developerId) : null;
                       const pub = g.companyId ? compMap.get(g.companyId) : null;
+                      const copies = entriesByGameId.get(g.id) ?? [];
+                      const isExpanded = copies.length > 0 && expandedGameIds.has(g.id);
                       return (
-                        <tr key={g.id} className="hover:bg-slate-800/40">
-                          <td className="px-4 py-2 font-medium text-white">
-                            <div className="flex items-center gap-2.5">
-                              {g.coverUrl ? (
+                        <React.Fragment key={g.id}>
+                          <tr className="hover:bg-slate-800/40">
+                            <td className="px-4 py-2 font-medium text-white">
+                              <div className="flex items-center gap-2">
+                                {copies.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExpandGame(g.id)}
+                                    title={t('explorer.categories.games')}
+                                    className={`inline-flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold transition ${
+                                      isExpanded
+                                        ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200'
+                                        : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-indigo-500/50 hover:text-white'
+                                    }`}
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronDown className="h-3 w-3" />
+                                    ) : (
+                                      <ChevronRight className="h-3 w-3" />
+                                    )}
+                                    <span>{copies.length}</span>
+                                  </button>
+                                ) : (
+                                  <span className="inline-block w-8 shrink-0" />
+                                )}
+                                {g.coverUrl ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setLightboxCover({ url: g.coverUrl!, title })
+                                    }
+                                    className="shrink-0 overflow-hidden rounded border border-slate-700 hover:border-indigo-400"
+                                  >
+                                    <img
+                                      src={g.coverUrl}
+                                      alt={title}
+                                      loading="lazy"
+                                      className="h-9 w-7 object-cover"
+                                    />
+                                  </button>
+                                ) : (
+                                  <div className="flex h-9 w-7 shrink-0 items-center justify-center rounded border border-slate-800 bg-slate-900/90 text-slate-600">
+                                    <Image className="h-3.5 w-3.5" />
+                                  </div>
+                                )}
+                                <span>{title}</span>
+                                {appOptions.showDbIds && (
+                                  <span className="font-mono text-[10px] font-normal text-slate-500">
+                                    #{g.id}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-2 font-mono text-indigo-300">
+                              {g.shortCode ?? '—'}
+                            </td>
+                            <td className="px-4 py-2">
+                              {renderPlatformBadge(origPlat?.abbreviation, origPlat?.name)}
+                            </td>
+                            <td className="px-4 py-2 text-slate-300">
+                              {genre ? (locale === 'en' ? genre.nameEn : genre.nameEs) : '—'}
+                            </td>
+                            <td className="px-4 py-2 text-slate-300">{ser?.name ?? '—'}</td>
+                            <td className="px-4 py-2 text-slate-300">{dev?.name ?? '—'}</td>
+                            <td className="px-4 py-2 text-slate-300">{pub?.name ?? '—'}</td>
+                            <td className="px-4 py-2 font-mono text-slate-400">
+                              {formatDate(g.releaseDateEu)}
+                            </td>
+                            <td className="px-4 py-2 text-right">
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  title={t('storeMode.quickAdd')}
+                                  onClick={() =>
+                                    openCollectionModal({
+                                      mode: 'collection-item',
+                                      category: 'games',
+                                      preselectedGame: g,
+                                    })
+                                  }
+                                  className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 p-1 text-indigo-300 hover:bg-indigo-600 hover:text-white"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setLightboxCover({ url: g.coverUrl!, title })
+                                    openCollectionModal({ mode: 'game-override', preselectedGame: g })
                                   }
-                                  className="shrink-0 overflow-hidden rounded border border-slate-700 hover:border-indigo-400"
+                                  className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
                                 >
-                                  <img
-                                    src={g.coverUrl}
-                                    alt={title}
-                                    loading="lazy"
-                                    className="h-9 w-7 object-cover"
-                                  />
+                                  <Edit3 className="h-3.5 w-3.5" />
                                 </button>
-                              ) : (
-                                <div className="flex h-9 w-7 shrink-0 items-center justify-center rounded border border-slate-800 bg-slate-900/90 text-slate-600">
-                                  <Image className="h-3.5 w-3.5" />
+                              </div>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr className="bg-slate-950/75">
+                              <td colSpan={9} className="px-6 py-3">
+                                <div className="space-y-1.5 rounded-xl border border-slate-800/90 bg-slate-900/60 p-2.5">
+                                  {copies.map((copy) => {
+                                    const copyPlat = copy.platformId
+                                      ? platMap.get(copy.platformId)
+                                      : null;
+                                    const copyMarket = copy.marketId
+                                      ? lookupMaps.mktMap.get(copy.marketId)
+                                      : null;
+                                    const copyCond = copy.conditionId
+                                      ? lookupMaps.condMap.get(copy.conditionId)
+                                      : null;
+                                    const copyStore = copy.storeId
+                                      ? lookupMaps.stMap.get(copy.storeId)
+                                      : null;
+                                    return (
+                                      <div
+                                        key={copy.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/70 bg-slate-950/60 px-3 py-1.5 text-[11px]"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          {appOptions.showDbIds && (
+                                            <span className="font-mono text-[10px] text-slate-500">
+                                              #{copy.id}
+                                            </span>
+                                          )}
+                                          {renderPlatformBadge(
+                                            copyPlat?.abbreviation,
+                                            copyPlat?.name
+                                          )}
+                                          {copy.ownershipType !== 'physical' && (
+                                            <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                                              {t(`fields.ownershipTypes.${copy.ownershipType}`)}
+                                            </span>
+                                          )}
+                                          {copy.isSpecialEdition && (
+                                            <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                                              CE
+                                            </span>
+                                          )}
+                                          {copy.isFamilyShared && (
+                                            <span className="rounded border border-blue-500/40 bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">
+                                              {t('fields.family')}
+                                            </span>
+                                          )}
+                                          {copyMarket &&
+                                            renderMarketBadge(
+                                              copyMarket.code,
+                                              locale === 'en'
+                                                ? copyMarket.nameEn
+                                                : copyMarket.nameEs
+                                            )}
+                                          {copyCond &&
+                                            renderConditionBadge(
+                                              copyCond.id,
+                                              locale === 'en' ? copyCond.nameEn : copyCond.nameEs
+                                            )}
+                                          {copyStore && (
+                                            <span className="text-slate-300">{copyStore.name}</span>
+                                          )}
+                                          {copy.purchaseDate && (
+                                            <span className="font-mono text-slate-400">
+                                              {formatDate(copy.purchaseDate)}
+                                            </span>
+                                          )}
+                                          {copy.notes && (
+                                            <span className="max-w-xs truncate text-slate-400 italic">
+                                              “{copy.notes}”
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-mono font-semibold text-emerald-400">
+                                            {formatPrice(copy.price)}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            title={t('fields.duplicate')}
+                                            onClick={() =>
+                                              openCollectionModal({
+                                                mode: 'collection-item',
+                                                category: 'games',
+                                                editingItem: {
+                                                  ...copy,
+                                                  id: undefined,
+                                                  __isDuplicate: true,
+                                                },
+                                                preselectedGame: g,
+                                              })
+                                            }
+                                            className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-indigo-300"
+                                          >
+                                            <Copy className="h-3.5 w-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openCollectionModal({
+                                                mode: 'collection-item',
+                                                category: 'games',
+                                                editingItem: copy,
+                                                preselectedGame: g,
+                                              })
+                                            }
+                                            className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                          >
+                                            <Edit3 className="h-3.5 w-3.5" />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                              )}
-                              <span>{title}</span>
-                              {appOptions.showDbIds && (
-                                <span className="font-mono text-[10px] font-normal text-slate-500">
-                                  #{g.id}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-2 font-mono text-indigo-300">
-                            {g.shortCode ?? '—'}
-                          </td>
-                          <td className="px-4 py-2">
-                            {renderPlatformBadge(origPlat?.abbreviation, origPlat?.name)}
-                          </td>
-                          <td className="px-4 py-2 text-slate-300">
-                            {genre ? (locale === 'en' ? genre.nameEn : genre.nameEs) : '—'}
-                          </td>
-                          <td className="px-4 py-2 text-slate-300">{ser?.name ?? '—'}</td>
-                          <td className="px-4 py-2 text-slate-300">{dev?.name ?? '—'}</td>
-                          <td className="px-4 py-2 text-slate-300">{pub?.name ?? '—'}</td>
-                          <td className="px-4 py-2 font-mono text-slate-400">
-                            {formatDate(g.releaseDateEu)}
-                          </td>
-                          <td className="px-4 py-2 text-right">
-                            <div className="inline-flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                title={t('storeMode.quickAdd')}
-                                onClick={() =>
-                                  openCollectionModal({
-                                    mode: 'collection-item',
-                                    category: 'games',
-                                    preselectedGame: g,
-                                  })
-                                }
-                                className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 p-1 text-indigo-300 hover:bg-indigo-600 hover:text-white"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openCollectionModal({ mode: 'game-override', preselectedGame: g })
-                                }
-                                className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>
