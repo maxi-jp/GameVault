@@ -84,7 +84,7 @@ Returns all master reference tables localized to the requested language.
     "genres": [{ "id": 1, "code": "Plat", "nameEs": "Plataformas", "nameEn": "Platformer", "name": "Plataformas" }],
     "conditions": [{ "id": 1, "nameEs": "Nuevo (precintado)", "nameEn": "Brand New (Sealed)", "gradeOrder": 1, "name": "Nuevo (precintado)" }],
     "markets": [{ "id": 1, "code": "PAL-ESP", "nameEs": "PAL España", "nameEn": "PAL Spain", "regionGroup": "EU", "name": "PAL España" }],
-    "stores": [{ "id": 12, "name": "Ebay", "websiteUrl": "http://www.ebay.es/", "createdByUserId": null }],
+    "stores": [{ "id": 12, "name": "Ebay", "websiteUrl": "http://www.ebay.es/", "isDigital": false, "createdByUserId": null }],
     "companies": [{ "id": 1, "name": "Nintendo", "websiteUrl": "http://www.nintendo.es/" }],
     "developers": [{ "id": 8, "name": "Blizzard North", "websiteUrl": null }],
     "series": [{ "id": 40, "name": "Diablo", "companyId": 13, "developerId": 8 }],
@@ -145,13 +145,17 @@ Every non-game catalog entity supports creation and row-level updating:
 | Entity | Create Endpoint | Update Endpoint | Supported Payload Fields |
 | :--- | :--- | :--- | :--- |
 | **Platforms** | `POST /api/v1/catalog/platforms` | `PATCH /api/v1/catalog/platforms/:id` | `{ abbreviation, name, companyId, generation, releaseDateJp, releaseDateUs, releaseDateEu }` |
-| **Stores** | `POST /api/v1/catalog/stores` | `PATCH /api/v1/catalog/stores/:id` | `{ name, websiteUrl }` |
+| **Stores** | `POST /api/v1/catalog/stores` | `PATCH /api/v1/catalog/stores/:id` | `{ name, websiteUrl, isDigital }` |
 | **NFC Types** | `POST /api/v1/catalog/nfc-types` | `PATCH /api/v1/catalog/nfc-types/:id` | `{ name, companyId }` |
 | **NFC Series** | `POST /api/v1/catalog/nfc-series` | `PATCH /api/v1/catalog/nfc-series/:id` | `{ name, typeId, companyId }` |
 | **Series** | `POST /api/v1/catalog/series` | `PATCH /api/v1/catalog/series/:id` | `{ name, companyId, developerId }` |
 | **Companies** | `POST /api/v1/catalog/companies` | `PATCH /api/v1/catalog/companies/:id` | `{ name, websiteUrl }` |
 | **Developers** | `POST /api/v1/catalog/developers` | `PATCH /api/v1/catalog/developers/:id` | `{ name, websiteUrl }` |
 | **Genres** | `POST /api/v1/catalog/genres` | `PATCH /api/v1/catalog/genres/:id` | `{ code, nameEs, nameEn }` |
+
+### Catalog Delete Endpoints
+- `DELETE /api/v1/catalog/games/:id`: Deletes a catalog game (returns `409 Conflict` if referenced by collection entries, playlogs, or wanted games).
+- `DELETE /api/v1/catalog/:entitySlug/:id`: Deletes an entity from `platforms`, `stores`, `nfc-types`, `nfc-series`, `series`, `companies`, `developers`, or `genres` (returns `409 Conflict` if still in use).
 
 ---
 
@@ -215,6 +219,7 @@ Creates a new backlog or playthrough entry (`CreateGamePlaylogSchema`). Multiple
     "gameId": 89,
     "platformId": 26,
     "status": "completed",
+    "addedDate": "2026-10-20",
     "startedDate": "2026-11-01",
     "finishedDate": "2026-11-28",
     "hoursPlayed": 42.5,
@@ -224,18 +229,42 @@ Creates a new backlog or playthrough entry (`CreateGamePlaylogSchema`). Multiple
   ```
 
 ### `PATCH /api/v1/playlogs/:id`
-Updates an existing backlog/playthrough record (`status`, `platformId`, `startedDate`, `finishedDate`, `hoursPlayed`, `score`, `comments`).
+Updates an existing backlog/playthrough record (`status`, `platformId`, `addedDate`, `startedDate`, `finishedDate`, `hoursPlayed`, `score`, `comments`).
+
+### `POST /api/v1/playlogs/reorder`
+Persists manual drag/button ordering for backlog items (`{ "orderedIds": [12, 5, 9] }`).
 
 ### `DELETE /api/v1/playlogs/:id`
 Deletes a backlog/playthrough record.
 
 ---
 
-## Cover Art Search & Local Resized Cache ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts))
+## Hall of Fame & Wanted List
 
-- `GET /api/v1/covers/game/:gameId?u=<remoteUrl>`: Serves the locally cached and resized `400×560 px` JPEG thumbnail (`apps/api/data/covers/game-<id>-<urlhash>.jpg`) with `ETag` (`304 Not Modified`) and `Cache-Control: public, max-age=604800`. Downloads (capped at 5 MB) and compresses with `sharp` on first request.
-- `GET /api/v1/metadata/covers/search?q=<title>&platform=<abbr>`: Searches Libretro Boxart CDN, Wikipedia (`ES`/`EN`), Steam Store Search, and optional RAWG concurrently.
+### Hall of Fame ([collection.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/collection.ts))
+- `GET /api/v1/hall-of-fame`: Lists the user's Hall of Fame entries ordered by `sortOrder`.
+- `POST /api/v1/hall-of-fame`: Inducts or updates a collection copy (`{ gameEntryId, reason }`, unique per `(userId, gameEntryId)`).
+- `PATCH /api/v1/hall-of-fame/:id`: Updates `gameEntryId` or `reason`.
+- `POST /api/v1/hall-of-fame/reorder`: Persists manual ranking order (`{ orderedIds }`).
+- `DELETE /api/v1/hall-of-fame/:id`: Removes an entry from the Hall of Fame.
+
+### Wanted / Searched Games ([wanted.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/wanted.ts))
+- `GET /api/v1/wanted-games`: Lists wanted games for the user.
+- `POST /api/v1/wanted-games`: Adds a wanted game (`{ name, platformId, maxPrice, gameId, addedDate }`).
+- `PATCH /api/v1/wanted-games/:id`: Updates a wanted game.
+- `DELETE /api/v1/wanted-games/:id`: Deletes a wanted game.
+
+---
+
+## Cover Art Search, Uploads & WebP Disk Cache ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts))
+
+- `GET /api/v1/covers/game/:gameId?u=<remoteUrl>`: Serves the locally cached and resized **WebP** thumbnail (`apps/api/data/covers/game-<id>-<urlhash>.webp`) with `ETag` (`304 Not Modified`) and `Cache-Control: public, max-age=604800`. Downloads (capped at 5 MB) and compresses with `sharp` on first request.
+- `GET /api/v1/covers/item/:category/:id?u=<remoteUrl>`: Serves cached WebP thumbnails for collection items (`item-<category>-<id>-<urlhash>.webp`).
+- `POST /api/v1/covers/upload`: Accepts a base64 `imageData` data URL (up to 10 MB), converts it to WebP on disk, and returns `{ url: "/api/v1/covers/uploaded/<filename>" }`.
+- `GET /api/v1/covers/uploaded/:filename`: Serves uploaded WebP collection item photos.
+- `GET /api/v1/metadata/covers/search?q=<title>&platform=<abbr>`: Searches Google/IMDb, Libretro Boxart CDN, Wikipedia (`ES`/`EN`), Steam Store Search, and optional RAWG concurrently.
 - `POST /api/v1/metadata/covers/resolve-batch`: Concurrently resolves and caches covers for a batch of `gameIds`.
+- `POST /api/v1/metadata/covers/refresh-disk-cache`: Clears local cached files on disk without removing `coverUrl` links so images re-download cleanly.
 - `DELETE /api/v1/metadata/covers/clear-all`: Clears all auto-cached covers from the database and disk.
 
 ---
@@ -243,10 +272,11 @@ Deletes a backlog/playthrough record.
 ## Offline Sync Engine ([sync.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/sync.ts))
 
 ### `GET /api/v1/sync/snapshot`
-Returns a complete point-in-time snapshot of the user's resolved `catalogGames`, `lookups`, and `collection` (all 9 categories + `wishlist`) so the PWA can populate `Dexie.js` (IndexedDB) for 100% offline usage.
+Returns a complete point-in-time snapshot of the user's resolved `catalogGames`, `lookups`, `collection` (all 9 categories + `wishlist`), `playlogs`, `wantedGames`, and `hallOfFame` so the PWA can populate `Dexie.js` (IndexedDB) for 100% offline usage. Supports `ETag` / `If-None-Match` (`304 Not Modified`).
 
 ### `POST /api/v1/sync/push`
-Processes an array of offline mutations queued while the device had no reception. Uses `clientMutationId` recorded in `processed_mutations` to guarantee idempotency across retries.
+Processes an array of offline mutations queued while the device had no reception. Uses `clientMutationId` recorded in `processed_mutations` to guarantee idempotency across retries, and resolves temporary negative IDs for newly created offline games, catalog entities, collection entries, and Hall of Fame items.
+- **Supported `action` values**: `CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `CREATE_WISHLIST_ITEM`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`.
 - **Request Body (`SyncPushBatchSchema`)**:
   ```json
   {

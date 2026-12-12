@@ -17,14 +17,14 @@ All 20 tables from `Videojuegos.accdb` are mapped 1:1 into strongly-typed Postgr
 | `Generos` | 75 | `genres` | Shared | `Abreviatura` -> `code`; `Nombre` -> `name_es`; seeded English translation -> `name_en` |
 | `Estado` | 7 | `conditions` | Shared | Bilingual `name_es` / `name_en` + numeric `grade_order` (`1` = Nuevo precintado .. `7` = Muy mal) |
 | `Mercado` | 9 | `markets` | Shared | `code` (`PAL-ESP`, `PAL-UK`, `USA`, `JP`, etc.) + bilingual `name_es` / `name_en` + `region_group` |
-| `Tienda` | 53 | `stores` | Shared + User | Cleans `#http://...#` URLs |
+| `Tienda` | 53 | `stores` | Shared + User | Cleans `#http://...#` URLs; adds `is_digital` flag for digital marketplace filtering |
 | `Serie` | 337 | `series` | Shared + User | Adds `localized_names` (`JSONB`) |
 | `Videojuego` | 2,565 | `games` | Shared + User | Adds `localized_titles` (`JSONB`), splits `Lanzamiento` into `release_date_jp`, `release_date_us`, `release_date_eu`, maps `Diminutivo` -> `short_code` |
 | *(New)* | 0 | `user_game_overrides` | Per-User | Unique `(user_id, game_id)` override row for custom titles, short codes, genres, series, cover URLs, and regional launch dates |
 | *(New)* | 0 | `catalog_barcodes` | Shared | Global EAN/UPC -> `(game_id, platform_id, market_id)` registry |
 | `TiposFiguraNFC` | 3 | `nfc_figure_types` | Shared | Amiibo, Disney Infinity, LEGO Dimensions |
 | `SerieFiguraNFC` | 31 | `nfc_figure_series` | Shared | Linked to `nfc_figure_types` and `companies` |
-| `EntradaVideojuego` | 4,027 | `game_entries` | Per-User | Maps `EdicionEspecial` -> `is_special_edition` (Collector's Edition), `Familia` -> `is_family_shared` (`196` rows) |
+| `EntradaVideojuego` | 4,027 | `game_entries` | Per-User | Maps `EdicionEspecial` -> `is_special_edition` (Collector's Edition), `Familia` -> `is_family_shared` (`196` rows); adds `ownership_type` (`physical`/`digital`/`subscription`) and `image_url` |
 | `EntradaPlataforma` | 176 | `platform_entries` | Per-User | Hardware console units owned |
 | `Mandos` | 229 | `controller_entries` | Per-User | Maps `Incluido con consola` -> `included_with_console` |
 | `Accesorios` | 84 | `accessory_entries` | Per-User | Maps `Incluido con consola` -> `included_with_console` |
@@ -33,8 +33,10 @@ All 20 tables from `Videojuegos.accdb` are mapped 1:1 into strongly-typed Postgr
 | `Steelbooks` | 86 | `steelbook_entries` | Per-User | Maps `ConJuego` -> `included_with_game` |
 | `Guia` | 99 | `guide_entries` | Per-User | Maps `Idioma` -> `language_raw` + normalized ISO `language_code` (`es`, `en`, etc.) |
 | `Libro de Arte` | 83 | `artbook_entries` | Per-User | Maps `Título` -> `title`, `Juego` -> `game_id` |
-| *(New)* | 0 | `wishlist_items` | Per-User | In-store wanted list with `target_price` and `priority` |
-| *(New)* | 0 | `game_playlogs` | Per-User | Backlog & playthrough tracker (`status`, `started_date`, `finished_date`, `hours_played`, `score` `0.0–10.0`, `comments`) |
+| *(New)* | 0 | `wishlist_items` | Per-User | In-store wanted list with `target_price`, `priority`, and `image_url` |
+| *(New)* | 0 | `wanted_games` | Per-User | Searched/wanted games tracker (`name`, `platform_id`, `max_price`, `game_id`, `added_date`) |
+| *(New)* | 0 | `game_playlogs` | Per-User | Backlog & playthrough tracker (`status`, `added_date`, `started_date`, `finished_date`, `hours_played`, `score` `0.0–10.0`, `comments`, `sort_order`) |
+| *(New)* | 0 | `hall_of_fame` | Per-User | Curated Hall of Fame showcase referencing `game_entries(id)` (`ON DELETE CASCADE`) with `reason` and `sort_order` |
 | *(New)* | 0 | `processed_mutations` | Per-User | Idempotency log (`client_mutation_id`) for offline mutation sync |
 
 ---

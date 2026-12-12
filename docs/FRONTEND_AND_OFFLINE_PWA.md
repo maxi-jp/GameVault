@@ -12,8 +12,8 @@ To ensure the app works reliably inside physical stores with poor or zero cellul
 
 1. `catalogGames`: Caches all 2,565+ catalog games with resolved per-user overrides and localized titles (`es`, `en`, `ja`).
 2. `gameEntries`: Caches all 4,027+ owned video game copies.
-3. `lookupBundles`: Caches a single `'current'` bundle containing all `platforms`, `genres`, `conditions`, `markets`, `stores`, `series`, `companies`, `developers`, `nfcFigureTypes`, `nfcFigureSeries`, `barcodes`, `ancillaryCountsByGame` (counts of owned steelbooks, guides, artbooks, and NFC figures per game), and `wishlistGameIds`.
-4. `mutationQueue`: Stores pending offline writes (`CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `CREATE_WISHLIST_ITEM`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`) keyed by a unique `clientMutationId`.
+3. `lookupBundles`: Caches a single `'current'` bundle containing all `platforms`, `genres`, `conditions`, `markets`, `stores`, `series`, `companies`, `developers`, `nfcFigureTypes`, `nfcFigureSeries`, `barcodes`, `playlogs`, `wantedGames`, `hallOfFame`, `otherCategories`, `ancillaryCountsByGame` (counts of owned steelbooks, guides, artbooks, and NFC figures per game), and `wishlistGameIds`.
+4. `mutationQueue`: Stores pending offline writes (`CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `CREATE_WISHLIST_ITEM`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`) keyed by a unique `clientMutationId`.
 
 ### Sync Lifecycle
 - On startup (and whenever the browser fires the `window.onLine` event or the user clicks the top-bar sync badge), `syncSnapshotFromServer(locale)` first flushes any pending entries in `mutationQueue` via `POST /api/v1/sync/push`, then downloads a fresh snapshot from `GET /api/v1/sync/snapshot` and populates IndexedDB inside a single atomic read-write transaction.
@@ -21,9 +21,13 @@ To ensure the app works reliably inside physical stores with poor or zero cellul
 
 ---
 
-## 2. Category-Tailored Collection Explorer & Instant Sorting
+## 2. Modular App Architecture, Routing & Tab Views
 
-File: [apps/web/src/App.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/App.tsx)
+Files:
+- [apps/web/src/context/AppDataContext.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/context/AppDataContext.tsx) — Global offline-first state, sync triggers, `localStorage`-persisted `AppOptions`, badge renderers, and modal openers.
+- [apps/web/src/hooks/useHashRoute.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/hooks/useHashRoute.ts) — Hash-based tab & filter routing (`#/quick-check`, `#/collection`, `#/backlog`, `#/hall-of-fame`, `#/wanted`, `#/database`, `#/analytics`, `#/public`).
+- [apps/web/src/App.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/App.tsx) — App shell, lazy-loaded tab views, modal mounting, and mobile hardware back-button (`popstate`) modal closing.
+- [apps/web/src/tabs/](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/tabs) — `StoreTab.tsx`, `ExplorerTab.tsx`, `BacklogTab.tsx`, `HallOfFameTab.tsx`, `WantedTab.tsx`, `CatalogTab.tsx`, `AnalyticsTab.tsx`, `PublicTab.tsx`.
 
 ### Category-Specific Table Schemas
 Each category in the **Collection** tab displays only the columns that exist in its corresponding Access table:
@@ -42,8 +46,11 @@ Each category in the **Collection** tab displays only the columns that exist in 
 - The **Condition (`Estado`)** column sorts by semantic grade (`gradeOrder` `1..7`: *Nuevo (precintado)* -> *Muy mal*) rather than alphabetically.
 - Client-side pagination (`25 / 50 / 100` rows per page, default `50`) keeps DOM rendering instantaneous (`<5ms`).
 
-### Backlog & Playthrough Tracker (`Backlog y Jugados` / `Backlog & Played`)
-- Dedicated tab and modal ([PlaylogFormModal.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/components/PlaylogFormModal.tsx)) for tracking playthroughs across 6 statuses (`to_play`, `playing`, `completed`, `mastered`, `on_hold`, `dropped`), with start/finish dates, platform played on, hours played, `0.0–10.0` score (`0.5` step), and personal review comments.
+### Backlog, Hall of Fame & Wanted Views
+- **Backlog & Playthrough Tracker** ([BacklogTab.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/tabs/BacklogTab.tsx), [PlaylogFormModal.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/components/PlaylogFormModal.tsx)): Tracks playthroughs across 6 statuses (`to_play`, `playing`, `completed`, `mastered`, `on_hold`, `dropped`), with `addedDate`, start/finish dates, platform played on, hours played, `0.0–10.0` score (`0.5` step), manual priority ordering, and personal review comments.
+- **Hall of Fame** ([HallOfFameTab.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/tabs/HallOfFameTab.tsx), [HallOfFameFormModal.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/components/HallOfFameFormModal.tsx)): Curated Top 3 Podium and Honor Roll gallery linked to specific owned `game_entries`, featuring blurred cover/copy backgrounds, manual ranking, personal quotes, and copy metadata.
+- **Options & Backups** ([OptionsModal.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/components/OptionsModal.tsx), [export.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/utils/export.ts)): Configurable visible tabs, sub-tabs, form defaults, DB ID visibility, catalog delete guard, cover cache maintenance, and one-click JSON / CSV / tab-separated physical-games CSV exports.
+- **DB -> Video Games Expandable Copies** ([CatalogTab.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/tabs/CatalogTab.tsx)): Expandable rows on the catalog games table revealing owned copies in-memory with zero extra DB queries, plus Duplicate and Edit actions.
 
 ---
 

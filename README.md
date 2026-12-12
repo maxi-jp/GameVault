@@ -18,19 +18,24 @@ Built specifically for collectors both **at home on desktop** and **on the go in
     - **Family / Household Copy (`Familia`)** (Blue)
     - **On Wishlist** (Purple)
     - **Not in Collection** (Neutral)
-  - Displays owned ancillary items linked to that game (*Steelbooks*, *Strategy Guides*, *Artbooks*, *NFC Figures*).
+  - Displays owned ancillary items linked to that game (*Steelbooks*, *Strategy Guides*, *Artbooks*, *NFC Figures*), current backlog/playthrough status badge on the Trophy button, and quick **Hall of Fame (`Crown`)** induction.
   - **Hide Prices (Discreet Mode)** toggle to mask all euro values when showing your phone screen in a store.
   - **Include Family (`Familia`)** toggle to include or exclude family-shared items from searches and totals.
+- **Hall of Fame (`Salón de la Fama` / `Hall of Fame`)**:
+  - Dedicated showcase linked to specific owned copies (`game_entries.id`) with a **Top 3 Podium** and **Honor Roll Gallery**, manual ordering (`#1`, up, down), blurred cover/copy photo backgrounds, backlog scores, personal quotes (`reason`), and full copy metadata (platform, `CE`, condition, region, store, purchase date, price, notes).
 - **Backlog & Playthrough Tracker (`Backlog y Jugados` / `Backlog & Played`)**:
   - Tracks games across 6 color-coded statuses: **Pendiente (`To Play`)**, **Jugando (`Playing`)**, **Completado (`Completed`)**, **★ Al 100% / Platino (`100% / Mastered`)**, **Pausado (`On Hold`)**, and **Abandonado (`Dropped`)**.
-  - Records **Platform played on**, **Started On (`Empezado el`)**, **Finished On (`Terminado el`)**, **Hours Played (`Horas`)**, **Score (`0.0–10.0` with `0.5` steps)**, and a free-text **Comments / Review** section.
+  - Records **Added On (`Añadido el`)**, **Platform played on**, **Started On (`Empezado el`)**, **Finished On (`Terminado el`)**, **Hours Played (`Horas`)**, **Score (`0.0–10.0` with `0.5` steps)**, manual priority ordering, and a free-text **Comments / Review** section.
   - Supports multiple playthroughs per game and live summary metrics (**Total Hours Played** and **Average Score**).
-- **Multi-Source Automatic Cover Art & Local Resized Cache (`sharp`)**:
-  - Zero-key multi-source cover resolver querying **Libretro Boxart CDN**, **Wikipedia (`ES` & `EN` with `pilicense=any`)**, and **Steam Store Search** (plus optional **RAWG** / **IGDB**) with strict title verification.
-  - Automatically caps remote image downloads at **5 MB** and resizes/compresses every cached cover to **`400 × 560 px` JPEG (`82%` quality, ~15–35 KB)** stored on disk as `apps/api/data/covers/game-<id>-<urlhash>.jpg` with 7-day browser caching (`ETag` + `Cache-Control`).
+- **Wanted List (`Buscados` / `Wanted`)**:
+  - Dedicated tracker (`wanted_games`) for games you are actively hunting, with platform, max target budget, added date, and one-click conversion into a collection purchase.
+- **Multi-Source Cover Art, WebP Disk Cache & Camera/File Upload (`sharp`)**:
+  - Multi-source cover resolver querying **Google / IMDb**, **Libretro Boxart CDN**, **Wikipedia (`ES` & `EN`)**, and **Steam Store Search** (plus optional **RAWG** / **IGDB**) with client-side fallback when the API is unreachable offline.
+  - Automatically resizes/compresses cached game covers and uploaded collection item photos to **WebP** (`apps/api/data/covers/game-<id>-<urlhash>.webp`, `item-<cat>-<id>-<urlhash>.webp`, and `uploaded-<hash>.webp`) with 7-day browser caching (`ETag` + `Cache-Control`).
+  - Client-side **Wikipedia Metadata Auto-Fill** (`wikipediaLookup.ts`) in the catalog game form to populate English/Spanish/Japanese titles, regional release dates, platform (`multi` or single), series, developer, and publisher.
 - **All 9 Collection Categories + Wishlist**:
-  - Dedicated relational tables and tailored UI columns matching the exact schema of each legacy Access table:
-    1. **Video Games (`EntradaVideojuego` — 4,027 records)** — includes `Platform`, `Market / Region`, `Collector's Edition` (`EdicionEspecial`), `Purchase Date`, `Store`, `Condition`, `Price`, `Family Shared`, and `Notes`.
+  - Dedicated relational tables and tailored UI columns matching the exact schema of each legacy Access table, plus **Physical / Digital / Subscription** formats and **Digital Marketplace** filtering (`stores.is_digital`):
+    1. **Video Games (`EntradaVideojuego` — 4,027 records)** — includes `Platform`, `Format` (`Physical` / `Digital` / `Subscription`), `Market / Region`, `Collector's Edition` (`EdicionEspecial`), `Purchase Date`, `Store`, `Condition`, `Price`, `Family Shared`, `Notes`, and custom item image.
     2. **Consoles (`EntradaPlataforma` — 176 records)**
     3. **Controllers (`Mandos` — 229 records)** — includes `Included with Console`
     4. **Accessories (`Accesorios` — 84 records)** — includes `Included with Console`
@@ -46,14 +51,15 @@ Built specifically for collectors both **at home on desktop** and **on the go in
   - **Region (`Mercado`) Flag Gradients** (`PAL-ESP` Spanish flag gradient, `PAL-UK` Union Jack, `USA` Stars & Stripes, `JP` Rising Sun, `PAL-FR`, `PAL-IT`, `PAL-DE`, `PAL-otro`, `Asia`).
   - **Semantic Condition (`Estado`) Badges** from `1: Nuevo (precintado)` (teal-emerald) to `7: Muy mal` (dark crimson).
 - **Hybrid Shared Catalog + Per-User Overrides & Split Regional Launch Dates**:
-  - Shared base catalog (`2,565` games, `38` platforms, `337` series, `292` developers, `63` companies, `75` bilingual genres, `53` stores, `3` NFC types, `31` NFC series) with full creation and inline row editing.
+  - Shared base catalog (`2,565` games, `38` platforms, `337` series, `292` developers, `63` companies, `75` bilingual genres, `53` stores, `3` NFC types, `31` NFC series) with full creation, inline row editing, optional delete guard, and **expandable collection copy sub-rows** in **DB -> Video Games**.
   - **Three Regional Launch Dates** (`releaseDateJp`, `releaseDateUs`, `releaseDateEu`) on both **Platforms** and **Games**.
   - Per-user override layer (`user_game_overrides`) allowing any user to customize titles, localized names, short codes, cover art, or regional launch dates without mutating other users' catalog view.
 - **Full Bilingual Support (`ES` / `EN`)**:
   - Instant UI language switching (`react-i18next`), bilingual lookup tables (`Estado`, `Mercado`, `Generos`), localized game titles (`localizedTitles: { es, en, ja, aliases }`), and locale-aware form field ordering (`ES`: Spanish -> English -> Japanese & EU -> USA -> JP; `EN`: English -> Spanish -> Japanese & USA -> EU -> JP).
-- **Spending Analytics & Public Read-Only Profile**:
-  - Yearly and category-level spending breakdowns (`2011`–`2026+`) replacing legacy Access queries.
-  - Public collection showcase (`/u/:username`) that automatically strips purchase prices, stores, and private notes at the API boundary.
+- **Options, Backups & Spending Analytics**:
+  - **Options Modal**: Customize language, default landing tab, visible navigation tabs, visible Collection & DB sub-tabs, header button visibility, new-entry defaults (default store/region/date format), subtle DB ID labels, catalog delete toggle, **JSON / CSV / Tab-Separated Physical Games CSV** backups, and **Cover Cache Maintenance** (`Search missing covers` / `Refresh disk cache`).
+  - **Spending Analytics**: Yearly, monthly, platform, store, and category-level spending breakdowns (`2011`–`2026+`) replacing legacy Access queries.
+  - **Public Read-Only Profile**: Public collection showcase (`/u/:username`) that automatically strips purchase prices, stores, and private notes at the API boundary.
 
 ---
 
@@ -92,32 +98,37 @@ videogames_db/
     ├── api/                          # @videogames-db/api (Fastify + Drizzle ORM)
     │   ├── src/
     │   │   ├── db/
-    │   │   │   ├── schema.ts         # 23 PostgreSQL table definitions
+    │   │   │   ├── schema.ts         # 25 PostgreSQL table definitions
     │   │   │   └── client.ts         # Dual PGlite / PostgreSQL connection factory
     │   │   ├── routes/
     │   │   │   ├── auth.ts           # Multi-user registration, login & preferences
-    │   │   │   ├── catalog.ts        # Hybrid catalog, overrides & lookup CRUD/PATCH
-    │   │   │   ├── collection.ts     # 9 categories + wishlist CRUD, sorting & store check
-    │   │   │   ├── analytics.ts      # Yearly, platform, store & category spending stats
+    │   │   │   ├── catalog.ts        # Hybrid catalog, overrides & lookup CRUD/PATCH/DELETE
+    │   │   │   ├── collection.ts     # 9 categories + wishlist, playlogs & hall-of-fame
+    │   │   │   ├── wanted.ts         # Wanted/searched games CRUD
+    │   │   │   ├── analytics.ts      # Yearly, monthly, platform, store & category stats
     │   │   │   ├── sync.ts           # Offline snapshot pull & idempotent mutation push
-    │   │   │   ├── metadata.ts       # Shared barcode registry & IGDB Twitch OAuth proxy
+    │   │   │   ├── metadata.ts       # WebP cover cache, uploads, barcodes & IGDB proxy
     │   │   │   └── public.ts         # Price-stripped public profile endpoint
     │   │   ├── scripts/
-    │   │   │   └── import-access.ts  # Idempotent PostgreSQL seeder from Access JSON export
+    │   │   │   ├── import-access.ts  # Idempotent PostgreSQL seeder from Access JSON export
+    │   │   │   └── export-to-access.ts # Reverse sync exporter (App -> Access JSON)
     │   │   ├── server.ts             # Fastify app builder
     │   │   └── index.ts              # HTTP server entrypoint (default port 3001)
     │   └── test/
     │       └── api.test.ts           # Vitest integration & migration verification suite
     └── web/                          # @videogames-db/web (React 19 + Vite PWA)
         └── src/
+            ├── context/AppDataContext.tsx # Global offline-first state, sync & modal triggers
             ├── db/offline-db.ts      # Dexie.js IndexedDB schema & sync queue manager
+            ├── hooks/useHashRoute.ts # Hash-based tab & filter routing
             ├── i18n/index.ts         # Complete ES & EN translation dictionaries
-            ├── utils/badges.ts       # Platform hardware, region flag & condition styles
-            ├── components/
-            │   ├── BarcodeScannerModal.tsx
-            │   ├── CollectionItemFormModal.tsx
-            │   └── CatalogEntityEditModal.tsx
-            └── App.tsx               # Main mobile-first application & 5-tab navigation
+            ├── utils/
+            │   ├── badges.ts         # Platform hardware, region flag & condition styles
+            │   ├── export.ts         # JSON, CSV & tab-separated physical-games CSV exports
+            │   └── wikipediaLookup.ts # Client-side ES/EN Wikipedia metadata extractor
+            ├── components/           # Modals (Collection/Catalog, Playlog, Wanted, Hall of Fame, Options, Scanner)
+            ├── tabs/                 # Lazy-loaded tab views (Store, Explorer, Backlog, HallOfFame, Wanted, Catalog, Analytics, Public)
+            └── App.tsx               # App shell, navigation & modal history/back-button handling
 ```
 
 ---
@@ -212,5 +223,5 @@ For production deployment or external IGDB metadata enrichment, you can configur
 
 For deep-dive architectural references and maintenance guides, see:
 - **[API Contracts & Endpoint Reference](file:///c:/Users/mmira/Dev/videogames_db/docs/API_CONTRACTS.md)** — Complete REST API documentation (`/api/v1/*`), query parameters, and payload schemas.
-- **[Database Schema & Access Migration Guide](file:///c:/Users/mmira/Dev/videogames_db/docs/DATABASE_AND_MIGRATION.md)** — Full 23-table PostgreSQL schema, ER relationships, Access `.accdb` table mapping, and hybrid catalog override design.
+- **[Database Schema & Access Migration Guide](file:///c:/Users/mmira/Dev/videogames_db/docs/DATABASE_AND_MIGRATION.md)** — Full 25-table PostgreSQL schema, Access `.accdb` table mapping, reverse sync, and hybrid catalog override design.
 - **[Frontend PWA, Offline Sync & Styling Guide](file:///c:/Users/mmira/Dev/videogames_db/docs/FRONTEND_AND_OFFLINE_PWA.md)** — IndexedDB (`Dexie.js`) offline synchronization lifecycle, bilingual i18n architecture, and official platform/region/condition badge color palettes.
