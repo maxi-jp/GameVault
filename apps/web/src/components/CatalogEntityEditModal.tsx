@@ -107,18 +107,18 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     payload: Record<string, any>,
     existingId?: number
-  ) => {
+  ): Promise<number> => {
+    const nextId =
+      existingId && existingId > 0
+        ? existingId
+        : -Math.floor(Math.random() * 1_000_000);
     const bundle = await offlineDb.lookupBundles.get('current');
-    if (!bundle) return;
+    if (!bundle) return nextId;
 
     const upsertById = <T extends { id: number }>(
       list: T[],
       buildItem: (id: number) => T
     ): T[] => {
-      const nextId =
-        existingId && existingId > 0
-          ? existingId
-          : -Math.floor(Math.random() * 1_000_000);
       const item = buildItem(nextId);
       return existingId && existingId > 0
         ? list.map((x) => (x.id === existingId ? item : x))
@@ -184,6 +184,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
       }));
     }
     await offlineDb.lookupBundles.put(bundle);
+    return nextId;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -229,7 +230,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         payload.nameEn = nameEn.trim();
       }
 
-      await applyOptimisticLocalUpdate(entityType, payload, entity?.id);
+      const localId = await applyOptimisticLocalUpdate(entityType, payload, entity?.id);
 
       const url = isCreateMode
         ? baseEndpoints[entityType]
@@ -239,6 +240,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType,
           id: isCreateMode ? null : entity.id,
+          ...(isCreateMode ? { tempId: localId } : {}),
           data: payload,
         });
       } else {
@@ -254,6 +256,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
           await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
             entityType,
             id: isCreateMode ? null : entity.id,
+            ...(isCreateMode ? { tempId: localId } : {}),
             data: payload,
           });
         }

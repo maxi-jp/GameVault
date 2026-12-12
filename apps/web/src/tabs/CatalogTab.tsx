@@ -211,10 +211,13 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
   const handleQuickAddCatalogEntity = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const applyLocalQuickAdd = async (subTab: CatalogSubTab, data: Record<string, unknown>) => {
-      const bundle = await offlineDb.lookupBundles.get('current');
-      if (!bundle) return;
+    const applyLocalQuickAdd = async (
+      subTab: CatalogSubTab,
+      data: Record<string, unknown>
+    ): Promise<number> => {
       const tempId = -Math.floor(Math.random() * 1_000_000);
+      const bundle = await offlineDb.lookupBundles.get('current');
+      if (!bundle) return tempId;
       const nextBundle = { ...bundle };
       if (subTab === 'genres') {
         nextBundle.genres = [...bundle.genres, { id: tempId, ...(data as { code: string; nameEs: string; nameEn: string }) }];
@@ -233,6 +236,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       }
       await offlineDb.lookupBundles.put(nextBundle);
       setLookups(nextBundle);
+      return tempId;
     };
 
     if (catalogSubTab === 'genres') {
@@ -244,11 +248,12 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         nameEs: newCatalogName.trim(),
         nameEn: newCatalogNameEn.trim(),
       };
-      await applyLocalQuickAdd('genres', genrePayload);
+      const tempId = await applyLocalQuickAdd('genres', genrePayload);
       if (!navigator.onLine) {
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType: 'genres',
           id: null,
+          tempId,
           data: genrePayload,
         });
       } else {
@@ -265,6 +270,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
           await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
             entityType: 'genres',
             id: null,
+            tempId,
             data: genrePayload,
           });
         }
@@ -294,11 +300,12 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       developerId: newCatalogDeveloperId ? Number(newCatalogDeveloperId) : null,
       typeId: newCatalogNfcTypeId ? Number(newCatalogNfcTypeId) : null,
     };
-    await applyLocalQuickAdd(catalogSubTab, entityPayload);
+    const tempId = await applyLocalQuickAdd(catalogSubTab, entityPayload);
     if (!navigator.onLine) {
       await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
         entityType: catalogSubTab,
         id: null,
+        tempId,
         data: entityPayload,
       });
     } else {
@@ -315,6 +322,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType: catalogSubTab,
           id: null,
+          tempId,
           data: entityPayload,
         });
       }

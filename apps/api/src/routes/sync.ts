@@ -141,7 +141,18 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const db = await getDb();
     const appliedIds: string[] = [];
     const tempGameIdMap = new Map<number, number>();
+    const tempEntityIdMap = new Map<string, number>();
     const resolveGameId = (rawId: number) => tempGameIdMap.get(rawId) ?? rawId;
+    const resolveEntityId = (
+      entityType: string,
+      rawId: number | null | undefined
+    ): number | null => {
+      if (rawId === null || rawId === undefined) return null;
+      const num = Number(rawId);
+      if (!Number.isFinite(num) || num === 0) return null;
+      if (num > 0) return num;
+      return tempEntityIdMap.get(`${entityType}:${num}`) ?? null;
+    };
 
     for (const mutation of parsed.data.mutations) {
       const [claimed] = await db
@@ -169,14 +180,14 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 title: d.title,
                 localizedTitles: d.localizedTitles,
                 shortCode: d.shortCode ?? null,
-                originalPlatformId: d.originalPlatformId ?? null,
-                genreId: d.genreId ?? null,
+                originalPlatformId: resolveEntityId('platforms', d.originalPlatformId),
+                genreId: resolveEntityId('genres', d.genreId),
                 releaseDateJp: d.releaseDateJp ?? null,
                 releaseDateUs: d.releaseDateUs ?? null,
                 releaseDateEu: d.releaseDateEu ?? null,
-                companyId: d.companyId ?? null,
-                developerId: d.developerId ?? null,
-                seriesId: d.seriesId ?? null,
+                companyId: resolveEntityId('companies', d.companyId),
+                developerId: resolveEntityId('developers', d.developerId),
+                seriesId: resolveEntityId('series', d.seriesId),
                 coverUrl: d.coverUrl ?? null,
                 isPrivate: d.isPrivate ?? false,
                 createdByUserId: jwtUser.id,
@@ -262,13 +273,24 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 coverUrl: d.coverUrl !== undefined ? d.coverUrl : existingOverride[0].coverUrl,
                 originalPlatformId:
                   d.originalPlatformId !== undefined
-                    ? d.originalPlatformId
+                    ? resolveEntityId('platforms', d.originalPlatformId)
                     : existingOverride[0].originalPlatformId,
-                genreId: d.genreId !== undefined ? d.genreId : existingOverride[0].genreId,
-                seriesId: d.seriesId !== undefined ? d.seriesId : existingOverride[0].seriesId,
-                companyId: d.companyId !== undefined ? d.companyId : existingOverride[0].companyId,
+                genreId:
+                  d.genreId !== undefined
+                    ? resolveEntityId('genres', d.genreId)
+                    : existingOverride[0].genreId,
+                seriesId:
+                  d.seriesId !== undefined
+                    ? resolveEntityId('series', d.seriesId)
+                    : existingOverride[0].seriesId,
+                companyId:
+                  d.companyId !== undefined
+                    ? resolveEntityId('companies', d.companyId)
+                    : existingOverride[0].companyId,
                 developerId:
-                  d.developerId !== undefined ? d.developerId : existingOverride[0].developerId,
+                  d.developerId !== undefined
+                    ? resolveEntityId('developers', d.developerId)
+                    : existingOverride[0].developerId,
                 releaseDateJp:
                   d.releaseDateJp !== undefined
                     ? d.releaseDateJp
@@ -292,11 +314,11 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               localizedTitles: d.localizedTitles ?? null,
               shortCode: d.shortCode ?? null,
               coverUrl: d.coverUrl ?? null,
-              originalPlatformId: d.originalPlatformId ?? null,
-              genreId: d.genreId ?? null,
-              seriesId: d.seriesId ?? null,
-              companyId: d.companyId ?? null,
-              developerId: d.developerId ?? null,
+              originalPlatformId: resolveEntityId('platforms', d.originalPlatformId),
+              genreId: resolveEntityId('genres', d.genreId),
+              seriesId: resolveEntityId('series', d.seriesId),
+              companyId: resolveEntityId('companies', d.companyId),
+              developerId: resolveEntityId('developers', d.developerId),
               releaseDateJp: d.releaseDateJp ?? null,
               releaseDateUs: d.releaseDateUs ?? null,
               releaseDateEu: d.releaseDateEu ?? null,
@@ -555,10 +577,29 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         };
         const tbl = catTableMap[entityType];
         if (tbl) {
+          const resolvedData = { ...p };
+          if ('companyId' in resolvedData) {
+            resolvedData.companyId = resolveEntityId('companies', resolvedData.companyId);
+          }
+          if ('developerId' in resolvedData) {
+            resolvedData.developerId = resolveEntityId('developers', resolvedData.developerId);
+          }
+          if ('typeId' in resolvedData) {
+            resolvedData.typeId = resolveEntityId('nfcTypes', resolvedData.typeId);
+          }
           if (entityId > 0) {
-            await db.update(tbl).set(p).where(eq(tbl.id, entityId));
+            await db.update(tbl).set(resolvedData).where(eq(tbl.id, entityId));
           } else {
-            await db.insert(tbl).values(p);
+            const [inserted] = await db
+              .insert(tbl)
+              .values(resolvedData)
+              .returning({ id: tbl.id });
+            if (inserted && mutation.payload.tempId) {
+              tempEntityIdMap.set(
+                `${entityType}:${Number(mutation.payload.tempId)}`,
+                inserted.id
+              );
+            }
           }
         }
       } else if (mutation.action === 'DELETE_WANTED_GAME') {
