@@ -357,6 +357,11 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
 
   const subTabs = allSubTabs.filter((st) => appOptions.visibleCatalogSubTabs[st.id]);
 
+  const renderDbId = (id: number) =>
+    appOptions.showDbIds ? (
+      <span className="ml-1.5 font-mono text-[10px] font-normal text-slate-500">#{id}</span>
+    ) : null;
+
   useEffect(() => {
     if (subTabs.length > 0 && !appOptions.visibleCatalogSubTabs[catalogSubTab]) {
       selectSubTab(subTabs[0].id);
@@ -841,7 +846,10 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                       <td className="px-4 py-2.5">
                         {renderPlatformBadge(plat.abbreviation, plat.name)}
                       </td>
-                      <td className="px-4 py-2.5 font-medium text-white">{plat.name}</td>
+                      <td className="px-4 py-2.5 font-medium text-white">
+                        {plat.name}
+                        {renderDbId(plat.id)}
+                      </td>
                       <td className="px-4 py-2.5 text-slate-300">
                         {plat.companyId ? compMap.get(plat.companyId)?.name ?? '—' : '—'}
                       </td>
@@ -908,7 +916,10 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                 <tbody className="divide-y divide-slate-800/60">
                   {list.map((st) => (
                     <tr key={st.id} className="hover:bg-slate-800/40">
-                      <td className="px-4 py-2.5 font-medium text-white">{st.name}</td>
+                      <td className="px-4 py-2.5 font-medium text-white">
+                        {st.name}
+                        {renderDbId(st.id)}
+                      </td>
                       <td className="px-4 py-2.5">
                         {st.websiteUrl ? (
                           <a
@@ -981,6 +992,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                         <span className="rounded border border-purple-500/30 bg-purple-500/15 px-2.5 py-0.5 font-semibold text-purple-300">
                           {nt.name}
                         </span>
+                        {renderDbId(nt.id)}
                       </td>
                       <td className="px-4 py-2.5 text-slate-300">
                         {nt.companyId ? compMap.get(nt.companyId)?.name ?? '—' : '—'}
@@ -1047,7 +1059,10 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                 <tbody className="divide-y divide-slate-800/60">
                   {list.map((ns) => (
                     <tr key={ns.id} className="hover:bg-slate-800/40">
-                      <td className="px-4 py-2.5 font-medium text-white">{ns.name}</td>
+                      <td className="px-4 py-2.5 font-medium text-white">
+                        {ns.name}
+                        {renderDbId(ns.id)}
+                      </td>
                       <td className="px-4 py-2.5">
                         {ns.typeId && nfcTypeMap.get(ns.typeId) ? (
                           <span className="rounded border border-purple-500/30 bg-purple-500/15 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
@@ -1113,7 +1128,10 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                   <tbody className="divide-y divide-slate-800/60">
                     {paginated.map((s) => (
                       <tr key={s.id} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-2.5 font-medium text-white">{s.name}</td>
+                        <td className="px-4 py-2.5 font-medium text-white">
+                          {s.name}
+                          {renderDbId(s.id)}
+                        </td>
                         <td className="px-4 py-2.5 text-slate-300">
                           {s.companyId ? compMap.get(s.companyId)?.name ?? '—' : '—'}
                         </td>
@@ -1186,7 +1204,10 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                   <tbody className="divide-y divide-slate-800/60">
                     {paginated.map((item) => (
                       <tr key={item.id} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-2.5 font-medium text-white">{item.name}</td>
+                        <td className="px-4 py-2.5 font-medium text-white">
+                          {item.name}
+                          {renderDbId(item.id)}
+                        </td>
                         <td className="px-4 py-2.5">
                           {item.websiteUrl ? (
                             <a
@@ -1264,7 +1285,10 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
                   {list.map((g) => (
                     <tr key={g.id} className="hover:bg-slate-800/40">
                       <td className="px-4 py-2.5 font-mono text-indigo-300">{g.code}</td>
-                      <td className="px-4 py-2.5 font-medium text-white">{g.nameEs}</td>
+                      <td className="px-4 py-2.5 font-medium text-white">
+                        {g.nameEs}
+                        {renderDbId(g.id)}
+                      </td>
                       <td className="px-4 py-2.5 text-slate-300">{g.nameEn}</td>
                       <td className="px-4 py-2.5 text-right">
                         <button
