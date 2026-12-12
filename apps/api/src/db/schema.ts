@@ -411,6 +411,28 @@ export const gamePlaylogs = pgTable(
   ]
 );
 
+// Hall of Fame (curated top collection games showcase)
+export const hallOfFame = pgTable(
+  'hall_of_fame',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    gameEntryId: integer('game_entry_id')
+      .notNull()
+      .references(() => gameEntries.id, { onDelete: 'cascade' }),
+    reason: text('reason'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_hall_of_fame_user_entry').on(table.userId, table.gameEntryId),
+    index('idx_hall_of_fame_user_order').on(table.userId, table.sortOrder),
+  ]
+);
+
 // Processed Offline Mutations Log (Idempotency guard for /api/v1/sync/push)
 export const processedMutations = pgTable('processed_mutations', {
   clientMutationId: text('client_mutation_id').primaryKey(),

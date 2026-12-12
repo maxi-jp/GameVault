@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit3, Copy, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { Plus, Edit3, Copy, Crown, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
+import type { CachedHallOfFameItem } from '../db/offline-db.js';
 import {
   useAppData,
   matchesOwnershipFilter,
@@ -56,6 +57,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     renderMarketBadge,
     scheduleVisibleCoverResolution,
     openCollectionModal,
+    openHallOfFameModal,
     setLightboxCover,
     explorerRefreshTick,
   } = useAppData();
@@ -73,6 +75,14 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
   const [explorerQuery, setExplorerQuery] = useState('');
   const [explorerPlatformId, setExplorerPlatformId] = useState<number | ''>('');
   const [onlyCollectorsEdition, setOnlyCollectorsEdition] = useState(false);
+
+  const hallOfFameByEntryId = useMemo(() => {
+    const map = new Map<number, CachedHallOfFameItem>();
+    for (const h of lookups?.hallOfFame ?? []) {
+      map.set(h.gameEntryId, h);
+    }
+    return map;
+  }, [lookups?.hallOfFame]);
   const [sortBy, setSortBy] = useState<ExplorerSortField>('purchaseDate');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [explorerPage, setExplorerPage] = useState(1);
@@ -923,6 +933,29 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center justify-end gap-1">
+                      {selectedCategory === 'games' && (
+                        <button
+                          type="button"
+                          title={
+                            hallOfFameByEntryId.has(item.id)
+                              ? t('hallOfFame.editEntry')
+                              : t('hallOfFame.addEntry')
+                          }
+                          onClick={() =>
+                            openHallOfFameModal({
+                              editingHallOfFame: hallOfFameByEntryId.get(item.id) ?? null,
+                              preselectedGameEntry: item,
+                            })
+                          }
+                          className={`rounded-lg border p-1 transition ${
+                            hallOfFameByEntryId.has(item.id)
+                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                              : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-amber-300'
+                          }`}
+                        >
+                          <Crown className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         title={t('fields.duplicate')}

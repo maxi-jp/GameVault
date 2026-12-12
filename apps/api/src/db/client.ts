@@ -366,6 +366,43 @@ ALTER TABLE game_playlogs ADD COLUMN IF NOT EXISTS added_date TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_game_playlogs_user_game ON game_playlogs(user_id, game_id);
 CREATE INDEX IF NOT EXISTS idx_game_playlogs_user_status ON game_playlogs(user_id, status);
+
+CREATE TABLE IF NOT EXISTS hall_of_fame (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_entry_id INTEGER NOT NULL REFERENCES game_entries(id) ON DELETE CASCADE,
+  reason TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  UNIQUE(user_id, game_entry_id)
+);
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'hall_of_fame' AND column_name = 'game_id'
+  ) THEN
+    ALTER TABLE hall_of_fame ADD COLUMN IF NOT EXISTS game_entry_id INTEGER REFERENCES game_entries(id) ON DELETE CASCADE;
+    UPDATE hall_of_fame h
+    SET game_entry_id = (
+      SELECT ge.id FROM game_entries ge
+      WHERE ge.user_id = h.user_id AND ge.game_id = h.game_id
+      ORDER BY (ge.platform_id = h.platform_id) DESC, ge.id ASC
+      LIMIT 1
+    )
+    WHERE h.game_entry_id IS NULL;
+    DELETE FROM hall_of_fame WHERE game_entry_id IS NULL;
+    ALTER TABLE hall_of_fame DROP CONSTRAINT IF EXISTS hall_of_fame_user_id_game_id_key;
+    ALTER TABLE hall_of_fame DROP COLUMN IF EXISTS game_id;
+    ALTER TABLE hall_of_fame DROP COLUMN IF EXISTS platform_id;
+    ALTER TABLE hall_of_fame ALTER COLUMN game_entry_id SET NOT NULL;
+  END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hall_of_fame_user_entry ON hall_of_fame(user_id, game_entry_id);
+CREATE INDEX IF NOT EXISTS idx_hall_of_fame_user_order ON hall_of_fame(user_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_platform_entries_user ON platform_entries(user_id);
 CREATE INDEX IF NOT EXISTS idx_controller_entries_user ON controller_entries(user_id);
 CREATE INDEX IF NOT EXISTS idx_accessory_entries_user ON accessory_entries(user_id);
