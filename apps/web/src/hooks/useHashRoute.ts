@@ -1,11 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
 
-export type ActiveTab = 'store' | 'explorer' | 'backlog' | 'wanted' | 'catalog' | 'analytics' | 'public';
+export type ActiveTab =
+  | 'store'
+  | 'explorer'
+  | 'backlog'
+  | 'hallOfFame'
+  | 'wanted'
+  | 'catalog'
+  | 'analytics'
+  | 'public';
 
 const TAB_TO_SLUG: Record<ActiveTab, string> = {
   store: 'quick-check',
   explorer: 'collection',
   backlog: 'backlog',
+  hallOfFame: 'hall-of-fame',
   wanted: 'wanted',
   catalog: 'db',
   analytics: 'analytics',
@@ -18,6 +27,8 @@ const SLUG_TO_TAB: Record<string, ActiveTab> = {
   collection: 'explorer',
   explorer: 'explorer',
   backlog: 'backlog',
+  'hall-of-fame': 'hallOfFame',
+  hallOfFame: 'hallOfFame',
   wanted: 'wanted',
   db: 'catalog',
   catalog: 'catalog',

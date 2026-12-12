@@ -175,7 +175,11 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
     setWikiStatusMsg(null);
     setPendingWikiData(null);
     if (editingItem && (editingItem.id || editingItem.__isDuplicate) && mode === 'collection-item') {
-      setGameId(editingItem.gameId ?? editingItem.game?.id ?? sortedCatalogGames[0]?.id ?? 1);
+      setGameId(
+        editingItem.gameId ??
+          editingItem.game?.id ??
+          (initialCategory === 'games' && !editingItem.id ? (sortedCatalogGames[0]?.id ?? 1) : '')
+      );
       setPlatformId(editingItem.platformId ?? editingItem.platform?.id ?? '');
       setPurchaseDate(editingItem.purchaseDate ?? '');
       setPrice(
@@ -650,6 +654,9 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
           imageUrl: imageUrl.trim() || null,
         };
         if (isEditingCollectionItem && editingItem?.id) {
+          if (!(editingItem.gameId || editingItem.game?.id) || !gameId) {
+            throw new Error('Refusing to overwrite game entry without a valid gameId');
+          }
           const entryId = Number(editingItem.id);
           await offlineDb.gameEntries.put({
             id: entryId,

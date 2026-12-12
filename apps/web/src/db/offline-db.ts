@@ -73,6 +73,15 @@ export interface CachedWantedGame {
   updatedAt?: string;
 }
 
+export interface CachedHallOfFameItem {
+  id: number;
+  gameEntryId: number;
+  reason: string | null;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface CachedLookupBundle {
   id: string;
   syncedAt: string;
@@ -94,6 +103,7 @@ export interface CachedLookupBundle {
   wishlistGameIds: number[];
   playlogs?: CachedGamePlaylog[];
   wantedGames?: CachedWantedGame[];
+  hallOfFame?: CachedHallOfFameItem[];
   // Cached raw items for all non-game categories so tab & category switching is 100% instant (0 network requests)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   otherCategories?: Record<string, any[]>;
@@ -206,6 +216,7 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
         wishlistGameIds,
         playlogs: data.collection.playlogs ?? [],
         wantedGames: data.collection.wantedGames ?? [],
+        hallOfFame: data.collection.hallOfFame ?? [],
         otherCategories: {
           platforms: data.collection.platforms ?? [],
           controllers: data.collection.controllers ?? [],
@@ -349,6 +360,47 @@ export async function queueOrExecuteMutation(
           wantedGames: [optimistic, ...prevWanted.filter((w) => w.id !== wantedId)],
         });
       }
+    }
+  } else if (action === 'UPSERT_HALL_OF_FAME' || action === 'DELETE_HALL_OF_FAME') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle) {
+      const prevHof = bundle.hallOfFame ?? [];
+      if (action === 'DELETE_HALL_OF_FAME') {
+        const delId = Number(payload.id);
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          hallOfFame: prevHof.filter((h) => h.id !== delId),
+        });
+      } else {
+        const hofId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+        const maxOrder = prevHof.reduce((m, h) => Math.max(m, h.sortOrder), -1);
+        const entryId = Number(payload.gameEntryId);
+        const existing = prevHof.find((h) => h.id === hofId || h.gameEntryId === entryId);
+        const optimistic: CachedHallOfFameItem = {
+          id: existing?.id ?? hofId,
+          gameEntryId: entryId,
+          reason: payload.reason ? String(payload.reason) : null,
+          sortOrder: existing?.sortOrder ?? maxOrder + 1,
+        };
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          hallOfFame: [
+            ...prevHof.filter(
+              (h) => h.id !== optimistic.id && h.gameEntryId !== optimistic.gameEntryId
+            ),
+            optimistic,
+          ].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
+        });
+      }
+    }
+  } else if (action === 'REORDER_HALL_OF_FAME') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle && Array.isArray(payload.orderedIds)) {
+      const orderMap = new Map((payload.orderedIds as number[]).map((id, idx) => [Number(id), idx]));
+      const nextHof = (bundle.hallOfFame ?? [])
+        .map((h) => (orderMap.has(h.id) ? { ...h, sortOrder: orderMap.get(h.id)! } : h))
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      await offlineDb.lookupBundles.put({ ...bundle, hallOfFame: nextHof });
     }
   } else if (action === 'UPSERT_COLLECTION_ITEM') {
     const bundle = await offlineDb.lookupBundles.get('current');

@@ -15,6 +15,7 @@ import {
   Users,
   Globe,
   Trophy,
+  Crown,
   Bookmark,
   Settings,
   X,
@@ -25,6 +26,7 @@ import { CollectionItemFormModal } from './components/CollectionItemFormModal.js
 import { CatalogEntityEditModal } from './components/CatalogEntityEditModal.js';
 import { PlaylogFormModal } from './components/PlaylogFormModal.js';
 import { WantedGameFormModal } from './components/WantedGameFormModal.js';
+import { HallOfFameFormModal } from './components/HallOfFameFormModal.js';
 import { OptionsModal } from './components/OptionsModal.js';
 import {
   offlineDb,
@@ -38,6 +40,9 @@ const ExplorerTab = lazy(() =>
 );
 const BacklogTab = lazy(() =>
   import('./tabs/BacklogTab.js').then((m) => ({ default: m.BacklogTab }))
+);
+const HallOfFameTab = lazy(() =>
+  import('./tabs/HallOfFameTab.js').then((m) => ({ default: m.HallOfFameTab }))
 );
 const WantedTab = lazy(() =>
   import('./tabs/WantedTab.js').then((m) => ({ default: m.WantedTab }))
@@ -101,6 +106,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     { id: 'store', label: t('nav.storeMode'), icon: Search },
     { id: 'explorer', label: t('nav.explorer'), icon: Layers },
     { id: 'backlog', label: t('nav.backlog'), icon: Trophy },
+    { id: 'hallOfFame', label: t('nav.hallOfFame'), icon: Crown },
     { id: 'wanted', label: t('nav.wanted'), icon: Bookmark },
     { id: 'catalog', label: t('nav.catalog'), icon: Sparkles },
     { id: 'analytics', label: t('nav.analytics'), icon: BarChart3 },
@@ -163,6 +169,14 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     setEditingWantedGame,
     purchasingWantedId,
     setPurchasingWantedId,
+    hallOfFameModalOpen,
+    setHallOfFameModalOpen,
+    editingHallOfFame,
+    setEditingHallOfFame,
+    preselectedGameEntryForHallOfFame,
+    setPreselectedGameEntryForHallOfFame,
+    preselectedGameForHallOfFame,
+    setPreselectedGameForHallOfFame,
     lightboxCover,
     setLightboxCover,
   } = modalProps;
@@ -179,6 +193,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     catalogModalOpen ||
     playlogModalOpen ||
     wantedModalOpen ||
+    hallOfFameModalOpen ||
     optionsOpen ||
     Boolean(lightboxCover);
 
@@ -221,6 +236,11 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
       } else if (wantedModalOpen) {
         setWantedModalOpen(false);
         setEditingWantedGame(null);
+      } else if (hallOfFameModalOpen) {
+        setHallOfFameModalOpen(false);
+        setEditingHallOfFame(null);
+        setPreselectedGameEntryForHallOfFame(null);
+        setPreselectedGameForHallOfFame(null);
       } else if (optionsOpen) {
         setOptionsOpen(false);
       }
@@ -236,6 +256,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     catalogModalOpen,
     playlogModalOpen,
     wantedModalOpen,
+    hallOfFameModalOpen,
     optionsOpen,
     setLightboxCover,
     setScannerOpen,
@@ -250,6 +271,10 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     setPreselectedGameForPlaylog,
     setWantedModalOpen,
     setEditingWantedGame,
+    setHallOfFameModalOpen,
+    setEditingHallOfFame,
+    setPreselectedGameEntryForHallOfFame,
+    setPreselectedGameForHallOfFame,
   ]);
 
   useEffect(() => {
@@ -422,6 +447,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             />
           )}
           {activeTab === 'analytics' && <AnalyticsTab />}
+          {activeTab === 'hallOfFame' && <HallOfFameTab />}
           {activeTab === 'public' && <PublicTab />}
         </Suspense>
       </main>
@@ -685,6 +711,53 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             }
           }}
           onPurchased={handlePurchasedFromWanted}
+        />
+      )}
+
+      {/* Hall of Fame Modal (mounted only when open) */}
+      {hallOfFameModalOpen && (
+        <HallOfFameFormModal
+          isOpen={hallOfFameModalOpen}
+          editingHallOfFame={editingHallOfFame}
+          preselectedGameEntry={preselectedGameEntryForHallOfFame}
+          preselectedGame={preselectedGameForHallOfFame}
+          catalogGames={catalogGames}
+          gameEntries={gameEntries}
+          lookups={lookups}
+          onClose={() => {
+            setHallOfFameModalOpen(false);
+            setEditingHallOfFame(null);
+            setPreselectedGameEntryForHallOfFame(null);
+            setPreselectedGameForHallOfFame(null);
+          }}
+          onSuccess={async (result) => {
+            if (result && lookups) {
+              const prevList = lookups.hallOfFame ?? [];
+              const nextList =
+                result.action === 'delete' && result.deletedId
+                  ? prevList.filter((h) => h.id !== result.deletedId)
+                  : result.action === 'upsert' && result.item
+                    ? [
+                        ...prevList.filter(
+                          (h) =>
+                            h.id !== result.item!.id &&
+                            h.gameEntryId !== result.item!.gameEntryId
+                        ),
+                        result.item,
+                      ]
+                    : prevList;
+              const updatedBundle = { ...lookups, hallOfFame: nextList };
+              setLookups(updatedBundle);
+              await offlineDb.lookupBundles.put(updatedBundle);
+            }
+            setHallOfFameModalOpen(false);
+            setEditingHallOfFame(null);
+            setPreselectedGameEntryForHallOfFame(null);
+            setPreselectedGameForHallOfFame(null);
+            if (isOnline) {
+              await handleSync();
+            }
+          }}
         />
       )}
 

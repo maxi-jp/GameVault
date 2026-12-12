@@ -18,6 +18,7 @@ import {
   type CachedLookupBundle,
   type CachedGamePlaylog,
   type CachedWantedGame,
+  type CachedHallOfFameItem,
 } from '../db/offline-db.js';
 import type { EditableCatalogEntityType } from '../components/CatalogEntityEditModal.js';
 import {
@@ -43,6 +44,7 @@ export interface AppOptions {
   hidePricesByDefault: boolean;
   visibleTabs: {
     backlog: boolean;
+    hallOfFame: boolean;
     wanted: boolean;
     catalog: boolean;
     analytics: boolean;
@@ -75,6 +77,7 @@ export const DEFAULT_APP_OPTIONS: AppOptions = {
   hidePricesByDefault: false,
   visibleTabs: {
     backlog: true,
+    hallOfFame: true,
     wanted: true,
     catalog: true,
     analytics: true,
@@ -224,6 +227,11 @@ export interface AppDataContextValue {
     preselectedGame?: CachedCatalogGame | null;
   }) => void;
   openWantedModal: (opts?: { editingWantedGame?: CachedWantedGame | null }) => void;
+  openHallOfFameModal: (opts?: {
+    editingHallOfFame?: CachedHallOfFameItem | null;
+    preselectedGameEntry?: CachedGameEntry | null;
+    preselectedGame?: CachedCatalogGame | null;
+  }) => void;
   openCatalogEntityModal: (
     entityType: EditableCatalogEntityType,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -274,6 +282,14 @@ interface AppDataProviderProps {
     setWantedModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
     editingWantedGame: CachedWantedGame | null;
     setEditingWantedGame: React.Dispatch<React.SetStateAction<CachedWantedGame | null>>;
+    hallOfFameModalOpen: boolean;
+    setHallOfFameModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+    editingHallOfFame: CachedHallOfFameItem | null;
+    setEditingHallOfFame: React.Dispatch<React.SetStateAction<CachedHallOfFameItem | null>>;
+    preselectedGameEntryForHallOfFame: CachedGameEntry | null;
+    setPreselectedGameEntryForHallOfFame: React.Dispatch<React.SetStateAction<CachedGameEntry | null>>;
+    preselectedGameForHallOfFame: CachedCatalogGame | null;
+    setPreselectedGameForHallOfFame: React.Dispatch<React.SetStateAction<CachedCatalogGame | null>>;
     purchasingWantedId: number | null;
     setPurchasingWantedId: React.Dispatch<React.SetStateAction<number | null>>;
     lightboxCover: { url: string; title: string } | null;
@@ -359,6 +375,12 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     useState<CachedCatalogGame | null>(null);
   const [wantedModalOpen, setWantedModalOpen] = useState(false);
   const [editingWantedGame, setEditingWantedGame] = useState<CachedWantedGame | null>(null);
+  const [hallOfFameModalOpen, setHallOfFameModalOpen] = useState(false);
+  const [editingHallOfFame, setEditingHallOfFame] = useState<CachedHallOfFameItem | null>(null);
+  const [preselectedGameEntryForHallOfFame, setPreselectedGameEntryForHallOfFame] =
+    useState<CachedGameEntry | null>(null);
+  const [preselectedGameForHallOfFame, setPreselectedGameForHallOfFame] =
+    useState<CachedCatalogGame | null>(null);
   const [purchasingWantedId, setPurchasingWantedId] = useState<number | null>(null);
 
   const [lightboxCover, setLightboxCover] = useState<{ url: string; title: string } | null>(null);
@@ -574,7 +596,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
 
   const openCollectionModal: AppDataContextValue['openCollectionModal'] = useCallback((opts) => {
     setFormMode(opts.mode);
-    if (opts.category) setModalCategory(opts.category);
+    setModalCategory(opts.category ?? 'games');
     setSelectedGameForModal(opts.preselectedGame ?? null);
     setEditingCollectionItem(opts.editingItem ?? null);
     setFormModalOpen(true);
@@ -589,6 +611,13 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const openWantedModal: AppDataContextValue['openWantedModal'] = useCallback((opts) => {
     setEditingWantedGame(opts?.editingWantedGame ?? null);
     setWantedModalOpen(true);
+  }, []);
+
+  const openHallOfFameModal: AppDataContextValue['openHallOfFameModal'] = useCallback((opts) => {
+    setEditingHallOfFame(opts?.editingHallOfFame ?? null);
+    setPreselectedGameEntryForHallOfFame(opts?.preselectedGameEntry ?? null);
+    setPreselectedGameForHallOfFame(opts?.preselectedGame ?? null);
+    setHallOfFameModalOpen(true);
   }, []);
 
   const openCatalogEntityModal: AppDataContextValue['openCatalogEntityModal'] = useCallback(
@@ -640,6 +669,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     openCollectionModal,
     openPlaylogModal,
     openWantedModal,
+    openHallOfFameModal,
     openCatalogEntityModal,
     openScannerModal,
     setLightboxCover,
@@ -675,6 +705,14 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
         setWantedModalOpen,
         editingWantedGame,
         setEditingWantedGame,
+        hallOfFameModalOpen,
+        setHallOfFameModalOpen,
+        editingHallOfFame,
+        setEditingHallOfFame,
+        preselectedGameEntryForHallOfFame,
+        setPreselectedGameEntryForHallOfFame,
+        preselectedGameForHallOfFame,
+        setPreselectedGameForHallOfFame,
         purchasingWantedId,
         setPurchasingWantedId,
         lightboxCover,

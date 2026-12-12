@@ -4,6 +4,7 @@ import {
   Plus,
   Edit3,
   Trophy,
+  Crown,
   Star,
   Clock,
   ArrowUp,
@@ -14,7 +15,7 @@ import {
   Dices,
 } from 'lucide-react';
 import { PLAYLOG_STATUSES, type PlaylogStatus } from '@videogames-db/shared';
-import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
+import { offlineDb, queueOrExecuteMutation, type CachedHallOfFameItem } from '../db/offline-db.js';
 import { useAppData } from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
@@ -63,11 +64,13 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
     lookups,
     setLookups,
     lookupMaps,
+    gameEntries,
     pageSize,
     formatDate,
     appOptions,
     renderPlatformBadge,
     openPlaylogModal,
+    openHallOfFameModal,
     setLightboxCover,
   } = useAppData();
 
@@ -129,6 +132,18 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
       collator.compare(a.abbreviation, b.abbreviation)
     );
   }, [lookups?.platforms, collator]);
+
+  const hallOfFameByGameId = useMemo(() => {
+    const entryToGame = new Map(gameEntries.map((e) => [e.id, e.gameId]));
+    const map = new Map<number, CachedHallOfFameItem>();
+    for (const h of lookups?.hallOfFame ?? []) {
+      const gid = entryToGame.get(h.gameEntryId);
+      if (gid && !map.has(gid)) {
+        map.set(gid, h);
+      }
+    }
+    return map;
+  }, [lookups?.hallOfFame, gameEntries]);
 
   // Memoized enrichment, filtering, and sorting — drag events will not re-sort 801 playlogs!
   const enrichedPlaylogs = useMemo(() => {
@@ -712,6 +727,28 @@ export const BacklogTab: React.FC<BacklogTabProps> = ({ initialStatus, onStatusC
                           </button>
                         </>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const existingHallOfFame = hallOfFameByGameId.get(item.gameId);
+                          openHallOfFameModal({
+                            editingHallOfFame: existingHallOfFame ?? null,
+                            preselectedGame: item.game ?? null,
+                          });
+                        }}
+                        title={
+                          hallOfFameByGameId.has(item.gameId)
+                            ? t('hallOfFame.editEntry')
+                            : t('hallOfFame.addEntry')
+                        }
+                        className={`rounded-lg border p-1 transition ${
+                          hallOfFameByGameId.has(item.gameId)
+                            ? 'border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                            : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-amber-300'
+                        }`}
+                      >
+                        <Crown className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>

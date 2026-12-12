@@ -9,11 +9,12 @@ import {
   ArrowUp,
   ArrowDown,
   Trophy,
+  Crown,
   Play,
   Check,
   Star,
 } from 'lucide-react';
-import type { CachedGameEntry, CachedGamePlaylog } from '../db/offline-db.js';
+import type { CachedGameEntry, CachedGamePlaylog, CachedHallOfFameItem } from '../db/offline-db.js';
 import {
   useAppData,
   matchesOwnershipFilter,
@@ -49,6 +50,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     scheduleVisibleCoverResolution,
     openCollectionModal,
     openPlaylogModal,
+    openHallOfFameModal,
     openScannerModal,
     setLightboxCover,
   } = useAppData();
@@ -271,6 +273,18 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     return map;
   }, [lookups?.playlogs]);
 
+  const hallOfFameByGameId = useMemo(() => {
+    const entryToGame = new Map(gameEntries.map((e) => [e.id, e.gameId]));
+    const map = new Map<number, CachedHallOfFameItem>();
+    for (const h of lookups?.hallOfFame ?? []) {
+      const gid = entryToGame.get(h.gameEntryId);
+      if (gid && !map.has(gid)) {
+        map.set(gid, h);
+      }
+    }
+    return map;
+  }, [lookups?.hallOfFame, gameEntries]);
+
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || visibleCount >= storeFilteredGames.length) return;
@@ -404,6 +418,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
 
           const existingPlaylog = playlogByGameId.get(item.game.id);
           const playStatus = existingPlaylog?.status;
+          const existingHallOfFame = hallOfFameByGameId.get(item.game.id);
 
           const totalAncillary =
             item.ancillary.steelbooks +
@@ -663,6 +678,25 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                       <Star className="h-2.5 w-2.5 fill-current" />
                     </span>
                   )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openHallOfFameModal({
+                      editingHallOfFame: existingHallOfFame ?? null,
+                      preselectedGame: item.game,
+                    })
+                  }
+                  title={
+                    existingHallOfFame ? t('hallOfFame.editEntry') : t('hallOfFame.addEntry')
+                  }
+                  className={`rounded-xl border p-1.5 transition ${
+                    existingHallOfFame
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                      : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-amber-300'
+                  }`}
+                >
+                  <Crown className="h-4 w-4" />
                 </button>
                 <button
                   type="button"

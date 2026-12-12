@@ -8,6 +8,7 @@ import {
   UserGameOverrideSchema,
   CreateWantedGameSchema,
   CreateCatalogGameSchema,
+  CreateHallOfFameSchema,
 } from '@videogames-db/shared';
 import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
@@ -52,6 +53,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       wishlistList,
       playlogsList,
       wantedGamesList,
+      hallOfFameList,
     ] = await Promise.all([
       db.select().from(schema.games),
       db.select().from(schema.userGameOverrides).where(eq(schema.userGameOverrides.userId, jwtUser.id)),
@@ -78,6 +80,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       db.select().from(schema.wishlistItems).where(eq(schema.wishlistItems.userId, jwtUser.id)),
       db.select().from(schema.gamePlaylogs).where(eq(schema.gamePlaylogs.userId, jwtUser.id)),
       db.select().from(schema.wantedGames).where(eq(schema.wantedGames.userId, jwtUser.id)),
+      db.select().from(schema.hallOfFame).where(eq(schema.hallOfFame.userId, jwtUser.id)),
     ]);
 
     const overrideMap = new Map(userOverrides.map((o) => [o.gameId, o]));
@@ -126,6 +129,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           ...w,
           maxPrice: w.maxPrice !== null ? Number(w.maxPrice) : null,
         })),
+        hallOfFame: hallOfFameList.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
       },
     };
   });
@@ -141,8 +145,12 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const db = await getDb();
     const appliedIds: string[] = [];
     const tempGameIdMap = new Map<number, number>();
+    const tempEntryIdMap = new Map<number, number>();
+    const tempHofIdMap = new Map<number, number>();
     const tempEntityIdMap = new Map<string, number>();
     const resolveGameId = (rawId: number) => tempGameIdMap.get(rawId) ?? rawId;
+    const resolveEntryId = (rawId: number) => tempEntryIdMap.get(rawId) ?? rawId;
+    const resolveHofId = (rawId: number) => tempHofIdMap.get(rawId) ?? rawId;
     const resolveEntityId = (
       entityType: string,
       rawId: number | null | undefined
@@ -203,22 +211,28 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             const d = entryParsed.data;
             const resolvedGameId = resolveGameId(d.gameId);
             if (resolvedGameId > 0) {
-              await db.insert(schema.gameEntries).values({
-                userId: jwtUser.id,
-                gameId: resolvedGameId,
-                platformId: d.platformId ?? null,
-                purchaseDate: d.purchaseDate ?? null,
-                price: d.price !== undefined && d.price !== null ? d.price.toFixed(2) : null,
-                storeId: d.storeId ?? null,
-                marketId: d.marketId ?? null,
-                conditionId: d.conditionId ?? null,
-                ownershipType: d.ownershipType ?? 'physical',
-                isSpecialEdition: d.isSpecialEdition ?? false,
-                isFamilyShared: d.isFamilyShared ?? false,
-                barcode: d.barcode ?? null,
-                notes: d.notes ?? null,
-                imageUrl: d.imageUrl ?? null,
-              });
+              const [insertedEntry] = await db
+                .insert(schema.gameEntries)
+                .values({
+                  userId: jwtUser.id,
+                  gameId: resolvedGameId,
+                  platformId: d.platformId ?? null,
+                  purchaseDate: d.purchaseDate ?? null,
+                  price: d.price !== undefined && d.price !== null ? d.price.toFixed(2) : null,
+                  storeId: d.storeId ?? null,
+                  marketId: d.marketId ?? null,
+                  conditionId: d.conditionId ?? null,
+                  ownershipType: d.ownershipType ?? 'physical',
+                  isSpecialEdition: d.isSpecialEdition ?? false,
+                  isFamilyShared: d.isFamilyShared ?? false,
+                  barcode: d.barcode ?? null,
+                  notes: d.notes ?? null,
+                  imageUrl: d.imageUrl ?? null,
+                })
+                .returning({ id: schema.gameEntries.id });
+              if (insertedEntry && mutation.payload.tempId) {
+                tempEntryIdMap.set(Number(mutation.payload.tempId), insertedEntry.id);
+              }
             }
           }
       } else if (mutation.action === 'UPDATE_GAME_ENTRY') {
@@ -695,6 +709,93 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         const tbl = delCatMap[entityType];
         if (tbl && entityId > 0) {
           await db.delete(tbl).where(eq(tbl.id, entityId));
+        }
+      } else if (mutation.action === 'UPSERT_HALL_OF_FAME') {
+        const rawHofId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const hofId = rawHofId !== 0 ? resolveHofId(rawHofId) : 0;
+        const hofParsed = CreateHallOfFameSchema.safeParse(mutation.payload);
+        if (hofParsed.success) {
+          const d = hofParsed.data;
+          const resolvedEntryId = resolveEntryId(d.gameEntryId);
+          if (resolvedEntryId > 0) {
+            const reason = d.reason?.trim() || null;
+            if (hofId > 0) {
+              await db
+                .update(schema.hallOfFame)
+                .set({
+                  gameEntryId: resolvedEntryId,
+                  reason,
+                  updatedAt: new Date(),
+                })
+                .where(
+                  and(eq(schema.hallOfFame.id, hofId), eq(schema.hallOfFame.userId, jwtUser.id))
+                );
+            } else {
+              const existing = await db
+                .select()
+                .from(schema.hallOfFame)
+                .where(
+                  and(
+                    eq(schema.hallOfFame.userId, jwtUser.id),
+                    eq(schema.hallOfFame.gameEntryId, resolvedEntryId)
+                  )
+                );
+              if (existing.length > 0) {
+                await db
+                  .update(schema.hallOfFame)
+                  .set({
+                    reason,
+                    updatedAt: new Date(),
+                  })
+                  .where(eq(schema.hallOfFame.id, existing[0].id));
+                if (rawHofId < 0) tempHofIdMap.set(rawHofId, existing[0].id);
+              } else {
+                const allRows = await db
+                  .select({ sortOrder: schema.hallOfFame.sortOrder })
+                  .from(schema.hallOfFame)
+                  .where(eq(schema.hallOfFame.userId, jwtUser.id));
+                const maxOrder = allRows.reduce((max, r) => Math.max(max, r.sortOrder), -1);
+                const [insertedHof] = await db
+                  .insert(schema.hallOfFame)
+                  .values({
+                    userId: jwtUser.id,
+                    gameEntryId: resolvedEntryId,
+                    reason,
+                    sortOrder: maxOrder + 1,
+                  })
+                  .returning({ id: schema.hallOfFame.id });
+                if (insertedHof && rawHofId < 0) {
+                  tempHofIdMap.set(rawHofId, insertedHof.id);
+                }
+              }
+            }
+          }
+        }
+      } else if (mutation.action === 'DELETE_HALL_OF_FAME') {
+        const hofId = resolveHofId(Number(mutation.payload.id));
+        if (hofId > 0) {
+          await db
+            .delete(schema.hallOfFame)
+            .where(
+              and(eq(schema.hallOfFame.id, hofId), eq(schema.hallOfFame.userId, jwtUser.id))
+            );
+        }
+      } else if (mutation.action === 'REORDER_HALL_OF_FAME') {
+        const orderedIds = Array.isArray(mutation.payload.orderedIds)
+          ? (mutation.payload.orderedIds as number[])
+              .map((id) => resolveHofId(Number(id)))
+              .filter((n) => n > 0)
+          : [];
+        for (let i = 0; i < orderedIds.length; i++) {
+          await db
+            .update(schema.hallOfFame)
+            .set({ sortOrder: i, updatedAt: new Date() })
+            .where(
+              and(
+                eq(schema.hallOfFame.id, orderedIds[i]),
+                eq(schema.hallOfFame.userId, jwtUser.id)
+              )
+            );
         }
       }
       } catch (err) {

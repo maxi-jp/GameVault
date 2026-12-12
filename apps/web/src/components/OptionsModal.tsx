@@ -122,6 +122,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     { id: 'store', label: t('nav.storeMode'), visible: true },
     { id: 'explorer', label: t('nav.explorer'), visible: true },
     { id: 'backlog', label: t('nav.backlog'), visible: appOptions.visibleTabs.backlog },
+    { id: 'hallOfFame', label: t('nav.hallOfFame'), visible: appOptions.visibleTabs.hallOfFame },
     { id: 'wanted', label: t('nav.wanted'), visible: appOptions.visibleTabs.wanted },
     { id: 'catalog', label: t('nav.catalog'), visible: appOptions.visibleTabs.catalog },
     { id: 'analytics', label: t('nav.analytics'), visible: appOptions.visibleTabs.analytics },
@@ -133,6 +134,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     label: string;
   }> = [
     { key: 'backlog', label: t('nav.backlog') },
+    { key: 'hallOfFame', label: t('nav.hallOfFame') },
     { key: 'wanted', label: t('nav.wanted') },
     { key: 'catalog', label: t('nav.catalog') },
     { key: 'analytics', label: t('nav.analytics') },

@@ -156,6 +156,12 @@ export type CreateWantedGameInput = z.infer<typeof CreateWantedGameSchema>;
 export const UpdateWantedGameSchema = CreateWantedGameSchema.partial();
 export type UpdateWantedGameInput = z.infer<typeof UpdateWantedGameSchema>;
 
+export const CreateHallOfFameSchema = z.object({
+  gameEntryId: z.number().int(),
+  reason: z.string().max(1000).nullable().optional(),
+});
+export type CreateHallOfFameInput = z.infer<typeof CreateHallOfFameSchema>;
+
 export const OfflineMutationSchema = z.object({
   clientMutationId: z.string().min(1),
   action: z.enum([
@@ -175,6 +181,9 @@ export const OfflineMutationSchema = z.object({
     'UPSERT_CATALOG_ENTITY',
     'DELETE_CATALOG_GAME',
     'DELETE_CATALOG_ENTITY',
+    'UPSERT_HALL_OF_FAME',
+    'DELETE_HALL_OF_FAME',
+    'REORDER_HALL_OF_FAME',
   ]),
   payload: z.record(z.unknown()),
   createdAt: z.string(),
