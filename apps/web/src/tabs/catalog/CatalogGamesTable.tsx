@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Copy, Edit3, Image, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Edit3, Plus } from 'lucide-react';
+import { GameCoverThumbnail } from '../../components/GameCoverThumbnail.js';
 import { PaginationBar } from '../../components/PaginationBar.js';
 import { useAppData } from '../../context/AppDataContext.js';
 import type { CachedCatalogGame, CachedGameEntry } from '../../db/offline-db.js';
@@ -198,24 +199,16 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
                         ) : (
                           <span className="inline-block w-8 shrink-0" />
                         )}
-                        {g.coverUrl ? (
-                          <button
-                            type="button"
-                            onClick={() => setLightboxCover({ url: g.coverUrl!, title })}
-                            className="shrink-0 overflow-hidden rounded border border-slate-700 hover:border-indigo-400"
-                          >
-                            <img
-                              src={g.coverUrl}
-                              alt={title}
-                              loading="lazy"
-                              className="h-9 w-7 object-cover"
-                            />
-                          </button>
-                        ) : (
-                          <div className="flex h-9 w-7 shrink-0 items-center justify-center rounded border border-slate-800 bg-slate-900/90 text-slate-600">
-                            <Image className="h-3.5 w-3.5" />
-                          </div>
-                        )}
+                        <GameCoverThumbnail
+                          gameId={g.id}
+                          title={title}
+                          coverUrl={g.coverUrl}
+                          platformAbbreviation={origPlat?.abbreviation}
+                          size="sm"
+                          onClickZoom={(url, zoomTitle) =>
+                            setLightboxCover({ url, title: zoomTitle })
+                          }
+                        />
                         <span>{title}</span>
                         {appOptions.showDbIds && (
                           <span className="font-mono text-[10px] font-normal text-slate-500">
@@ -298,7 +291,7 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
                                   )}
                                   {copy.isFamilyShared && (
                                     <span className="rounded border border-blue-500/40 bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">
-                                      {t('fields.family')}
+                                      {t('fields.familyShared')}
                                     </span>
                                   )}
                                   {copyMarket &&
