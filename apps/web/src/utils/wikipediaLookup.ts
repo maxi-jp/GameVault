@@ -469,6 +469,50 @@ function matchEntityByName<T extends { id: number; name: string }>(
   return null;
 }
 
+function normalizeTitleForMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const SEQUEL_TOKEN_RE = /^(?:\d+|ii|iii|iv|v|vi|vii|viii|ix|x|dx|hd)$/;
+
+function scoreWikipediaTitle(queryTitle: string, candidateTitle: string): number {
+  const normQuery = normalizeTitleForMatch(queryTitle);
+  const normCand = normalizeTitleForMatch(stripArticleSuffix(candidateTitle));
+  if (!normQuery || !normCand) return 0;
+
+  let score = 0;
+  if (normCand === normQuery) score += 120;
+  else if (normCand.startsWith(normQuery)) score += 70;
+  else if (normCand.includes(normQuery)) score += 25;
+
+  const queryTokens = normQuery.split(' ');
+  const candTokens = new Set(normCand.split(' '));
+  for (const tok of queryTokens) {
+    if (candTokens.has(tok)) score += 15;
+  }
+
+  const querySequels = queryTokens.filter((t) => SEQUEL_TOKEN_RE.test(t));
+  const candSequels = Array.from(candTokens).filter((t) => SEQUEL_TOKEN_RE.test(t));
+
+  for (const seq of querySequels) {
+    score += candTokens.has(seq) ? 55 : -85;
+  }
+  if (querySequels.length === 0 && candSequels.length > 0) {
+    score -= 40;
+  }
+
+  if (/\(video game\)|\(videojuego\)/i.test(candidateTitle)) {
+    score += 15;
+  }
+  return score;
+}
+
 export async function lookupGameFromWikipedia(
   queryTitle: string,
   lookups: CachedLookupBundle | null
@@ -478,7 +522,7 @@ export async function lookupGameFromWikipedia(
 
   const enUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
     `${cleanQuery} video game`
-  )}&gsrlimit=5&prop=revisions|pageprops|langlinks&rvprop=content&rvslots=main&rvsection=0&ppprop=wikibase_item&lllang=es&format=json&origin=*`;
+  )}&gsrlimit=8&prop=revisions|pageprops|langlinks&rvprop=content&rvslots=main&rvsection=0&ppprop=wikibase_item&lllang=es&format=json&origin=*`;
 
   const enRes = await fetch(enUrl, { signal: AbortSignal.timeout(7000) });
   if (!enRes.ok) return null;
@@ -498,15 +542,24 @@ export async function lookupGameFromWikipedia(
     };
   };
 
-  const pages = Object.values(enData.query?.pages ?? {}).sort(
-    (a, b) => (a.index ?? 99) - (b.index ?? 99)
-  );
+  const pages = Object.values(enData.query?.pages ?? {});
   if (pages.length === 0) return null;
 
-  const bestPage =
-    pages.find((p) =>
-      /\{\{\s*Infobox video game/i.test(p.revisions?.[0]?.slots?.main?.['*'] ?? '')
-    ) ?? pages[0];
+  const rankedPages = [...pages].sort((a, b) => {
+    const wikiA = a.revisions?.[0]?.slots?.main?.['*'] ?? '';
+    const wikiB = b.revisions?.[0]?.slots?.main?.['*'] ?? '';
+    const scoreA =
+      (/\{\{\s*Infobox video game/i.test(wikiA) ? 100 : 0) +
+      scoreWikipediaTitle(cleanQuery, a.title) -
+      (a.index ?? 99) * 2;
+    const scoreB =
+      (/\{\{\s*Infobox video game/i.test(wikiB) ? 100 : 0) +
+      scoreWikipediaTitle(cleanQuery, b.title) -
+      (b.index ?? 99) * 2;
+    return scoreB - scoreA;
+  });
+
+  const bestPage = rankedPages[0];
 
   const wikitext = bestPage.revisions?.[0]?.slots?.main?.['*'] ?? '';
   const fields = parseInfoboxFields(wikitext);
@@ -547,14 +600,17 @@ export async function lookupGameFromWikipedia(
     try {
       const esUrl = `https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
         `${cleanQuery} videojuego`
-      )}&srlimit=1&format=json&origin=*`;
+      )}&srlimit=5&format=json&origin=*`;
       const esRes = await fetch(esUrl, { signal: AbortSignal.timeout(4500) });
       if (esRes.ok) {
         const esData = (await esRes.json()) as {
           query?: { search?: Array<{ title: string }> };
         };
-        const firstEs = esData.query?.search?.[0]?.title;
-        if (firstEs) titleEs = stripArticleSuffix(firstEs);
+        const esHits = esData.query?.search ?? [];
+        const bestEs = [...esHits].sort(
+          (a, b) => scoreWikipediaTitle(cleanQuery, b.title) - scoreWikipediaTitle(cleanQuery, a.title)
+        )[0];
+        if (bestEs?.title) titleEs = stripArticleSuffix(bestEs.title);
       }
     } catch {
       // ignore ES fallback errors
