@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Copy, Edit3, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Edit3, Plus, Sparkles } from 'lucide-react';
+import { CatalogEnrichmentModal } from '../../components/catalog-assistant/CatalogEnrichmentModal.js';
 import { GameCoverThumbnail } from '../../components/GameCoverThumbnail.js';
 import { PaginationBar } from '../../components/PaginationBar.js';
 import { useAppData } from '../../context/AppDataContext.js';
@@ -39,6 +40,7 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
   } = useAppData();
 
   const [expandedGameIds, setExpandedGameIds] = useState<Set<number>>(() => new Set());
+  const [enrichGameId, setEnrichGameId] = useState<number | null>(null);
   const { platMap, compMap, devMap, genreMap, seriesMap, mktMap, condMap, stMap } = lookupMaps;
 
   const entriesByGameId = useMemo(() => {
@@ -255,6 +257,16 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
+                        {appOptions.showCatalogEnrichmentTool && (
+                          <button
+                            type="button"
+                            title={t('catalogAssistant.title')}
+                            onClick={() => setEnrichGameId(g.id)}
+                            className="rounded-lg border border-violet-500/40 bg-violet-500/15 p-1 text-violet-300 hover:bg-violet-600 hover:text-white"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -374,6 +386,13 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
         totalItemsCount={filteredGames.length}
         onPageChange={onPageChange}
       />
+      {enrichGameId !== null && (
+        <CatalogEnrichmentModal
+          games={filteredGames}
+          initialGameId={enrichGameId}
+          onClose={() => setEnrichGameId(null)}
+        />
+      )}
     </div>
   );
 };

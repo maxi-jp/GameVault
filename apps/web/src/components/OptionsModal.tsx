@@ -515,6 +515,17 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 />
                 {t('options.showDbIds')}
               </label>
+
+              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-200 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={appOptions.showCatalogEnrichmentTool}
+                  onChange={(e) =>
+                    updateAppOptions({ showCatalogEnrichmentTool: e.target.checked })
+                  }
+                />
+                {t('options.showCatalogEnrichmentTool')}
+              </label>
             </div>
           </section>
 

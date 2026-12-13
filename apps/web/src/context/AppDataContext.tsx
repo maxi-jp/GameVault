@@ -64,6 +64,7 @@ export interface AppOptions {
   visibleCollectionCategories: Record<CollectionCategory | 'wishlist', boolean>;
   defaultTab: ActiveTab;
   showDbIds: boolean;
+  showCatalogEnrichmentTool: boolean;
   allowCatalogDelete: boolean;
   defaultStoreId: number | null;
   defaultMarketId: number | null;
@@ -108,6 +109,7 @@ export const DEFAULT_APP_OPTIONS: AppOptions = {
   },
   defaultTab: 'store',
   showDbIds: false,
+  showCatalogEnrichmentTool: false,
   allowCatalogDelete: false,
   defaultStoreId: null,
   defaultMarketId: null,

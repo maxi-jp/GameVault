@@ -126,7 +126,7 @@ videogames_db/
             │   ├── badges.ts         # Platform hardware, region flag & condition styles
             │   ├── export.ts         # JSON, CSV & tab-separated physical-games CSV exports
             │   └── wikipediaLookup.ts # Client-side ES/EN Wikipedia metadata extractor
-            ├── components/           # Modals (Collection/Catalog, Playlog, Wanted, Hall of Fame, Options, Scanner)
+            ├── components/           # Modals (Collection/Catalog, Playlog, Wanted, Hall of Fame, Options, Scanner, catalog-assistant/)
             ├── tabs/                 # Lazy-loaded tab views (Store, Explorer, Backlog, HallOfFame, Wanted, Catalog, Analytics, Public)
             └── App.tsx               # App shell, navigation & modal history/back-button handling
 ```
