@@ -283,4 +283,253 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
     });
     expect(postCatalog.statusCode).toBe(201);
   }, 30000);
+
+  it('resolves temporary negative gameId when UPDATE_GAME_ENTRY follows CREATE_CATALOG_GAME in sync/push', async () => {
+    const snapBefore = await app.inject({ method: 'GET', url: '/api/v1/sync/snapshot' });
+    expect(snapBefore.statusCode).toBe(200);
+    const existingEntry = snapBefore.json().collection.games[0];
+    expect(existingEntry).toBeDefined();
+
+    const tempGameId = -234598;
+    const pushRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/push',
+      payload: {
+        mutations: [
+          {
+            clientMutationId: `test-cat-${Date.now()}`,
+            action: 'CREATE_CATALOG_GAME',
+            payload: {
+              tempId: tempGameId,
+              title: 'Pokkén Tournament DX',
+              localizedTitles: { es: 'Pokkén Tournament DX', en: 'Pokkén Tournament DX' },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `test-upd-${Date.now()}`,
+            action: 'UPDATE_GAME_ENTRY',
+            payload: {
+              id: existingEntry.id,
+              gameId: tempGameId,
+            },
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+    expect(pushRes.statusCode).toBe(200);
+    const pushJson = pushRes.json();
+    expect(pushJson.appliedIds).toHaveLength(2);
+
+    const snapAfter = await app.inject({ method: 'GET', url: '/api/v1/sync/snapshot' });
+    expect(snapAfter.statusCode).toBe(200);
+    const updatedEntry = snapAfter.json().collection.games.find(
+      (g: { id: number }) => g.id === existingEntry.id
+    );
+    expect(updatedEntry).toBeDefined();
+    expect(updatedEntry.gameId).toBeGreaterThan(0);
+    expect(updatedEntry.gameId).not.toBe(existingEntry.gameId);
+  });
+
+  it('resolves temporary negative IDs across catalog entities, games, entries, playlogs, wanted, collection items, and HoF in a single sync/push batch', async () => {
+    const ts = Date.now();
+    const tempPlatformId = -91001;
+    const tempStoreId = -91002;
+    const tempGenreId = -91003;
+    const tempGameId = -91004;
+    const tempEntryId = -91005;
+    const tempPlaylogId = -91006;
+    const tempWantedId = -91007;
+    const tempSteelbookId = -91008;
+    const tempHofId = -91009;
+
+    const pushRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/push',
+      payload: {
+        mutations: [
+          {
+            clientMutationId: `batch-plat-${ts}`,
+            action: 'UPSERT_CATALOG_ENTITY',
+            payload: {
+              entityType: 'platforms',
+              tempId: tempPlatformId,
+              data: { name: 'OfflineTestPlatform', abbreviation: 'OTP' },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-store-${ts}`,
+            action: 'UPSERT_CATALOG_ENTITY',
+            payload: {
+              entityType: 'stores',
+              tempId: tempStoreId,
+              data: { name: 'OfflineTestStore', isDigital: false },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-genre-${ts}`,
+            action: 'UPSERT_CATALOG_ENTITY',
+            payload: {
+              entityType: 'genres',
+              tempId: tempGenreId,
+              data: { code: 'OFFGEN', nameEs: 'OfflineGenreEs', nameEn: 'OfflineGenreEn' },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-game-${ts}`,
+            action: 'CREATE_CATALOG_GAME',
+            payload: {
+              tempId: tempGameId,
+              title: 'Offline Chain Game',
+              localizedTitles: { es: 'Offline Chain Game', en: 'Offline Chain Game' },
+              originalPlatformId: tempPlatformId,
+              genreId: tempGenreId,
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-entry-${ts}`,
+            action: 'CREATE_GAME_ENTRY',
+            payload: {
+              tempId: tempEntryId,
+              gameId: tempGameId,
+              platformId: tempPlatformId,
+              storeId: tempStoreId,
+              price: 49.99,
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-entry-upd-${ts}`,
+            action: 'UPDATE_GAME_ENTRY',
+            payload: {
+              id: tempEntryId,
+              notes: 'Edited offline after creation',
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-playlog-create-${ts}`,
+            action: 'UPSERT_PLAYLOG',
+            payload: {
+              id: tempPlaylogId,
+              gameId: tempGameId,
+              platformId: tempPlatformId,
+              status: 'playing',
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-playlog-upd-${ts}`,
+            action: 'UPSERT_PLAYLOG',
+            payload: {
+              id: tempPlaylogId,
+              gameId: tempGameId,
+              platformId: tempPlatformId,
+              status: 'completed',
+              score: 9.5,
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-wanted-create-${ts}`,
+            action: 'UPSERT_WANTED_GAME',
+            payload: {
+              id: tempWantedId,
+              name: 'Offline Wanted',
+              platformId: tempPlatformId,
+              gameId: tempGameId,
+              maxPrice: 30,
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-steelbook-create-${ts}`,
+            action: 'UPSERT_COLLECTION_ITEM',
+            payload: {
+              category: 'steelbooks',
+              id: tempSteelbookId,
+              data: {
+                gameId: tempGameId,
+                platformId: tempPlatformId,
+                storeId: tempStoreId,
+                details: 'Initial offline steelbook',
+              },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-steelbook-upd-${ts}`,
+            action: 'UPSERT_COLLECTION_ITEM',
+            payload: {
+              category: 'steelbooks',
+              id: tempSteelbookId,
+              data: {
+                gameId: tempGameId,
+                platformId: tempPlatformId,
+                storeId: tempStoreId,
+                details: 'Updated offline steelbook',
+              },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `batch-hof-${ts}`,
+            action: 'UPSERT_HALL_OF_FAME',
+            payload: {
+              id: tempHofId,
+              gameEntryId: tempEntryId,
+              reason: 'Offline HoF pick',
+            },
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+    expect(pushRes.statusCode).toBe(200);
+    expect(pushRes.json().appliedIds).toHaveLength(12);
+
+    const snap = (await app.inject({ method: 'GET', url: '/api/v1/sync/snapshot' })).json();
+    const createdGame = snap.catalogGames.find((g: { title: string }) => g.title === 'Offline Chain Game');
+    expect(createdGame).toBeDefined();
+    expect(createdGame.id).toBeGreaterThan(0);
+    expect(createdGame.originalPlatformId).toBeGreaterThan(0);
+    expect(createdGame.genreId).toBeGreaterThan(0);
+
+    const createdEntry = snap.collection.games.find(
+      (e: { gameId: number; notes: string | null }) =>
+        e.gameId === createdGame.id && e.notes === 'Edited offline after creation'
+    );
+    expect(createdEntry).toBeDefined();
+    expect(createdEntry.platformId).toBe(createdGame.originalPlatformId);
+    expect(createdEntry.storeId).toBeGreaterThan(0);
+
+    const createdPlaylogs = snap.collection.playlogs.filter(
+      (p: { gameId: number }) => p.gameId === createdGame.id
+    );
+    expect(createdPlaylogs).toHaveLength(1);
+    expect(createdPlaylogs[0].status).toBe('completed');
+
+    const createdWanted = snap.collection.wantedGames.find(
+      (w: { gameId: number | null; name: string }) =>
+        w.gameId === createdGame.id && w.name === 'Offline Wanted'
+    );
+    expect(createdWanted).toBeDefined();
+
+    const createdSteelbooks = snap.collection.steelbooks.filter(
+      (s: { gameId: number | null }) => s.gameId === createdGame.id
+    );
+    expect(createdSteelbooks).toHaveLength(1);
+    expect(createdSteelbooks[0].details).toBe('Updated offline steelbook');
+
+    const createdHof = snap.collection.hallOfFame.find(
+      (h: { gameEntryId: number; reason: string | null }) =>
+        h.gameEntryId === createdEntry.id && h.reason === 'Offline HoF pick'
+    );
+    expect(createdHof).toBeDefined();
+  });
 });

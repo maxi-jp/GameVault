@@ -147,10 +147,17 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const tempGameIdMap = new Map<number, number>();
     const tempEntryIdMap = new Map<number, number>();
     const tempHofIdMap = new Map<number, number>();
+    const tempPlaylogIdMap = new Map<number, number>();
+    const tempWantedIdMap = new Map<number, number>();
+    const tempCollectionItemIdMap = new Map<string, number>();
     const tempEntityIdMap = new Map<string, number>();
     const resolveGameId = (rawId: number) => tempGameIdMap.get(rawId) ?? rawId;
     const resolveEntryId = (rawId: number) => tempEntryIdMap.get(rawId) ?? rawId;
     const resolveHofId = (rawId: number) => tempHofIdMap.get(rawId) ?? rawId;
+    const resolvePlaylogId = (rawId: number) => tempPlaylogIdMap.get(rawId) ?? rawId;
+    const resolveWantedId = (rawId: number) => tempWantedIdMap.get(rawId) ?? rawId;
+    const resolveCollectionItemId = (category: string, rawId: number) =>
+      rawId > 0 ? rawId : (tempCollectionItemIdMap.get(`${category}:${rawId}`) ?? 0);
     const resolveEntityId = (
       entityType: string,
       rawId: number | null | undefined
@@ -160,6 +167,13 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       if (!Number.isFinite(num) || num === 0) return null;
       if (num > 0) return num;
       return tempEntityIdMap.get(`${entityType}:${num}`) ?? null;
+    };
+    const assertNoNegativeIds = (action: string, record: Record<string, unknown>) => {
+      for (const [key, val] of Object.entries(record)) {
+        if (key.endsWith('Id') && typeof val === 'number' && val < 0) {
+          throw new Error(`Unresolved negative foreign key "${key}"=${val} in ${action}`);
+        }
+      }
     };
 
     for (const mutation of parsed.data.mutations) {
@@ -216,10 +230,10 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 .values({
                   userId: jwtUser.id,
                   gameId: resolvedGameId,
-                  platformId: d.platformId ?? null,
+                  platformId: resolveEntityId('platforms', d.platformId),
                   purchaseDate: d.purchaseDate ?? null,
                   price: d.price !== undefined && d.price !== null ? d.price.toFixed(2) : null,
-                  storeId: d.storeId ?? null,
+                  storeId: resolveEntityId('stores', d.storeId),
                   marketId: d.marketId ?? null,
                   conditionId: d.conditionId ?? null,
                   ownershipType: d.ownershipType ?? 'physical',
@@ -236,20 +250,27 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             }
           }
       } else if (mutation.action === 'UPDATE_GAME_ENTRY') {
-        const entryId = Number(mutation.payload.id);
+        const entryId = resolveEntryId(Number(mutation.payload.id));
         const entryParsed = CreateGameEntrySchema.partial().safeParse(mutation.payload);
         if (entryId > 0 && entryParsed.success) {
           const d = entryParsed.data;
+          const resolvedGameId = d.gameId !== undefined ? resolveGameId(d.gameId) : undefined;
           await db
             .update(schema.gameEntries)
             .set({
-              ...(d.gameId !== undefined ? { gameId: d.gameId } : {}),
-              ...(d.platformId !== undefined ? { platformId: d.platformId } : {}),
+              ...(resolvedGameId !== undefined && resolvedGameId > 0
+                ? { gameId: resolvedGameId }
+                : {}),
+              ...(d.platformId !== undefined
+                ? { platformId: resolveEntityId('platforms', d.platformId) }
+                : {}),
               ...(d.purchaseDate !== undefined ? { purchaseDate: d.purchaseDate } : {}),
               ...(d.price !== undefined
                 ? { price: d.price !== null ? d.price.toFixed(2) : null }
                 : {}),
-              ...(d.storeId !== undefined ? { storeId: d.storeId } : {}),
+              ...(d.storeId !== undefined
+                ? { storeId: resolveEntityId('stores', d.storeId) }
+                : {}),
               ...(d.marketId !== undefined ? { marketId: d.marketId } : {}),
               ...(d.conditionId !== undefined ? { conditionId: d.conditionId } : {}),
               ...(d.ownershipType !== undefined ? { ownershipType: d.ownershipType } : {}),
@@ -346,43 +367,59 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           }
         }
       } else if (mutation.action === 'UPSERT_PLAYLOG') {
-        const playlogId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const rawPlaylogId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const playlogId = rawPlaylogId !== 0 ? resolvePlaylogId(rawPlaylogId) : 0;
         const playlogParsed = CreateGamePlaylogSchema.safeParse(mutation.payload);
         if (playlogParsed.success) {
           const d = playlogParsed.data;
-          const values = {
-            gameId: resolveGameId(d.gameId),
-            platformId: d.platformId ?? null,
-            status: d.status,
-            addedDate: d.addedDate ?? null,
-            startedDate: d.startedDate ?? null,
-            finishedDate: d.finishedDate ?? null,
-            hoursPlayed:
-              d.hoursPlayed !== undefined && d.hoursPlayed !== null
-                ? d.hoursPlayed.toFixed(2)
-                : null,
-            score: d.score !== undefined && d.score !== null ? d.score.toFixed(1) : null,
-            comments: d.comments ?? null,
-          };
-          if (playlogId > 0) {
-            await db
-              .update(schema.gamePlaylogs)
-              .set({ ...values, updatedAt: new Date() })
-              .where(
-                and(
-                  eq(schema.gamePlaylogs.id, playlogId),
-                  eq(schema.gamePlaylogs.userId, jwtUser.id)
-                )
-              );
-          } else {
-            await db.insert(schema.gamePlaylogs).values({
-              userId: jwtUser.id,
-              ...values,
-            });
+          const resolvedGameId = resolveGameId(d.gameId);
+          if (resolvedGameId > 0) {
+            const values = {
+              gameId: resolvedGameId,
+              platformId: resolveEntityId('platforms', d.platformId),
+              status: d.status,
+              addedDate: d.addedDate ?? null,
+              startedDate: d.startedDate ?? null,
+              finishedDate: d.finishedDate ?? null,
+              hoursPlayed:
+                d.hoursPlayed !== undefined && d.hoursPlayed !== null
+                  ? d.hoursPlayed.toFixed(2)
+                  : null,
+              score: d.score !== undefined && d.score !== null ? d.score.toFixed(1) : null,
+              comments: d.comments ?? null,
+            };
+            assertNoNegativeIds(mutation.action, values);
+            if (playlogId > 0) {
+              await db
+                .update(schema.gamePlaylogs)
+                .set({ ...values, updatedAt: new Date() })
+                .where(
+                  and(
+                    eq(schema.gamePlaylogs.id, playlogId),
+                    eq(schema.gamePlaylogs.userId, jwtUser.id)
+                  )
+                );
+            } else {
+              const [insertedPlaylog] = await db
+                .insert(schema.gamePlaylogs)
+                .values({
+                  userId: jwtUser.id,
+                  ...values,
+                })
+                .returning({ id: schema.gamePlaylogs.id });
+              const tempKey = mutation.payload.tempId
+                ? Number(mutation.payload.tempId)
+                : rawPlaylogId < 0
+                  ? rawPlaylogId
+                  : 0;
+              if (insertedPlaylog && tempKey < 0) {
+                tempPlaylogIdMap.set(tempKey, insertedPlaylog.id);
+              }
+            }
           }
         }
       } else if (mutation.action === 'DELETE_PLAYLOG') {
-        const playlogId = Number(mutation.payload.id);
+        const playlogId = resolvePlaylogId(Number(mutation.payload.id));
         if (playlogId > 0) {
           await db
             .delete(schema.gamePlaylogs)
@@ -394,18 +431,21 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             );
         }
       } else if (mutation.action === 'UPSERT_WANTED_GAME') {
-        const wantedId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const rawWantedId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const wantedId = rawWantedId !== 0 ? resolveWantedId(rawWantedId) : 0;
         const wantedParsed = CreateWantedGameSchema.safeParse(mutation.payload);
         if (wantedParsed.success) {
           const d = wantedParsed.data;
+          const resolvedGameId = d.gameId ? resolveGameId(d.gameId) : null;
           const values = {
             name: d.name.trim(),
-            platformId: d.platformId ?? null,
+            platformId: resolveEntityId('platforms', d.platformId),
             maxPrice:
               d.maxPrice !== undefined && d.maxPrice !== null ? d.maxPrice.toFixed(2) : null,
-            gameId: d.gameId ? resolveGameId(d.gameId) : null,
+            gameId: resolvedGameId && resolvedGameId > 0 ? resolvedGameId : null,
             addedDate: d.addedDate ?? null,
           };
+          assertNoNegativeIds(mutation.action, values);
           if (wantedId > 0) {
             await db
               .update(schema.wantedGames)
@@ -414,15 +454,28 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                 and(eq(schema.wantedGames.id, wantedId), eq(schema.wantedGames.userId, jwtUser.id))
               );
           } else {
-            await db.insert(schema.wantedGames).values({
-              userId: jwtUser.id,
-              ...values,
-            });
+            const [insertedWanted] = await db
+              .insert(schema.wantedGames)
+              .values({
+                userId: jwtUser.id,
+                ...values,
+              })
+              .returning({ id: schema.wantedGames.id });
+            const tempKey = mutation.payload.tempId
+              ? Number(mutation.payload.tempId)
+              : rawWantedId < 0
+                ? rawWantedId
+                : 0;
+            if (insertedWanted && tempKey < 0) {
+              tempWantedIdMap.set(tempKey, insertedWanted.id);
+            }
           }
         }
       } else if (mutation.action === 'REORDER_PLAYLOGS') {
         const orderedIds = Array.isArray(mutation.payload.orderedIds)
-          ? (mutation.payload.orderedIds as number[]).map(Number).filter((n) => n > 0)
+          ? (mutation.payload.orderedIds as number[])
+              .map((id) => resolvePlaylogId(Number(id)))
+              .filter((n) => n > 0)
           : [];
         for (let i = 0; i < orderedIds.length; i++) {
           await db
@@ -437,7 +490,8 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         }
       } else if (mutation.action === 'UPSERT_COLLECTION_ITEM') {
         const category = String(mutation.payload.category ?? '');
-        const itemId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const rawItemId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const itemId = rawItemId !== 0 ? resolveCollectionItemId(category, rawItemId) : 0;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const p = (mutation.payload.data ?? {}) as Record<string, any>;
         const priceStr =
@@ -467,33 +521,33 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           let row: Record<string, any> = {};
           if (category === 'platforms') {
             row = {
-              platformId: p.platformId ? Number(p.platformId) : null,
+              platformId: resolveEntityId('platforms', p.platformId),
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               notes: p.notes || null,
               imageUrl: p.imageUrl || null,
             };
           } else if (category === 'controllers') {
             row = {
-              platformId: p.platformId ? Number(p.platformId) : null,
+              platformId: resolveEntityId('platforms', p.platformId),
               includedWithConsole: Boolean(p.includedWithConsole),
               description: p.description || p.notes || null,
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               imageUrl: p.imageUrl || null,
             };
           } else if (category === 'accessories') {
             row = {
-              platformId: p.platformId ? Number(p.platformId) : null,
+              platformId: resolveEntityId('platforms', p.platformId),
               includedWithConsole: Boolean(p.includedWithConsole),
               description: p.description || p.name || null,
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               details: p.details || p.notes || null,
               imageUrl: p.imageUrl || null,
@@ -503,18 +557,18 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               name: String(p.name || 'Item'),
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               imageUrl: p.imageUrl || null,
             };
           } else if (category === 'nfc-figures') {
             row = {
-              typeId: p.typeId ? Number(p.typeId) : null,
-              seriesId: p.seriesId ? Number(p.seriesId) : null,
+              typeId: resolveEntityId('nfcTypes', p.typeId),
+              seriesId: resolveEntityId('nfcSeries', p.seriesId),
               gameId: p.gameId ? (resolveGameId(Number(p.gameId)) > 0 ? resolveGameId(Number(p.gameId)) : null) : null,
               name: String(p.name || 'Figure'),
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               isFamilyShared: Boolean(p.isFamilyShared),
               details: p.details || p.notes || null,
               imageUrl: p.imageUrl || null,
@@ -522,10 +576,10 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           } else if (category === 'steelbooks') {
             row = {
               gameId: p.gameId ? (resolveGameId(Number(p.gameId)) > 0 ? resolveGameId(Number(p.gameId)) : null) : null,
-              platformId: p.platformId ? Number(p.platformId) : null,
+              platformId: resolveEntityId('platforms', p.platformId),
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               includedWithGame: Boolean(p.includedWithGame),
               details: p.details || p.notes || null,
               imageUrl: p.imageUrl || null,
@@ -536,7 +590,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               languageRaw: p.languageRaw || null,
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               details: p.details || p.notes || null,
               imageUrl: p.imageUrl || null,
             };
@@ -546,7 +600,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               gameId: p.gameId ? (resolveGameId(Number(p.gameId)) > 0 ? resolveGameId(Number(p.gameId)) : null) : null,
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
-              storeId: p.storeId ? Number(p.storeId) : null,
+              storeId: resolveEntityId('stores', p.storeId),
               details: p.details || p.notes || null,
               imageUrl: p.imageUrl || null,
             };
@@ -554,7 +608,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             row = {
               category: 'games',
               gameId: p.gameId ? (resolveGameId(Number(p.gameId)) > 0 ? resolveGameId(Number(p.gameId)) : null) : null,
-              platformId: p.platformId ? Number(p.platformId) : null,
+              platformId: resolveEntityId('platforms', p.platformId),
               marketId: p.marketId ? Number(p.marketId) : null,
               customTitle: p.name || null,
               targetPrice: targetPriceStr,
@@ -564,18 +618,34 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             };
           }
 
+          assertNoNegativeIds(mutation.action, row);
           if (itemId > 0) {
             await db
               .update(tbl)
               .set(row)
               .where(and(eq(tbl.id, itemId), eq(tbl.userId, jwtUser.id)));
           } else {
-            await db.insert(tbl).values({ userId: jwtUser.id, ...row });
+            const [insertedCol] = await db
+              .insert(tbl)
+              .values({ userId: jwtUser.id, ...row })
+              .returning({ id: tbl.id });
+            const tempKey = mutation.payload.tempId
+              ? Number(mutation.payload.tempId)
+              : rawItemId < 0
+                ? rawItemId
+                : 0;
+            if (insertedCol && tempKey < 0) {
+              tempCollectionItemIdMap.set(`${category}:${tempKey}`, insertedCol.id);
+            }
           }
         }
       } else if (mutation.action === 'UPSERT_CATALOG_ENTITY') {
         const entityType = String(mutation.payload.entityType ?? '');
-        const entityId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const rawEntityId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const entityId =
+          rawEntityId > 0
+            ? rawEntityId
+            : (resolveEntityId(entityType, rawEntityId) ?? 0);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const p = (mutation.payload.data ?? {}) as Record<string, any>;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -601,6 +671,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           if ('typeId' in resolvedData) {
             resolvedData.typeId = resolveEntityId('nfcTypes', resolvedData.typeId);
           }
+          assertNoNegativeIds(mutation.action, resolvedData);
           if (entityId > 0) {
             await db.update(tbl).set(resolvedData).where(eq(tbl.id, entityId));
           } else {
@@ -608,16 +679,18 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               .insert(tbl)
               .values(resolvedData)
               .returning({ id: tbl.id });
-            if (inserted && mutation.payload.tempId) {
-              tempEntityIdMap.set(
-                `${entityType}:${Number(mutation.payload.tempId)}`,
-                inserted.id
-              );
+            const tempKey = mutation.payload.tempId
+              ? Number(mutation.payload.tempId)
+              : rawEntityId < 0
+                ? rawEntityId
+                : 0;
+            if (inserted && tempKey < 0) {
+              tempEntityIdMap.set(`${entityType}:${tempKey}`, inserted.id);
             }
           }
         }
       } else if (mutation.action === 'DELETE_WANTED_GAME') {
-        const wantedId = Number(mutation.payload.id);
+        const wantedId = resolveWantedId(Number(mutation.payload.id));
         if (wantedId > 0) {
           await db
             .delete(schema.wantedGames)
@@ -629,17 +702,20 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         const wishParsed = CreateWishlistItemSchema.safeParse(mutation.payload);
         if (wishParsed.success) {
           const d = wishParsed.data;
-          await db.insert(schema.wishlistItems).values({
+          const resolvedWishGameId = d.gameId ? resolveGameId(d.gameId) : null;
+          const wishRow = {
             userId: jwtUser.id,
             category: d.category,
-            gameId: d.gameId ? resolveGameId(d.gameId) : null,
-            platformId: d.platformId ?? null,
+            gameId: resolvedWishGameId && resolvedWishGameId > 0 ? resolvedWishGameId : null,
+            platformId: resolveEntityId('platforms', d.platformId),
             marketId: d.marketId ?? null,
             customTitle: d.customTitle ?? null,
             targetPrice: d.targetPrice !== undefined && d.targetPrice !== null ? d.targetPrice.toFixed(2) : null,
             priority: d.priority,
             notes: d.notes ?? null,
-          });
+          };
+          assertNoNegativeIds(mutation.action, wishRow);
+          await db.insert(schema.wishlistItems).values(wishRow);
         }
       } else if (mutation.action === 'LINK_BARCODE') {
         const p = mutation.payload as {
@@ -651,21 +727,27 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         if (p.barcode && p.gameId) {
           const resolvedBarcodeGameId = resolveGameId(Number(p.gameId));
           if (resolvedBarcodeGameId > 0) {
+            const barcodeRow = {
+              barcode: String(p.barcode),
+              gameId: resolvedBarcodeGameId,
+              platformId: resolveEntityId('platforms', p.platformId),
+              marketId: p.marketId ? Number(p.marketId) : null,
+              createdByUserId: jwtUser.id,
+            };
+            assertNoNegativeIds(mutation.action, barcodeRow);
             await db
               .insert(schema.catalogBarcodes)
-              .values({
-                barcode: String(p.barcode),
-                gameId: resolvedBarcodeGameId,
-                platformId: p.platformId ? Number(p.platformId) : null,
-                marketId: p.marketId ? Number(p.marketId) : null,
-                createdByUserId: jwtUser.id,
-              })
+              .values(barcodeRow)
               .onConflictDoNothing();
           }
         }
       } else if (mutation.action === 'DELETE_COLLECTION_ITEM') {
         const category = String(mutation.payload.category ?? '');
-        const itemId = Number(mutation.payload.id);
+        const rawItemId = Number(mutation.payload.id);
+        const itemId =
+          category === 'games'
+            ? resolveEntryId(rawItemId)
+            : resolveCollectionItemId(category, rawItemId);
         if (itemId > 0) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const delTableMap: Record<string, any> = {
@@ -694,7 +776,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         }
       } else if (mutation.action === 'DELETE_CATALOG_ENTITY') {
         const entityType = String(mutation.payload.entityType ?? '');
-        const entityId = Number(mutation.payload.id);
+        const entityId = resolveEntityId(entityType, Number(mutation.payload.id)) ?? 0;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const delCatMap: Record<string, any> = {
           platforms: schema.platforms,
