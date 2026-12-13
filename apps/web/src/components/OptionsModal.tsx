@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw, Download, Image, Trash2 } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown } from 'lucide-react';
 import {
   COLLECTION_CATEGORIES,
   OWNERSHIP_TYPES,
@@ -10,6 +10,7 @@ import { useAppData, type DateFormatOption } from '../context/AppDataContext.js'
 import type { ActiveTab } from '../hooks/useHashRoute.js';
 import {
   exportFullJsonBackup,
+  exportDatabaseJsonBackup,
   exportFullCsvBackup,
   exportGamesCustomCsv,
 } from '../utils/export.js';
@@ -39,6 +40,44 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
 
   const [coverTaskBusy, setCoverTaskBusy] = useState(false);
   const [coverStatusMsg, setCoverStatusMsg] = useState<string | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [showRestoreButtons, setShowRestoreButtons] = useState(false);
+  const restoreCollectionInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreDatabaseInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleRestoreJsonFile = async (
+    file: File,
+    kind: 'collection' | 'database'
+  ) => {
+    const confirmKey =
+      kind === 'collection'
+        ? 'options.restoreCollectionConfirm'
+        : 'options.restoreDatabaseConfirm';
+    if (!window.confirm(t(confirmKey))) return;
+
+    setRestoreBusy(true);
+    setCoverStatusMsg(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const endpoint =
+        kind === 'collection'
+          ? '/api/v1/sync/restore-collection'
+          : '/api/v1/sync/restore-database';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed),
+      });
+      if (!res.ok) throw new Error('Restore failed');
+      await handleSync();
+      setCoverStatusMsg(t('options.restoreSuccess'));
+    } catch {
+      setCoverStatusMsg(t('options.restoreError'));
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -514,6 +553,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
               </button>
               <button
                 type="button"
+                onClick={() => exportDatabaseJsonBackup({ catalogGames, lookups })}
+                className="flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs font-medium text-violet-300 hover:bg-violet-500/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t('options.exportDatabaseJson')}
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   exportFullCsvBackup({ gameEntries, lookups, lookupMaps, locale })
                 }
@@ -559,7 +606,69 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 <RotateCcw className="h-3.5 w-3.5" />
                 {t('options.resetDefaults')}
               </button>
+              <button
+                type="button"
+                onClick={() => setShowRestoreButtons((prev) => !prev)}
+                aria-expanded={showRestoreButtons}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                <Upload className="h-3.5 w-3.5 text-indigo-400" />
+                {t('options.showRestoreOptions')}
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showRestoreButtons ? 'rotate-180' : ''}`}
+                />
+              </button>
             </div>
+            {showRestoreButtons && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                <input
+                  ref={restoreCollectionInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void handleRestoreJsonFile(f, 'collection');
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={restoreBusy}
+                  onClick={() => restoreCollectionInputRef.current?.click()}
+                  className="flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-slate-900 px-3 py-2 text-xs font-medium text-indigo-300 hover:bg-indigo-500/15 disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {t('options.restoreCollectionJson')}
+                </button>
+                <input
+                  ref={restoreDatabaseInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void handleRestoreJsonFile(f, 'database');
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={restoreBusy}
+                  onClick={() => restoreDatabaseInputRef.current?.click()}
+                  className="flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-slate-900 px-3 py-2 text-xs font-medium text-violet-300 hover:bg-violet-500/15 disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {t('options.restoreDatabaseJson')}
+                </button>
+              </div>
+            )}
+            {restoreBusy && (
+              <div className="flex items-center gap-2 text-xs text-indigo-300">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>{t('options.restoringInProgress')}</span>
+              </div>
+            )}
             {coverStatusMsg && (
               <p className="text-[11px] text-slate-400">{coverStatusMsg}</p>
             )}

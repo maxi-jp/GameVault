@@ -58,6 +58,12 @@ Updates user preferences.
   }
   ```
 
+### `POST /api/v1/sync/restore-database`
+Restores/upserts the catalog database (`companies`, `developers`, `platforms`, `genres`, `stores`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`, `games`) from a JSON backup exported via **Export database as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, ensures the authenticated/default user row exists, upserts records by `id`, and synchronizes PostgreSQL `serial` sequences so subsequent inserts do not collide. Returns `{ ok: true, counts }`.
+
+### `POST /api/v1/sync/restore-collection`
+Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `console_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wishlist_items`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ ok: true, counts }`.
+
 ---
 
 ## Catalog & Reference Lookups ([catalog.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/catalog.ts))
@@ -298,6 +304,12 @@ Processes an array of offline mutations queued while the device had no reception
     ]
   }
   ```
+
+### `POST /api/v1/sync/restore-database`
+Restores/upserts the catalog database (`companies`, `developers`, `platforms`, `genres`, `stores`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`, `games`) from a JSON backup exported via **Export database as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, ensures the authenticated/default user row exists, upserts records by `id`, and synchronizes PostgreSQL `serial` sequences so subsequent inserts do not collide. Returns `{ ok: true, counts }`.
+
+### `POST /api/v1/sync/restore-collection`
+Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `console_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wishlist_items`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ ok: true, counts }`.
 
 ---
 

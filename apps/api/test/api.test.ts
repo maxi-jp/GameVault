@@ -198,4 +198,89 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
     // Grade 1 = Nuevo (precintado)
     expect(condAscItems[0].conditionId).toBe(1);
   });
+
+  it('restores database and collection JSON backups and resets SERIAL sequences', async () => {
+    // Seed a playlog, wanted game, and hall of fame entry first
+    const playlogRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/playlogs',
+      payload: { gameId: 89, platformId: 26, status: 'completed', score: 9.5 },
+    });
+    expect(playlogRes.statusCode).toBe(201);
+
+    const wantedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/wanted-games',
+      payload: { name: 'Chrono Trigger', platformId: 15, maxPrice: 120 },
+    });
+    expect(wantedRes.statusCode).toBe(201);
+
+    const entriesRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/collection/games?limit=1',
+    });
+    const firstEntryId = entriesRes.json().items[0].id as number;
+    const hofRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/hall-of-fame',
+      payload: { gameEntryId: firstEntryId, reason: 'All-time favorite' },
+    });
+    expect(hofRes.statusCode).toBe(201);
+
+    // Pull snapshot and round-trip through restore-database + restore-collection
+    const snapRes = await app.inject({ method: 'GET', url: '/api/v1/sync/snapshot?locale=es' });
+    expect(snapRes.statusCode).toBe(200);
+    const snap = snapRes.json();
+
+    const restoreDbRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/restore-database',
+      payload: {
+        games: snap.catalogGames,
+        ...snap.lookups,
+      },
+    });
+    expect(restoreDbRes.statusCode).toBe(200);
+    expect(restoreDbRes.json().restored).toBe(true);
+    expect(restoreDbRes.json().counts.games).toBe(2565);
+
+    const { emulationConsoles, nfcFigures, ...restCollection } = snap.collection;
+    const restoreColRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/restore-collection',
+      payload: {
+        collection: {
+          ...restCollection,
+          'emulation-consoles': emulationConsoles,
+          'nfc-figures': nfcFigures,
+        },
+        backlog: snap.collection.playlogs,
+        hallOfFame: snap.collection.hallOfFame,
+        wanted: snap.collection.wantedGames,
+      },
+    });
+    expect(restoreColRes.statusCode).toBe(200);
+    expect(restoreColRes.json().restored).toBe(true);
+    expect(restoreColRes.json().counts.games).toBe(4027);
+    expect(restoreColRes.json().counts.emulationConsoles).toBe(14);
+    expect(restoreColRes.json().counts.nfcFigures).toBe(261);
+    expect(restoreColRes.json().counts.hallOfFame).toBe(1);
+    expect(restoreColRes.json().counts.backlog).toBeGreaterThanOrEqual(1);
+    expect(restoreColRes.json().counts.wanted).toBeGreaterThanOrEqual(1);
+
+    // Verify SERIAL sequences still increment cleanly after restore
+    const postWanted = await app.inject({
+      method: 'POST',
+      url: '/api/v1/wanted-games',
+      payload: { name: 'EarthBound', platformId: 15, maxPrice: 200 },
+    });
+    expect(postWanted.statusCode).toBe(201);
+
+    const postCatalog = await app.inject({
+      method: 'POST',
+      url: '/api/v1/catalog/games',
+      payload: { title: 'Restore Sequence Check', localizedTitles: { es: 'Restore Sequence Check', en: 'Restore Sequence Check' } },
+    });
+    expect(postCatalog.statusCode).toBe(201);
+  }, 30000);
 });

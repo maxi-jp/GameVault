@@ -88,3 +88,14 @@ To push new or updated records from the app back into `Videojuegos.accdb` (make 
 - Automatically creates a timestamped backup in `apps/api/data/backups/Videojuegos.accdb.bak-<timestamp>` before making any writes.
 - Inserts new rows in dependency order (`Compañia` → `Desarroladora` → `Plataforma` → `Generos` → `Tienda` → `Serie` → `Videojuego` → `TiposFiguraNFC` → `SerieFiguraNFC` → collection entry tables) and remaps `SELECT @@IDENTITY` AutoNumber IDs for child foreign keys.
 - **Collision & Error Logging**: If an incoming `Id` collides with a different record in Access, if a name already exists under another `Id`, or if an `INSERT`/`UPDATE` fails, the script **does not overwrite** the existing Access row and writes the full details (`table`, `appId`, `reason`, `appData`, `accessData`) to `apps/api/data/access-sync-out/collision-log-<timestamp>.json`.
+
+---
+
+## JSON Backup & Restore (Options -> Maintenance)
+
+In addition to the Access sync pipeline, you can back up and restore the app directly via JSON files from **Options -> Maintenance**:
+
+1. **Export database as JSON**: Downloads the catalog (`games` and all master lookup tables such as `platforms`, `stores`, `developers`, `companies`, `genres`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`).
+2. **Export collection data as JSON**: Downloads all 9 collection categories (`games`, `consoles`, `controllers`, `accessories`, `emulation-consoles`, `nfc-figures`, `steelbooks`, `guides`, `artbooks`) plus `wishlist`, `playlogs`, `wantedGames`, and `hallOfFame`.
+3. **Restore order on a fresh database**: Click **Restore from JSON** to reveal the restore buttons, run **Restore database from JSON** (`POST /api/v1/sync/restore-database`) first so foreign keys (`games`, `platforms`, `stores`, etc.) exist, and then run **Restore collection from JSON** (`POST /api/v1/sync/restore-collection`).
+4. **Testing safely**: Set `PGLITE_DATA_DIR` to a temporary directory (e.g. `$env:PGLITE_DATA_DIR = "$env:TEMP\gamevault-restore-test"`) before starting the API to test a full restore without touching `apps/api/data/pglite`. Remove the temp folder to reset, and clear `PGLITE_DATA_DIR` to return to your primary database.

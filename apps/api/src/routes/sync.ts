@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import {
   SyncPushBatchSchema,
   CreateGameEntrySchema,
@@ -815,4 +815,587 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       appliedIds,
     };
   });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const resetSeq = async (tx: any, tableName: string) => {
+    await tx.execute(
+      sql.raw(
+        `SELECT setval(pg_get_serial_sequence('${tableName}', 'id'), COALESCE((SELECT MAX(id) FROM ${tableName}), 1), true)`
+      )
+    );
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ensureUserExists = async (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tx: any,
+    jwtUser: { id: number; email: string; username: string }
+  ) => {
+    await tx
+      .insert(schema.users)
+      .values({
+        id: jwtUser.id,
+        email: jwtUser.email || 'collector@videogames.local',
+        username: jwtUser.username || 'mmira',
+        displayName: jwtUser.username || 'Coleccionista Principal',
+        passwordHash: '$2a$10$restoredlocalplaceholderhash0000000000000000000000000',
+      })
+      .onConflictDoNothing();
+    await resetSeq(tx, 'users');
+  };
+
+  // Restore catalog/database JSON backup (games + master lookup tables)
+  app.post(
+    '/api/v1/sync/restore-database',
+    { bodyLimit: 50 * 1024 * 1024 },
+    async (request, reply) => {
+      const jwtUser = await authenticateOrDefault(request, reply);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const body = (request.body ?? {}) as Record<string, any[]>;
+      if (!Array.isArray(body.games) && !Array.isArray(body.platforms)) {
+        return reply.status(400).send({ error: 'Invalid database backup JSON' });
+      }
+
+      const db = await getDb();
+      const counts: Record<string, number> = {};
+
+      await db.transaction(async (tx) => {
+        await ensureUserExists(tx, jwtUser);
+        for (const c of body.companies ?? []) {
+          await tx
+            .insert(schema.companies)
+            .values({ id: Number(c.id), name: String(c.name), websiteUrl: c.websiteUrl ?? null })
+            .onConflictDoUpdate({
+              target: schema.companies.id,
+              set: { name: String(c.name), websiteUrl: c.websiteUrl ?? null },
+            });
+        }
+        counts.companies = (body.companies ?? []).length;
+
+        for (const d of body.developers ?? []) {
+          await tx
+            .insert(schema.developers)
+            .values({ id: Number(d.id), name: String(d.name), websiteUrl: d.websiteUrl ?? null })
+            .onConflictDoUpdate({
+              target: schema.developers.id,
+              set: { name: String(d.name), websiteUrl: d.websiteUrl ?? null },
+            });
+        }
+        counts.developers = (body.developers ?? []).length;
+
+        for (const p of body.platforms ?? []) {
+          await tx
+            .insert(schema.platforms)
+            .values({
+              id: Number(p.id),
+              abbreviation: String(p.abbreviation),
+              name: String(p.name),
+              companyId: p.companyId ?? null,
+              releaseDateJp: p.releaseDateJp ?? null,
+              releaseDateUs: p.releaseDateUs ?? null,
+              releaseDateEu: p.releaseDateEu ?? null,
+              generation: p.generation ?? null,
+            })
+            .onConflictDoUpdate({
+              target: schema.platforms.id,
+              set: {
+                abbreviation: String(p.abbreviation),
+                name: String(p.name),
+                companyId: p.companyId ?? null,
+                releaseDateJp: p.releaseDateJp ?? null,
+                releaseDateUs: p.releaseDateUs ?? null,
+                releaseDateEu: p.releaseDateEu ?? null,
+                generation: p.generation ?? null,
+              },
+            });
+        }
+        counts.platforms = (body.platforms ?? []).length;
+
+        for (const g of body.genres ?? []) {
+          await tx
+            .insert(schema.genres)
+            .values({
+              id: Number(g.id),
+              code: String(g.code),
+              nameEs: String(g.nameEs),
+              nameEn: String(g.nameEn),
+            })
+            .onConflictDoUpdate({
+              target: schema.genres.id,
+              set: {
+                code: String(g.code),
+                nameEs: String(g.nameEs),
+                nameEn: String(g.nameEn),
+              },
+            });
+        }
+        counts.genres = (body.genres ?? []).length;
+
+        for (const c of body.conditions ?? []) {
+          await tx
+            .insert(schema.conditions)
+            .values({
+              id: Number(c.id),
+              nameEs: String(c.nameEs),
+              nameEn: String(c.nameEn),
+              gradeOrder: Number(c.gradeOrder ?? 1),
+            })
+            .onConflictDoUpdate({
+              target: schema.conditions.id,
+              set: {
+                nameEs: String(c.nameEs),
+                nameEn: String(c.nameEn),
+                gradeOrder: Number(c.gradeOrder ?? 1),
+              },
+            });
+        }
+        counts.conditions = (body.conditions ?? []).length;
+
+        for (const m of body.markets ?? []) {
+          await tx
+            .insert(schema.markets)
+            .values({
+              id: Number(m.id),
+              code: String(m.code),
+              nameEs: String(m.nameEs),
+              nameEn: String(m.nameEn),
+              regionGroup: String(m.regionGroup ?? 'EU'),
+            })
+            .onConflictDoUpdate({
+              target: schema.markets.id,
+              set: {
+                code: String(m.code),
+                nameEs: String(m.nameEs),
+                nameEn: String(m.nameEn),
+                regionGroup: String(m.regionGroup ?? 'EU'),
+              },
+            });
+        }
+        counts.markets = (body.markets ?? []).length;
+
+        for (const s of body.stores ?? []) {
+          await tx
+            .insert(schema.stores)
+            .values({
+              id: Number(s.id),
+              name: String(s.name),
+              websiteUrl: s.websiteUrl ?? null,
+              isDigital: Boolean(s.isDigital),
+            })
+            .onConflictDoUpdate({
+              target: schema.stores.id,
+              set: {
+                name: String(s.name),
+                websiteUrl: s.websiteUrl ?? null,
+                isDigital: Boolean(s.isDigital),
+              },
+            });
+        }
+        counts.stores = (body.stores ?? []).length;
+
+        for (const nt of body.nfcFigureTypes ?? []) {
+          await tx
+            .insert(schema.nfcFigureTypes)
+            .values({
+              id: Number(nt.id),
+              name: String(nt.name),
+              companyId: nt.companyId ?? null,
+            })
+            .onConflictDoUpdate({
+              target: schema.nfcFigureTypes.id,
+              set: { name: String(nt.name), companyId: nt.companyId ?? null },
+            });
+        }
+        counts.nfcFigureTypes = (body.nfcFigureTypes ?? []).length;
+
+        for (const ns of body.nfcFigureSeries ?? []) {
+          await tx
+            .insert(schema.nfcFigureSeries)
+            .values({
+              id: Number(ns.id),
+              name: String(ns.name),
+              typeId: ns.typeId ?? null,
+              companyId: ns.companyId ?? null,
+            })
+            .onConflictDoUpdate({
+              target: schema.nfcFigureSeries.id,
+              set: {
+                name: String(ns.name),
+                typeId: ns.typeId ?? null,
+                companyId: ns.companyId ?? null,
+              },
+            });
+        }
+        counts.nfcFigureSeries = (body.nfcFigureSeries ?? []).length;
+
+        for (const ser of body.series ?? []) {
+          await tx
+            .insert(schema.series)
+            .values({
+              id: Number(ser.id),
+              name: String(ser.name),
+              companyId: ser.companyId ?? null,
+              developerId: ser.developerId ?? null,
+            })
+            .onConflictDoUpdate({
+              target: schema.series.id,
+              set: {
+                name: String(ser.name),
+                companyId: ser.companyId ?? null,
+                developerId: ser.developerId ?? null,
+              },
+            });
+        }
+        counts.series = (body.series ?? []).length;
+
+        for (const g of body.games ?? []) {
+          const title = String(g.canonicalTitle ?? g.title ?? 'Untitled');
+          await tx
+            .insert(schema.games)
+            .values({
+              id: Number(g.id),
+              title,
+              localizedTitles: g.localizedTitles ?? { es: title, en: title },
+              shortCode: g.shortCode ?? null,
+              originalPlatformId: g.originalPlatformId ?? null,
+              genreId: g.genreId ?? null,
+              releaseDateJp: g.releaseDateJp ?? null,
+              releaseDateUs: g.releaseDateUs ?? null,
+              releaseDateEu: g.releaseDateEu ?? null,
+              companyId: g.companyId ?? null,
+              developerId: g.developerId ?? null,
+              seriesId: g.seriesId ?? null,
+              igdbId: g.igdbId ?? null,
+              coverUrl: g.coverUrl ?? null,
+              createdByUserId: jwtUser.id,
+            })
+            .onConflictDoUpdate({
+              target: schema.games.id,
+              set: {
+                title,
+                localizedTitles: g.localizedTitles ?? { es: title, en: title },
+                shortCode: g.shortCode ?? null,
+                originalPlatformId: g.originalPlatformId ?? null,
+                genreId: g.genreId ?? null,
+                releaseDateJp: g.releaseDateJp ?? null,
+                releaseDateUs: g.releaseDateUs ?? null,
+                releaseDateEu: g.releaseDateEu ?? null,
+                companyId: g.companyId ?? null,
+                developerId: g.developerId ?? null,
+                seriesId: g.seriesId ?? null,
+                igdbId: g.igdbId ?? null,
+                coverUrl: g.coverUrl ?? null,
+              },
+            });
+        }
+        counts.games = (body.games ?? []).length;
+
+        for (const b of body.barcodes ?? []) {
+          if (!b.barcode || !b.gameId) continue;
+          await tx
+            .insert(schema.catalogBarcodes)
+            .values({
+              id: b.id ? Number(b.id) : undefined,
+              barcode: String(b.barcode),
+              gameId: Number(b.gameId),
+              platformId: b.platformId ?? null,
+              marketId: b.marketId ?? null,
+              createdByUserId: jwtUser.id,
+            })
+            .onConflictDoNothing();
+        }
+        counts.barcodes = (body.barcodes ?? []).length;
+
+        for (const tblName of [
+          'companies',
+          'developers',
+          'platforms',
+          'genres',
+          'conditions',
+          'markets',
+          'stores',
+          'nfc_figure_types',
+          'nfc_figure_series',
+          'series',
+          'games',
+          'catalog_barcodes',
+        ]) {
+          await resetSeq(tx, tblName);
+        }
+      });
+
+      return { restored: true, counts };
+    }
+  );
+
+  // Restore collection JSON backup (all 9 categories, wishlist, backlog, hallOfFame, wanted)
+  app.post(
+    '/api/v1/sync/restore-collection',
+    { bodyLimit: 50 * 1024 * 1024 },
+    async (request, reply) => {
+      const jwtUser = await authenticateOrDefault(request, reply);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const body = (request.body ?? {}) as Record<string, any>;
+      const col = body.collection as Record<string, any[]> | undefined;
+      if (!col || !Array.isArray(col.games)) {
+        return reply.status(400).send({ error: 'Invalid collection backup JSON' });
+      }
+
+      const db = await getDb();
+      const counts: Record<string, number> = {};
+      const toNumStr = (v: unknown, decimals = 2) =>
+        v !== null && v !== undefined && v !== '' ? Number(v).toFixed(decimals) : null;
+
+      await db.transaction(async (tx) => {
+        await ensureUserExists(tx, jwtUser);
+        for (const tbl of [
+          schema.hallOfFame,
+          schema.gamePlaylogs,
+          schema.wantedGames,
+          schema.wishlistItems,
+          schema.artbookEntries,
+          schema.guideEntries,
+          schema.steelbookEntries,
+          schema.nfcFigureEntries,
+          schema.emulationConsoleEntries,
+          schema.accessoryEntries,
+          schema.controllerEntries,
+          schema.platformEntries,
+          schema.gameEntries,
+        ]) {
+          await tx.delete(tbl).where(eq(tbl.userId, jwtUser.id));
+        }
+
+        for (const g of col.games ?? []) {
+          await tx.insert(schema.gameEntries).values({
+            ...(g.id > 0 ? { id: Number(g.id) } : {}),
+            userId: jwtUser.id,
+            gameId: Number(g.gameId),
+            platformId: g.platformId ?? null,
+            purchaseDate: g.purchaseDate ?? null,
+            price: toNumStr(g.price, 2),
+            storeId: g.storeId ?? null,
+            marketId: g.marketId ?? null,
+            conditionId: g.conditionId ?? null,
+            ownershipType: g.ownershipType ?? 'physical',
+            isSpecialEdition: Boolean(g.isSpecialEdition),
+            isFamilyShared: Boolean(g.isFamilyShared),
+            barcode: g.barcode ?? null,
+            notes: g.notes ?? null,
+            imageUrl: g.imageUrl ?? null,
+          });
+        }
+        counts.games = (col.games ?? []).length;
+
+        for (const p of col.platforms ?? []) {
+          await tx.insert(schema.platformEntries).values({
+            ...(p.id > 0 ? { id: Number(p.id) } : {}),
+            userId: jwtUser.id,
+            platformId: p.platformId ?? null,
+            purchaseDate: p.purchaseDate ?? null,
+            price: toNumStr(p.price, 2),
+            storeId: p.storeId ?? null,
+            conditionId: p.conditionId ?? null,
+            notes: p.notes ?? null,
+            imageUrl: p.imageUrl ?? null,
+          });
+        }
+        counts.platforms = (col.platforms ?? []).length;
+
+        for (const c of col.controllers ?? []) {
+          await tx.insert(schema.controllerEntries).values({
+            ...(c.id > 0 ? { id: Number(c.id) } : {}),
+            userId: jwtUser.id,
+            platformId: c.platformId ?? null,
+            description: c.description ?? c.notes ?? null,
+            purchaseDate: c.purchaseDate ?? null,
+            price: toNumStr(c.price, 2),
+            storeId: c.storeId ?? null,
+            conditionId: c.conditionId ?? null,
+            includedWithConsole: Boolean(c.includedWithConsole),
+            imageUrl: c.imageUrl ?? null,
+          });
+        }
+        counts.controllers = (col.controllers ?? []).length;
+
+        for (const a of col.accessories ?? []) {
+          await tx.insert(schema.accessoryEntries).values({
+            ...(a.id > 0 ? { id: Number(a.id) } : {}),
+            userId: jwtUser.id,
+            platformId: a.platformId ?? null,
+            description: a.description ?? null,
+            purchaseDate: a.purchaseDate ?? null,
+            price: toNumStr(a.price, 2),
+            storeId: a.storeId ?? null,
+            conditionId: a.conditionId ?? null,
+            includedWithConsole: Boolean(a.includedWithConsole),
+            details: a.details ?? a.notes ?? null,
+            imageUrl: a.imageUrl ?? null,
+          });
+        }
+        counts.accessories = (col.accessories ?? []).length;
+
+        const emulationList = col.emulationConsoles ?? col['emulation-consoles'] ?? [];
+        for (const ec of emulationList) {
+          await tx.insert(schema.emulationConsoleEntries).values({
+            ...(ec.id > 0 ? { id: Number(ec.id) } : {}),
+            userId: jwtUser.id,
+            name: String(ec.name ?? 'Console'),
+            purchaseDate: ec.purchaseDate ?? null,
+            price: toNumStr(ec.price, 2),
+            storeId: ec.storeId ?? null,
+            imageUrl: ec.imageUrl ?? null,
+          });
+        }
+        counts.emulationConsoles = emulationList.length;
+
+        const nfcList = col.nfcFigures ?? col['nfc-figures'] ?? [];
+        for (const n of nfcList) {
+          await tx.insert(schema.nfcFigureEntries).values({
+            ...(n.id > 0 ? { id: Number(n.id) } : {}),
+            userId: jwtUser.id,
+            typeId: n.typeId ?? null,
+            name: String(n.name ?? 'Figure'),
+            seriesId: n.seriesId ?? null,
+            gameId: n.gameId ?? null,
+            purchaseDate: n.purchaseDate ?? null,
+            price: toNumStr(n.price, 2),
+            storeId: n.storeId ?? null,
+            isFamilyShared: Boolean(n.isFamilyShared),
+            details: n.details ?? null,
+            barcode: n.barcode ?? null,
+            imageUrl: n.imageUrl ?? null,
+          });
+        }
+        counts.nfcFigures = nfcList.length;
+
+        for (const s of col.steelbooks ?? []) {
+          await tx.insert(schema.steelbookEntries).values({
+            ...(s.id > 0 ? { id: Number(s.id) } : {}),
+            userId: jwtUser.id,
+            gameId: s.gameId ?? null,
+            platformId: s.platformId ?? null,
+            purchaseDate: s.purchaseDate ?? null,
+            price: toNumStr(s.price, 2),
+            storeId: s.storeId ?? null,
+            includedWithGame: Boolean(s.includedWithGame),
+            details: s.details ?? null,
+            imageUrl: s.imageUrl ?? null,
+          });
+        }
+        counts.steelbooks = (col.steelbooks ?? []).length;
+
+        for (const g of col.guides ?? []) {
+          await tx.insert(schema.guideEntries).values({
+            ...(g.id > 0 ? { id: Number(g.id) } : {}),
+            userId: jwtUser.id,
+            gameId: g.gameId ?? null,
+            languageRaw: g.languageRaw ?? null,
+            languageCode: g.languageCode ?? null,
+            purchaseDate: g.purchaseDate ?? null,
+            price: toNumStr(g.price, 2),
+            storeId: g.storeId ?? null,
+            details: g.details ?? null,
+            imageUrl: g.imageUrl ?? null,
+          });
+        }
+        counts.guides = (col.guides ?? []).length;
+
+        for (const a of col.artbooks ?? []) {
+          await tx.insert(schema.artbookEntries).values({
+            ...(a.id > 0 ? { id: Number(a.id) } : {}),
+            userId: jwtUser.id,
+            title: String(a.title ?? 'Artbook'),
+            gameId: a.gameId ?? null,
+            purchaseDate: a.purchaseDate ?? null,
+            price: toNumStr(a.price, 2),
+            storeId: a.storeId ?? null,
+            details: a.details ?? null,
+            imageUrl: a.imageUrl ?? null,
+          });
+        }
+        counts.artbooks = (col.artbooks ?? []).length;
+
+        for (const w of col.wishlist ?? []) {
+          await tx.insert(schema.wishlistItems).values({
+            ...(w.id > 0 ? { id: Number(w.id) } : {}),
+            userId: jwtUser.id,
+            category: w.category ?? 'games',
+            gameId: w.gameId ?? null,
+            platformId: w.platformId ?? null,
+            marketId: w.marketId ?? null,
+            customTitle: w.customTitle ?? null,
+            targetPrice: toNumStr(w.targetPrice, 2),
+            priority: Number(w.priority ?? 3),
+            notes: w.notes ?? null,
+            imageUrl: w.imageUrl ?? null,
+          });
+        }
+        counts.wishlist = (col.wishlist ?? []).length;
+
+        for (const p of body.backlog ?? []) {
+          await tx.insert(schema.gamePlaylogs).values({
+            ...(p.id > 0 ? { id: Number(p.id) } : {}),
+            userId: jwtUser.id,
+            gameId: Number(p.gameId),
+            platformId: p.platformId ?? null,
+            status: p.status ?? 'to_play',
+            addedDate: p.addedDate ?? null,
+            startedDate: p.startedDate ?? null,
+            finishedDate: p.finishedDate ?? null,
+            hoursPlayed: toNumStr(p.hoursPlayed, 1),
+            score: toNumStr(p.score, 1),
+            comments: p.comments ?? null,
+            sortOrder: Number(p.sortOrder ?? 0),
+          });
+        }
+        counts.backlog = (body.backlog ?? []).length;
+
+        for (const w of body.wanted ?? []) {
+          await tx.insert(schema.wantedGames).values({
+            ...(w.id > 0 ? { id: Number(w.id) } : {}),
+            userId: jwtUser.id,
+            name: String(w.name ?? 'Game'),
+            platformId: w.platformId ?? null,
+            maxPrice: toNumStr(w.maxPrice, 2),
+            gameId: w.gameId ?? null,
+            addedDate: w.addedDate ?? null,
+          });
+        }
+        counts.wanted = (body.wanted ?? []).length;
+
+        for (const h of body.hallOfFame ?? []) {
+          if (!h.gameEntryId) continue;
+          await tx.insert(schema.hallOfFame).values({
+            ...(h.id > 0 ? { id: Number(h.id) } : {}),
+            userId: jwtUser.id,
+            gameEntryId: Number(h.gameEntryId),
+            reason: h.reason ?? null,
+            sortOrder: Number(h.sortOrder ?? 0),
+          });
+        }
+        counts.hallOfFame = (body.hallOfFame ?? []).length;
+
+        for (const tblName of [
+          'game_entries',
+          'platform_entries',
+          'controller_entries',
+          'accessory_entries',
+          'emulation_console_entries',
+          'nfc_figure_entries',
+          'steelbook_entries',
+          'guide_entries',
+          'artbook_entries',
+          'wishlist_items',
+          'game_playlogs',
+          'wanted_games',
+          'hall_of_fame',
+        ]) {
+          await resetSeq(tx, tblName);
+        }
+      });
+
+      return { restored: true, counts };
+    }
+  );
 }

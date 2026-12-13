@@ -41,18 +41,51 @@ export function exportFullJsonBackup(params: {
 }): void {
   const { gameEntries, catalogGames, lookups } = params;
   const payload = {
+    type: 'gamevault-collection',
+    version: 1,
     exportedAt: new Date().toISOString(),
     collection: {
       games: gameEntries,
       ...(lookups?.otherCategories ?? {}),
     },
     backlog: lookups?.playlogs ?? [],
+    hallOfFame: lookups?.hallOfFame ?? [],
     wanted: lookups?.wantedGames ?? [],
     catalogGamesCount: catalogGames.length,
   };
   const dateStamp = new Date().toISOString().slice(0, 10);
   downloadTextFile(
-    `videogames-backup-${dateStamp}.json`,
+    `videogames-collection-${dateStamp}.json`,
+    JSON.stringify(payload, null, 2),
+    'application/json;charset=utf-8'
+  );
+}
+
+export function exportDatabaseJsonBackup(params: {
+  catalogGames: CachedCatalogGame[];
+  lookups: CachedLookupBundle | null;
+}): void {
+  const { catalogGames, lookups } = params;
+  const payload = {
+    type: 'gamevault-database',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    games: catalogGames,
+    platforms: lookups?.platforms ?? [],
+    genres: lookups?.genres ?? [],
+    conditions: lookups?.conditions ?? [],
+    markets: lookups?.markets ?? [],
+    stores: lookups?.stores ?? [],
+    series: lookups?.series ?? [],
+    companies: lookups?.companies ?? [],
+    developers: lookups?.developers ?? [],
+    nfcFigureTypes: lookups?.nfcFigureTypes ?? [],
+    nfcFigureSeries: lookups?.nfcFigureSeries ?? [],
+    barcodes: lookups?.barcodes ?? [],
+  };
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  downloadTextFile(
+    `videogames-database-${dateStamp}.json`,
     JSON.stringify(payload, null, 2),
     'application/json;charset=utf-8'
   );
