@@ -1,6 +1,24 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit3, Copy, Crown, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import {
+  Plus,
+  Edit3,
+  Copy,
+  Crown,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  Disc,
+  Monitor,
+  GamepadDirectional,
+  Gamepad2,
+  Cable,
+  Bot,
+  Disc3,
+  BookOpen,
+  Palette,
+  Bookmark,
+} from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
 import type { CachedHallOfFameItem } from '../db/offline-db.js';
 import {
@@ -11,6 +29,22 @@ import {
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
 import { PaginationBar } from '../components/PaginationBar.js';
+
+const CATEGORY_ICONS: Record<
+  CollectionCategory | 'wishlist',
+  React.ComponentType<{ className?: string }>
+> = {
+  games: Disc,
+  platforms: Monitor,
+  controllers: Gamepad2,
+  accessories: Cable,
+  'emulation-consoles': GamepadDirectional,
+  'nfc-figures': Bot,
+  steelbooks: Disc3,
+  guides: BookOpen,
+  artbooks: Palette,
+  wishlist: Bookmark,
+};
 
 type ExplorerSortField =
   | 'title'
@@ -441,22 +475,26 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto pb-2">
         {([...COLLECTION_CATEGORIES, 'wishlist'] as const)
           .filter((cat) => cat === 'games' || appOptions.visibleCollectionCategories[cat])
-          .map((cat) => (
-          <button
-            key={cat}
-            onClick={() => {
-              setSelectedCategory(cat);
-              onCategoryChange?.(cat);
-            }}
-            className={`whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              selectedCategory === cat
-                ? 'bg-indigo-600 text-white shadow'
-                : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
-            }`}
-          >
-            {t(`categories.${cat}`)}
-          </button>
-        ))}
+          .map((cat) => {
+            const Icon = CATEGORY_ICONS[cat];
+            return (
+              <button
+                key={cat}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  onCategoryChange?.(cat);
+                }}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  selectedCategory === cat
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'border border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{t(`categories.${cat}`)}</span>
+              </button>
+            );
+          })}
       </div>
 
       {/* Filter & Action Toolbar */}

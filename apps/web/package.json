@@ -15,7 +15,7 @@
     "dexie-react-hooks": "^1.1.7",
     "html5-qrcode": "^2.3.8",
     "i18next": "^24.2.2",
-    "lucide-react": "^0.477.0",
+    "lucide-react": "^1.91.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^15.4.1",
