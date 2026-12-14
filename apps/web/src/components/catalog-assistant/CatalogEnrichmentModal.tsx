@@ -47,7 +47,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
   onClose,
 }) => {
   const { t, i18n } = useTranslation();
-  const { lookups, formatDate } = useAppData();
+  const { lookups, formatDate, loadFromIndexedDb } = useAppData();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const collator = useMemo(() => new Intl.Collator(locale, { sensitivity: 'base' }), [locale]);
 
@@ -120,7 +120,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     [lookups?.companies, collator]
   );
 
-  // Reset Column 1 & clear Column 2 whenever currentGame changes
+  // Reset Column 1 when currentGame updates
   useEffect(() => {
     if (!currentGame) return;
     setTitle(currentGame.title ?? '');
@@ -137,7 +137,11 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     setReleaseDateUs(normalizeDateIso(currentGame.releaseDateUs));
     setReleaseDateJp(normalizeDateIso(currentGame.releaseDateJp));
     setCoverUrl(currentGame.coverUrl ?? '');
+  }, [currentGame]);
 
+  // Clear Column 2 only when switching to a different game ID
+  useEffect(() => {
+    if (!currentGame) return;
     setSourceQuery(currentGame.localizedTitles?.en ?? currentGame.title ?? '');
     setActiveSource(null);
     setSourceError(null);
@@ -145,7 +149,8 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     setSelectedCandidateIdx(0);
     setCoverCandidates([]);
     setStatusMessage(null);
-  }, [currentGame]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentGame?.id]);
 
   if (!currentGame) return null;
 
@@ -266,6 +271,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
         }
       }
 
+      await loadFromIndexedDb();
       setStatusMessage(t('catalogAssistant.saved'));
       return true;
     } catch {

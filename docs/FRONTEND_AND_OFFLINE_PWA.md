@@ -18,6 +18,7 @@ To ensure the app works reliably inside physical stores with poor or zero cellul
 ### Sync Lifecycle
 - On startup (and whenever the browser fires the `window.onLine` event or the user clicks the top-bar sync badge), `syncSnapshotFromServer(locale)` first flushes any pending entries in `mutationQueue` via `POST /api/v1/sync/push`, then downloads a fresh snapshot from `GET /api/v1/sync/snapshot` and populates IndexedDB inside a single atomic read-write transaction.
 - When the user adds a new game purchase while offline, `queueOrExecuteMutation()` immediately inserts an optimistic entry with a negative temporary ID into `offlineDb.gameEntries` so subsequent in-store searches immediately show the newly bought game as **Owned**.
+- **Important React State Contract**: [AppDataContext.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/context/AppDataContext.tsx) caches `catalogGames`, `gameEntries`, `lookups`, and `pendingMutationsCount` in React `useState` (not `useLiveQuery`). Any component or modal that writes directly to `offlineDb` or calls `queueOrExecuteMutation(...)` **must** call `await loadFromIndexedDb()` from `useAppData()` afterwards so the UI and pending-sync counter reflect the changes immediately.
 
 ---
 
