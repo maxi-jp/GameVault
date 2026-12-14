@@ -312,26 +312,21 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     onCopy: () => void,
     options?: { unmatchedHint?: boolean; isSameValue?: boolean; isLeftEmpty?: boolean }
   ) => (
-    <div className="grid grid-cols-1 items-center gap-2 border-b border-slate-800/60 pb-2.5 lg:grid-cols-[1fr_auto_1fr]">
-      <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-400">{label}</label>
-        {leftControl}
-      </div>
-      <div className="flex justify-center lg:pt-5">
+    <div className="space-y-1 border-b border-slate-800/60 pb-2.5">
+      <label className="block text-[11px] font-medium text-slate-400">{label}</label>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2">
+        <div className="min-w-0">{leftControl}</div>
         <button
           type="button"
           disabled={!canCopy}
           onClick={onCopy}
           title={t('catalogAssistant.copyField')}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 transition hover:bg-indigo-600 hover:text-white disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900 disabled:text-slate-600"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 transition hover:bg-indigo-600 hover:text-white disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900 disabled:text-slate-600 sm:h-8 sm:w-8"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
         </button>
-      </div>
-      <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-500">{label}</label>
         <div
-          className={`min-h-[34px] rounded-lg border px-2.5 py-1.5 text-xs ${
+          className={`min-h-[34px] min-w-0 break-words rounded-lg border px-2 py-1.5 text-xs sm:px-2.5 ${
             fetchedDisplay
               ? options?.isSameValue
                 ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
@@ -375,11 +370,11 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm">
       <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="h-4 w-4 text-indigo-400" />
-            <div>
-              <h3 className="text-sm font-bold text-white">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 px-3 py-3 sm:px-5 sm:py-3.5">
+          <div className="order-1 flex min-w-0 flex-1 items-center gap-2.5">
+            <Sparkles className="h-4 w-4 shrink-0 text-indigo-400" />
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-bold text-white">
                 {t('catalogAssistant.title')} — {currentGame.localizedTitles?.[locale] ?? currentGame.title}
               </h3>
               <p className="text-[11px] text-slate-400">
@@ -388,7 +383,15 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="order-2 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white sm:order-3"
+          >
+            <X className="h-4 w-4" />
+          </button>
+
+          <div className="order-3 flex w-full items-center gap-2 sm:order-2 sm:w-auto">
             <button
               type="button"
               disabled={currentIndex <= 0}
@@ -407,21 +410,14 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
               {t('catalogAssistant.next')}
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-5">
           {/* Column headers + Source bar */}
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 lg:grid-cols-[1fr_auto_1fr]">
-            <div className="flex flex-col justify-center">
+            <div className="hidden flex-col justify-center lg:flex">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
                 {t('catalogAssistant.dbColumn')}
               </h4>
