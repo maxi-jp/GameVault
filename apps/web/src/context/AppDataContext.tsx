@@ -21,6 +21,7 @@ import {
   type CachedHallOfFameItem,
 } from '../db/offline-db.js';
 import type { EditableCatalogEntityType } from '../components/CatalogEntityEditModal.js';
+import { PlatformLogo } from '../components/PlatformLogo.js';
 import {
   getPlatformBadgeStyle,
   getPlatformDotColor,
@@ -534,13 +535,13 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
         <span
           style={getPlatformBadgeStyle(abbreviation)}
           title={fullName ?? abbreviation}
-          className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold tracking-tight shadow-xs"
+          className="inline-flex min-h-[21px] items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-tight shadow-xs"
         >
           <span
             style={{ backgroundColor: getPlatformDotColor(abbreviation) }}
             className="h-1.5 w-1.5 rounded-full"
           />
-          {abbreviation}
+          <PlatformLogo abbreviation={abbreviation} />
         </span>
       );
     },
