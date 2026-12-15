@@ -4,7 +4,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  CheckCircle2,
   Edit3,
+  Eye,
+  EyeOff,
   Plus,
   ShoppingBag,
   Image,
@@ -34,6 +37,7 @@ export const WantedTab: React.FC<{
 
   const [query, setQuery] = useState('');
   const [platformFilterId, setPlatformFilterId] = useState<number | ''>('');
+  const [showPurchased, setShowPurchased] = useState(true);
   const [sortBy, setSortBy] = useState<WantedSortField>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -51,6 +55,7 @@ export const WantedTab: React.FC<{
     const mult = sortDir === 'desc' ? -1 : 1;
 
     const filtered = raw.filter((w) => {
+      if (!showPurchased && w.purchasedGameEntryId != null) return false;
       if (platformFilterId && w.platformId !== Number(platformFilterId)) return false;
       if (!q) return true;
       const linked = w.gameId ? gameMap.get(w.gameId) : null;
@@ -91,12 +96,15 @@ export const WantedTab: React.FC<{
       }
       return collator.compare(a.name, b.name) * mult;
     });
-  }, [lookups?.wantedGames, query, platformFilterId, sortBy, sortDir, gameMap, platMap, collator]);
+  }, [lookups?.wantedGames, query, platformFilterId, showPurchased, sortBy, sortDir, gameMap, platMap, collator]);
 
   const totalMaxBudget = useMemo(
     () =>
       Number(
-        wantedItems.reduce((sum, w) => sum + (w.maxPrice ?? 0), 0).toFixed(2)
+        wantedItems
+          .filter((w) => w.purchasedGameEntryId == null)
+          .reduce((sum, w) => sum + (w.maxPrice ?? 0), 0)
+          .toFixed(2)
       ),
     [wantedItems]
   );
@@ -168,6 +176,18 @@ export const WantedTab: React.FC<{
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => setShowPurchased((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+              showPurchased
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+            }`}
+          >
+            {showPurchased ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {t('wanted.showPurchased')}
+          </button>
         </div>
       </div>
 
@@ -241,8 +261,16 @@ export const WantedTab: React.FC<{
                 const linked = w.gameId ? gameMap.get(w.gameId) : null;
                 const plat = w.platformId ? platMap.get(w.platformId) : null;
                 const displayTitle = linked?.localizedTitles?.[locale] ?? w.name;
+                const isPurchased = w.purchasedGameEntryId != null;
                 return (
-                  <tr key={w.id} className="hover:bg-slate-800/40">
+                  <tr
+                    key={w.id}
+                    className={
+                      isPurchased
+                        ? 'bg-emerald-950/25 hover:bg-emerald-950/35'
+                        : 'hover:bg-slate-800/40'
+                    }
+                  >
                     <td className="px-4 py-2.5 font-medium text-white">
                       <div className="flex items-center gap-2.5">
                         {linked?.coverUrl ? (
@@ -266,6 +294,13 @@ export const WantedTab: React.FC<{
                           </div>
                         )}
                         <span>{w.name}</span>
+                        {isPurchased && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {t('wanted.purchasedBadge')}
+                            {appOptions.showDbIds ? ` #${w.purchasedGameEntryId}` : ''}
+                          </span>
+                        )}
                         {appOptions.showDbIds && (
                           <span className="font-mono text-[10px] font-normal text-slate-500">
                             #{w.id}
@@ -297,14 +332,16 @@ export const WantedTab: React.FC<{
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onPurchased(w)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
-                        >
-                          <ShoppingBag className="h-3 w-3" />
-                          {t('wanted.purchasedBtn')}
-                        </button>
+                        {!isPurchased && (
+                          <button
+                            type="button"
+                            onClick={() => onPurchased(w)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                          >
+                            <ShoppingBag className="h-3 w-3" />
+                            {t('wanted.purchasedBtn')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openWantedModal({ editingWantedGame: w })}

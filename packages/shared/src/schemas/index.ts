@@ -149,6 +149,7 @@ export const CreateWantedGameSchema = z.object({
   platformId: z.number().int().nullable().optional(),
   maxPrice: z.number().nonnegative().nullable().optional(),
   gameId: z.number().int().nullable().optional(),
+  purchasedGameEntryId: z.number().int().nullable().optional(),
   addedDate: z.string().nullable().optional(),
 });
 export type CreateWantedGameInput = z.infer<typeof CreateWantedGameSchema>;

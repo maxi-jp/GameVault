@@ -357,6 +357,9 @@ export const wantedGames = pgTable(
     platformId: integer('platform_id').references(() => platforms.id),
     maxPrice: numeric('max_price', { precision: 10, scale: 2 }),
     gameId: integer('game_id').references(() => games.id, { onDelete: 'set null' }),
+    purchasedGameEntryId: integer('purchased_game_entry_id').references(() => gameEntries.id, {
+      onDelete: 'set null',
+    }),
     addedDate: text('added_date'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),

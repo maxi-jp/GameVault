@@ -20,7 +20,7 @@ export interface CollectionEntryFormModalProps {
   lookups: CachedLookupBundle | null;
   catalogGames: CachedCatalogGame[];
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (result?: { createdEntryId?: number }) => void;
 }
 
 export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> = ({
@@ -304,6 +304,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
     e.preventDefault();
     setSubmitting(true);
     try {
+      let createdEntryId: number | undefined;
       if (category === 'games') {
         const payload = {
           gameId: Number(gameId),
@@ -347,7 +348,8 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
             }
           }
         } else if (!navigator.onLine) {
-          await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
+          const mutRes = await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
+          createdEntryId = mutRes.tempId;
         } else {
           try {
             const res = await fetch('/api/v1/collection/games', {
@@ -357,8 +359,11 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
               signal: AbortSignal.timeout(5000),
             });
             if (!res.ok) throw new Error('POST failed');
+            const created = (await res.json()) as { id?: number };
+            createdEntryId = created?.id;
           } catch {
-            await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
+            const mutRes = await queueOrExecuteMutation('CREATE_GAME_ENTRY', payload);
+            createdEntryId = mutRes.tempId;
           }
         }
       } else {
@@ -417,7 +422,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
         }
       }
 
-      onSuccess();
+      onSuccess(createdEntryId !== undefined ? { createdEntryId } : undefined);
       onClose();
     } finally {
       setSubmitting(false);
@@ -430,6 +435,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
     const itemId = Number(editingItem.id);
     setSubmitting(true);
     try {
+      let createdEntryId: number | undefined;
       if (category === 'games') {
         await offlineDb.gameEntries.delete(itemId);
       } else {
@@ -458,7 +464,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
         }
       }
 
-      onSuccess();
+      onSuccess(createdEntryId !== undefined ? { createdEntryId } : undefined);
       onClose();
     } finally {
       setSubmitting(false);

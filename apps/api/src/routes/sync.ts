@@ -437,12 +437,19 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         if (wantedParsed.success) {
           const d = wantedParsed.data;
           const resolvedGameId = d.gameId ? resolveGameId(d.gameId) : null;
+          const resolvedPurchasedEntryId = d.purchasedGameEntryId
+            ? resolveEntryId(d.purchasedGameEntryId)
+            : null;
           const values = {
             name: d.name.trim(),
             platformId: resolveEntityId('platforms', d.platformId),
             maxPrice:
               d.maxPrice !== undefined && d.maxPrice !== null ? d.maxPrice.toFixed(2) : null,
             gameId: resolvedGameId && resolvedGameId > 0 ? resolvedGameId : null,
+            purchasedGameEntryId:
+              resolvedPurchasedEntryId && resolvedPurchasedEntryId > 0
+                ? resolvedPurchasedEntryId
+                : null,
             addedDate: d.addedDate ?? null,
           };
           assertNoNegativeIds(mutation.action, values);
@@ -1441,6 +1448,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             platformId: w.platformId ?? null,
             maxPrice: toNumStr(w.maxPrice, 2),
             gameId: w.gameId ?? null,
+            purchasedGameEntryId: w.purchasedGameEntryId ?? null,
             addedDate: w.addedDate ?? null,
           });
         }

@@ -321,12 +321,14 @@ CREATE TABLE IF NOT EXISTS wanted_games (
   platform_id INTEGER REFERENCES platforms(id),
   max_price NUMERIC(10, 2),
   game_id INTEGER REFERENCES games(id) ON DELETE SET NULL,
+  purchased_game_entry_id INTEGER REFERENCES game_entries(id) ON DELETE SET NULL,
   added_date TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE wanted_games ADD COLUMN IF NOT EXISTS added_date TEXT;
+ALTER TABLE wanted_games ADD COLUMN IF NOT EXISTS purchased_game_entry_id INTEGER REFERENCES game_entries(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS idx_wanted_games_user ON wanted_games(user_id);
 

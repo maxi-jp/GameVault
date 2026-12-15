@@ -44,6 +44,7 @@ export async function registerWantedRoutes(app: FastifyInstance) {
         maxPrice:
           d.maxPrice !== undefined && d.maxPrice !== null ? d.maxPrice.toFixed(2) : null,
         gameId: d.gameId ?? null,
+        purchasedGameEntryId: d.purchasedGameEntryId ?? null,
         addedDate: d.addedDate ?? null,
       })
       .returning();
@@ -77,6 +78,9 @@ export async function registerWantedRoutes(app: FastifyInstance) {
           ? { maxPrice: d.maxPrice !== null ? d.maxPrice.toFixed(2) : null }
           : {}),
         ...(d.gameId !== undefined ? { gameId: d.gameId } : {}),
+        ...(d.purchasedGameEntryId !== undefined
+          ? { purchasedGameEntryId: d.purchasedGameEntryId }
+          : {}),
         ...(d.addedDate !== undefined ? { addedDate: d.addedDate } : {}),
         updatedAt: new Date(),
       })

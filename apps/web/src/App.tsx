@@ -581,25 +581,44 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             if (purchasingWantedId !== null) {
               const targetWantedId = purchasingWantedId;
               setPurchasingWantedId(null);
-              if (targetWantedId > 0) {
-                if (!navigator.onLine) {
-                  await queueOrExecuteMutation('DELETE_WANTED_GAME', { id: targetWantedId });
-                } else {
-                  try {
-                    const res = await fetch(`/api/v1/wanted-games/${targetWantedId}`, {
-                      method: 'DELETE',
-                      signal: AbortSignal.timeout(5000),
-                    });
-                    if (!res.ok) throw new Error('Delete wanted failed');
-                  } catch {
-                    await queueOrExecuteMutation('DELETE_WANTED_GAME', { id: targetWantedId });
-                  }
+              const purchasedEntryId = result?.createdEntryId ?? null;
+              const targetWanted = (lookups?.wantedGames ?? []).find(
+                (w) => w.id === targetWantedId
+              );
+              const upsertPayload = {
+                id: targetWantedId,
+                name: targetWanted?.name ?? 'Game',
+                platformId: targetWanted?.platformId ?? null,
+                maxPrice: targetWanted?.maxPrice ?? null,
+                gameId: targetWanted?.gameId ?? null,
+                addedDate: targetWanted?.addedDate ?? null,
+                purchasedGameEntryId: purchasedEntryId,
+              };
+              if (
+                targetWantedId > 0 &&
+                (!purchasedEntryId || purchasedEntryId > 0) &&
+                navigator.onLine
+              ) {
+                try {
+                  const res = await fetch(`/api/v1/wanted-games/${targetWantedId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ purchasedGameEntryId: purchasedEntryId }),
+                    signal: AbortSignal.timeout(5000),
+                  });
+                  if (!res.ok) throw new Error('Update wanted failed');
+                } catch {
+                  await queueOrExecuteMutation('UPSERT_WANTED_GAME', upsertPayload);
                 }
+              } else {
+                await queueOrExecuteMutation('UPSERT_WANTED_GAME', upsertPayload);
               }
               if (lookups) {
                 const updatedBundle = {
                   ...lookups,
-                  wantedGames: (lookups.wantedGames ?? []).filter((w) => w.id !== targetWantedId),
+                  wantedGames: (lookups.wantedGames ?? []).map((w) =>
+                    w.id === targetWantedId ? { ...w, purchasedGameEntryId: purchasedEntryId } : w
+                  ),
                 };
                 setLookups(updatedBundle);
                 await offlineDb.lookupBundles.put(updatedBundle);

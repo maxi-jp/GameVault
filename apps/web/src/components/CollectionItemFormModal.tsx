@@ -14,7 +14,7 @@ interface CollectionItemFormModalProps {
   lookups: CachedLookupBundle | null;
   catalogGames: CachedCatalogGame[];
   onClose: () => void;
-  onSuccess: (result?: { createdCatalogGame?: CachedCatalogGame }) => void;
+  onSuccess: (result?: { createdCatalogGame?: CachedCatalogGame; createdEntryId?: number }) => void;
 }
 
 export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = ({

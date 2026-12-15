@@ -68,6 +68,7 @@ export interface CachedWantedGame {
   platformId: number | null;
   maxPrice: number | null;
   gameId: number | null;
+  purchasedGameEntryId?: number | null;
   addedDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -242,13 +243,14 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
 export async function queueOrExecuteMutation(
   action: OfflineMutation['action'],
   payload: Record<string, unknown>
-): Promise<{ queuedOffline: boolean }> {
+): Promise<{ queuedOffline: boolean; tempId?: number }> {
   const mutation: OfflineMutation = {
     clientMutationId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
     action,
     payload,
     createdAt: new Date().toISOString(),
   };
+  let assignedTempId: number | undefined;
 
   // Apply optimistic update to local IndexedDB immediately so offline store searches reflect the new purchase!
   if (action === 'CREATE_CATALOG_GAME') {
@@ -280,6 +282,10 @@ export async function queueOrExecuteMutation(
       action === 'UPDATE_GAME_ENTRY' && payload.id
         ? Number(payload.id)
         : -Math.floor(Math.random() * 1_000_000);
+    if (action === 'CREATE_GAME_ENTRY') {
+      payload.tempId = entryId;
+      assignedTempId = entryId;
+    }
     await offlineDb.gameEntries.put({
       id: entryId,
       gameId: Number(payload.gameId),
@@ -344,6 +350,7 @@ export async function queueOrExecuteMutation(
         });
       } else {
         const wantedId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+        const existingWanted = prevWanted.find((w) => w.id === wantedId);
         const optimistic: CachedWantedGame = {
           id: wantedId,
           name: String(payload.name ?? ''),
@@ -353,6 +360,12 @@ export async function queueOrExecuteMutation(
               ? Number(payload.maxPrice)
               : null,
           gameId: payload.gameId ? Number(payload.gameId) : null,
+          purchasedGameEntryId:
+            payload.purchasedGameEntryId !== undefined
+              ? payload.purchasedGameEntryId
+                ? Number(payload.purchasedGameEntryId)
+                : null
+              : (existingWanted?.purchasedGameEntryId ?? null),
           addedDate: payload.addedDate ? String(payload.addedDate) : null,
         };
         await offlineDb.lookupBundles.put({
@@ -555,12 +568,12 @@ export async function queueOrExecuteMutation(
   if (navigator.onLine) {
     try {
       await flushOfflineMutationQueue();
-      return { queuedOffline: false };
+      return { queuedOffline: false, tempId: assignedTempId };
     } catch {
-      return { queuedOffline: true };
+      return { queuedOffline: true, tempId: assignedTempId };
     }
   }
-  return { queuedOffline: true };
+  return { queuedOffline: true, tempId: assignedTempId };
 }
 
 let flushInFlight: Promise<number> | null = null;
