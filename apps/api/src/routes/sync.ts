@@ -3,7 +3,6 @@ import { eq, and, sql } from 'drizzle-orm';
 import {
   SyncPushBatchSchema,
   CreateGameEntrySchema,
-  CreateWishlistItemSchema,
   CreateGamePlaylogSchema,
   UserGameOverrideSchema,
   CreateWantedGameSchema,
@@ -50,7 +49,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       steelbookEntriesList,
       guideEntriesList,
       artbookEntriesList,
-      wishlistList,
       playlogsList,
       wantedGamesList,
       hallOfFameList,
@@ -77,7 +75,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       db.select().from(schema.steelbookEntries).where(eq(schema.steelbookEntries.userId, jwtUser.id)),
       db.select().from(schema.guideEntries).where(eq(schema.guideEntries.userId, jwtUser.id)),
       db.select().from(schema.artbookEntries).where(eq(schema.artbookEntries.userId, jwtUser.id)),
-      db.select().from(schema.wishlistItems).where(eq(schema.wishlistItems.userId, jwtUser.id)),
       db.select().from(schema.gamePlaylogs).where(eq(schema.gamePlaylogs.userId, jwtUser.id)),
       db.select().from(schema.wantedGames).where(eq(schema.wantedGames.userId, jwtUser.id)),
       db.select().from(schema.hallOfFame).where(eq(schema.hallOfFame.userId, jwtUser.id)),
@@ -116,10 +113,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         steelbooks: steelbookEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
         guides: guideEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
         artbooks: artbookEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        wishlist: wishlistList.map((w) => ({
-          ...w,
-          targetPrice: w.targetPrice ? Number(w.targetPrice) : null,
-        })),
         playlogs: playlogsList.map((p) => ({
           ...p,
           hoursPlayed: p.hoursPlayed !== null ? Number(p.hoursPlayed) : null,
@@ -505,10 +498,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           p.price !== undefined && p.price !== null && p.price !== ''
             ? Number(p.price).toFixed(2)
             : null;
-        const targetPriceStr =
-          p.targetPrice !== undefined && p.targetPrice !== null && p.targetPrice !== ''
-            ? Number(p.targetPrice).toFixed(2)
-            : priceStr;
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const tableMap: Record<string, any> = {
@@ -520,7 +509,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           steelbooks: schema.steelbookEntries,
           guides: schema.guideEntries,
           artbooks: schema.artbookEntries,
-          wishlist: schema.wishlistItems,
         };
         const tbl = tableMap[category];
         if (tbl) {
@@ -611,18 +599,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               details: p.details || p.notes || null,
               imageUrl: p.imageUrl || null,
             };
-          } else if (category === 'wishlist') {
-            row = {
-              category: 'games',
-              gameId: p.gameId ? (resolveGameId(Number(p.gameId)) > 0 ? resolveGameId(Number(p.gameId)) : null) : null,
-              platformId: resolveEntityId('platforms', p.platformId),
-              marketId: p.marketId ? Number(p.marketId) : null,
-              customTitle: p.name || null,
-              targetPrice: targetPriceStr,
-              priority: 3,
-              notes: p.notes || null,
-              imageUrl: p.imageUrl || null,
-            };
           }
 
           assertNoNegativeIds(mutation.action, row);
@@ -705,25 +681,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               and(eq(schema.wantedGames.id, wantedId), eq(schema.wantedGames.userId, jwtUser.id))
             );
         }
-      } else if (mutation.action === 'CREATE_WISHLIST_ITEM') {
-        const wishParsed = CreateWishlistItemSchema.safeParse(mutation.payload);
-        if (wishParsed.success) {
-          const d = wishParsed.data;
-          const resolvedWishGameId = d.gameId ? resolveGameId(d.gameId) : null;
-          const wishRow = {
-            userId: jwtUser.id,
-            category: d.category,
-            gameId: resolvedWishGameId && resolvedWishGameId > 0 ? resolvedWishGameId : null,
-            platformId: resolveEntityId('platforms', d.platformId),
-            marketId: d.marketId ?? null,
-            customTitle: d.customTitle ?? null,
-            targetPrice: d.targetPrice !== undefined && d.targetPrice !== null ? d.targetPrice.toFixed(2) : null,
-            priority: d.priority,
-            notes: d.notes ?? null,
-          };
-          assertNoNegativeIds(mutation.action, wishRow);
-          await db.insert(schema.wishlistItems).values(wishRow);
-        }
       } else if (mutation.action === 'LINK_BARCODE') {
         const p = mutation.payload as {
           barcode?: string;
@@ -774,7 +731,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             steelbooks: schema.steelbookEntries,
             guides: schema.guideEntries,
             artbooks: schema.artbookEntries,
-            wishlist: schema.wishlistItems,
           };
           const tbl = delTableMap[category];
           if (tbl) {
@@ -1224,7 +1180,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     }
   );
 
-  // Restore collection JSON backup (all 9 categories, wishlist, backlog, hallOfFame, wanted)
+  // Restore collection JSON backup (all 9 categories, backlog, hallOfFame, wanted)
   app.post(
     '/api/v1/sync/restore-collection',
     { bodyLimit: 50 * 1024 * 1024 },
@@ -1248,7 +1204,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           schema.hallOfFame,
           schema.gamePlaylogs,
           schema.wantedGames,
-          schema.wishlistItems,
           schema.artbookEntries,
           schema.guideEntries,
           schema.steelbookEntries,
@@ -1412,23 +1367,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         }
         counts.artbooks = (col.artbooks ?? []).length;
 
-        for (const w of col.wishlist ?? []) {
-          await tx.insert(schema.wishlistItems).values({
-            ...(w.id > 0 ? { id: Number(w.id) } : {}),
-            userId: jwtUser.id,
-            category: w.category ?? 'games',
-            gameId: w.gameId ?? null,
-            platformId: w.platformId ?? null,
-            marketId: w.marketId ?? null,
-            customTitle: w.customTitle ?? null,
-            targetPrice: toNumStr(w.targetPrice, 2),
-            priority: Number(w.priority ?? 3),
-            notes: w.notes ?? null,
-            imageUrl: w.imageUrl ?? null,
-          });
-        }
-        counts.wishlist = (col.wishlist ?? []).length;
-
         for (const p of body.backlog ?? []) {
           await tx.insert(schema.gamePlaylogs).values({
             ...(p.id > 0 ? { id: Number(p.id) } : {}),
@@ -1483,7 +1421,6 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           'steelbook_entries',
           'guide_entries',
           'artbook_entries',
-          'wishlist_items',
           'game_playlogs',
           'wanted_games',
           'hall_of_fame',

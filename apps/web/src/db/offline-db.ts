@@ -101,7 +101,6 @@ export interface CachedLookupBundle {
     number,
     { steelbooks: number; guides: number; artbooks: number; nfcFigures: number }
   >;
-  wishlistGameIds: number[];
   playlogs?: CachedGamePlaylog[];
   wantedGames?: CachedWantedGame[];
   hallOfFame?: CachedHallOfFameItem[];
@@ -183,10 +182,6 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
     if (n.gameId) ensureGameAnc(n.gameId).nfcFigures += 1;
   }
 
-  const wishlistGameIds = (data.collection.wishlist ?? [])
-    .map((w: { gameId?: number | null }) => w.gameId)
-    .filter(Boolean);
-
   await offlineDb.transaction(
     'rw',
     offlineDb.catalogGames,
@@ -214,7 +209,6 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
         nfcFigureSeries: data.lookups.nfcFigureSeries ?? [],
         barcodes: data.lookups.barcodes ?? [],
         ancillaryCountsByGame,
-        wishlistGameIds,
         playlogs: data.collection.playlogs ?? [],
         wantedGames: data.collection.wantedGames ?? [],
         hallOfFame: data.collection.hallOfFame ?? [],
@@ -227,7 +221,6 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
           steelbooks: data.collection.steelbooks ?? [],
           guides: data.collection.guides ?? [],
           artbooks: data.collection.artbooks ?? [],
-          wishlist: data.collection.wishlist ?? [],
         },
       });
     }
@@ -425,10 +418,6 @@ export async function queueOrExecuteMutation(
       const prevList = (other[category] ?? []) as Array<Record<string, unknown>>;
       const optimistic = { id: itemId, ...data };
       other[category] = [optimistic, ...prevList.filter((x) => Number(x.id) !== itemId)];
-      const nextWishlistIds =
-        category === 'wishlist' && data.gameId
-          ? Array.from(new Set([...(bundle.wishlistGameIds ?? []), Number(data.gameId)]))
-          : bundle.wishlistGameIds;
 
       const nextAncillary: CachedLookupBundle['ancillaryCountsByGame'] = {};
       const ensureAnc = (gid: number) => {
@@ -454,7 +443,6 @@ export async function queueOrExecuteMutation(
         ...bundle,
         otherCategories: other,
         ancillaryCountsByGame: nextAncillary,
-        wishlistGameIds: nextWishlistIds,
       });
     }
   } else if (action === 'DELETE_COLLECTION_ITEM') {
@@ -468,16 +456,9 @@ export async function queueOrExecuteMutation(
         const other = { ...(bundle.otherCategories ?? {}) };
         const prevList = (other[category] ?? []) as Array<Record<string, unknown>>;
         other[category] = prevList.filter((x) => Number(x.id) !== itemId);
-        const nextWishlistIds =
-          category === 'wishlist'
-            ? (other.wishlist ?? [])
-                .map((w: { gameId?: number | null }) => w.gameId)
-                .filter((id): id is number => typeof id === 'number' && id > 0)
-            : bundle.wishlistGameIds;
         await offlineDb.lookupBundles.put({
           ...bundle,
           otherCategories: other,
-          wishlistGameIds: nextWishlistIds,
         });
       }
     }

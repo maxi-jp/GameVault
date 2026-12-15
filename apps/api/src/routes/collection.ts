@@ -2,7 +2,6 @@ import type { FastifyInstance } from 'fastify';
 import { eq, and } from 'drizzle-orm';
 import {
   CreateGameEntrySchema,
-  CreateWishlistItemSchema,
   type CollectionCategory,
 } from '@videogames-db/shared';
 import { getDb, bumpDataVersion } from '../db/client.js';
@@ -170,7 +169,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
       userGuides,
       userArtbooks,
       userNfc,
-      userWishlist,
       barcodeRegistry,
     ] = await Promise.all([
       db.select().from(schema.games),
@@ -184,7 +182,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
       db.select().from(schema.guideEntries).where(eq(schema.guideEntries.userId, jwtUser.id)),
       db.select().from(schema.artbookEntries).where(eq(schema.artbookEntries.userId, jwtUser.id)),
       db.select().from(schema.nfcFigureEntries).where(eq(schema.nfcFigureEntries.userId, jwtUser.id)),
-      db.select().from(schema.wishlistItems).where(eq(schema.wishlistItems.userId, jwtUser.id)),
       db.select().from(schema.catalogBarcodes),
     ]);
 
@@ -243,13 +240,11 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
         const ownedOnOtherPlatforms = targetPlatformId
           ? copies.some((c) => c.platformId !== targetPlatformId)
           : false;
-        const onWishlist = userWishlist.some((w) => w.gameId === gid);
 
         let status:
           | 'OWNED_ON_PLATFORM'
           | 'OWNED_OTHER_PLATFORM'
           | 'FAMILY_ONLY'
-          | 'ON_WISHLIST'
           | 'NOT_OWNED' = 'NOT_OWNED';
 
         if (ownedOnTargetPlatform && copies.some((c) => !c.isFamilyShared)) {
@@ -258,8 +253,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           status = 'OWNED_OTHER_PLATFORM';
         } else if (familyCopies.length > 0) {
           status = 'FAMILY_ONLY';
-        } else if (onWishlist) {
-          status = 'ON_WISHLIST';
         }
 
         return {
@@ -282,7 +275,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
             artbooks: userArtbooks.filter((a) => a.gameId === gid).length,
             nfcFigures: userNfc.filter((n) => n.gameId === gid).length,
           },
-          onWishlist,
         };
       })
       .filter(Boolean);
@@ -296,7 +288,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
   // Get items for any of the 9 collection categories with full field sorting (asc/desc)
   app.get('/api/v1/collection/:category', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
-    const { category } = request.params as { category: CollectionCategory | 'wishlist' };
+    const { category } = request.params as { category: CollectionCategory };
     const query = request.query as {
       q?: string;
       platformId?: string;
@@ -590,29 +582,13 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
       return { category, total: sorted.length, items: sorted.slice(offset, offset + limit) };
     }
 
-    if (category === 'wishlist') {
-      const rows = await db
-        .select()
-        .from(schema.wishlistItems)
-        .where(eq(schema.wishlistItems.userId, jwtUser.id));
-      const enriched = rows.map((r) => ({
-        ...r,
-        targetPrice: r.targetPrice !== null ? Number(r.targetPrice) : null,
-        game: r.gameId ? gameMap.get(r.gameId) ?? null : null,
-        platform: r.platformId ? platformMap.get(r.platformId) ?? null : null,
-        market: r.marketId ? marketMap.get(r.marketId) ?? null : null,
-      }));
-      const sorted = sortCollectionItems(enriched, query.sortBy, query.sortDir);
-      return { category, total: sorted.length, items: sorted };
-    }
-
     return reply.status(400).send({ error: `Unsupported category: ${category}` });
   });
 
-  // Create item in any of the 9 collection categories or wishlist
+  // Create item in any of the 9 collection categories
   app.post('/api/v1/collection/:category', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
-    const { category } = request.params as { category: CollectionCategory | 'wishlist' };
+    const { category } = request.params as { category: CollectionCategory };
     const body = request.body as Record<string, unknown>;
     const db = await getDb();
 
@@ -656,30 +632,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
           .onConflictDoNothing();
       }
       return reply.status(201).send({ ...created, price: created.price ? Number(created.price) : null });
-    }
-
-    if (category === 'wishlist') {
-      const parsed = CreateWishlistItemSchema.safeParse(body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: 'Invalid wishlist item', details: parsed.error.flatten() });
-      }
-      const d = parsed.data;
-      const [created] = await db
-        .insert(schema.wishlistItems)
-        .values({
-          userId: jwtUser.id,
-          category: d.category,
-          gameId: d.gameId ?? null,
-          platformId: d.platformId ?? null,
-          marketId: d.marketId ?? null,
-          customTitle: d.customTitle ?? null,
-          targetPrice: d.targetPrice !== undefined && d.targetPrice !== null ? d.targetPrice.toFixed(2) : null,
-          priority: d.priority,
-          notes: d.notes ?? null,
-          imageUrl: d.imageUrl ?? null,
-        })
-        .returning();
-      return reply.status(201).send(created);
     }
 
     if (category === 'platforms') {
@@ -827,11 +779,11 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     return reply.status(400).send({ error: `Unsupported category: ${category}` });
   });
 
-  // Update an item in any of the 9 collection categories or wishlist
+  // Update an item in any of the 9 collection categories
   app.patch('/api/v1/collection/:category/:id', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
     const { category, id } = request.params as {
-      category: CollectionCategory | 'wishlist';
+      category: CollectionCategory;
       id: string;
     };
     const itemId = Number(id);
@@ -1166,33 +1118,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
       return updated;
     }
 
-    if (category === 'wishlist') {
-      const [updated] = await db
-        .update(schema.wishlistItems)
-        .set({
-          ...(body.gameId !== undefined
-            ? { gameId: body.gameId ? Number(body.gameId) : null }
-            : {}),
-          ...(body.platformId !== undefined
-            ? { platformId: body.platformId ? Number(body.platformId) : null }
-            : {}),
-          ...(body.marketId !== undefined
-            ? { marketId: body.marketId ? Number(body.marketId) : null }
-            : {}),
-          ...(body.targetPrice !== undefined ? { targetPrice: toPrice(body.targetPrice) } : {}),
-          ...(body.notes !== undefined ? { notes: body.notes ? String(body.notes) : null } : {}),
-          ...(body.imageUrl !== undefined
-            ? { imageUrl: body.imageUrl ? String(body.imageUrl) : null }
-            : {}),
-        })
-        .where(
-          and(eq(schema.wishlistItems.id, itemId), eq(schema.wishlistItems.userId, jwtUser.id))
-        )
-        .returning();
-      if (!updated) return reply.status(404).send({ error: 'Item not found' });
-      return updated;
-    }
-
     return reply.status(400).send({ error: `Unsupported category: ${category}` });
   });
 
@@ -1203,7 +1128,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     const itemId = Number(id);
     const db = await getDb();
 
-    const tableByCategory: Record<string, typeof schema.gameEntries | typeof schema.wishlistItems> = {
+    const tableByCategory: Record<string, typeof schema.gameEntries> = {
       games: schema.gameEntries,
       platforms: schema.platformEntries as unknown as typeof schema.gameEntries,
       controllers: schema.controllerEntries as unknown as typeof schema.gameEntries,
@@ -1213,7 +1138,6 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
       steelbooks: schema.steelbookEntries as unknown as typeof schema.gameEntries,
       guides: schema.guideEntries as unknown as typeof schema.gameEntries,
       artbooks: schema.artbookEntries as unknown as typeof schema.gameEntries,
-      wishlist: schema.wishlistItems,
     };
 
     const targetTable = tableByCategory[category];

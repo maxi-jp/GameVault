@@ -347,7 +347,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 {t('options.collectionSubViews')}
               </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {([...COLLECTION_CATEGORIES, 'wishlist'] as const).map((cat) => {
+                {COLLECTION_CATEGORIES.map((cat) => {
                   const isLocked = cat === 'games';
                   return (
                     <label

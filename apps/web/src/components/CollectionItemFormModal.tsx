@@ -7,7 +7,7 @@ import { CollectionEntryFormModal } from './forms/CollectionEntryFormModal.js';
 interface CollectionItemFormModalProps {
   isOpen: boolean;
   mode: 'collection-item' | 'catalog-game' | 'game-override';
-  initialCategory?: CollectionCategory | 'wishlist';
+  initialCategory?: CollectionCategory;
   preselectedGame?: CachedCatalogGame | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   editingItem?: any | null;

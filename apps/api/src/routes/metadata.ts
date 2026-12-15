@@ -650,7 +650,6 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
         steelbooks: schema.steelbookEntries,
         guides: schema.guideEntries,
         artbooks: schema.artbookEntries,
-        wishlist: schema.wishlistItems,
       };
       const tbl = tableMap[category];
       if (tbl) {

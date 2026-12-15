@@ -141,14 +141,15 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
       mutations: [
         {
           clientMutationId,
-          action: 'CREATE_WISHLIST_ITEM',
+          action: 'UPSERT_COLLECTION_ITEM',
           payload: {
-            category: 'games',
-            gameId: 89,
-            platformId: 26,
-            targetPrice: 19.99,
-            priority: 5,
-            notes: 'Added while offline in store',
+            category: 'steelbooks',
+            data: {
+              gameId: 89,
+              platformId: 26,
+              price: 19.99,
+              details: 'Added while offline in store',
+            },
           },
           createdAt: new Date().toISOString(),
         },
@@ -171,12 +172,17 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
     });
     expect(secondPush.statusCode).toBe(200);
 
-    const wishRes = await app.inject({
+    const steelRes = await app.inject({
       method: 'GET',
-      url: '/api/v1/collection/wishlist',
+      url: '/api/v1/collection/steelbooks',
     });
-    const wishItems = wishRes.json().items;
-    expect(wishItems.filter((w: { gameId: number }) => w.gameId === 89).length).toBe(1);
+    const steelItems = steelRes.json().items;
+    expect(
+      steelItems.filter(
+        (s: { gameId: number; details?: string | null }) =>
+          s.gameId === 89 && s.details === 'Added while offline in store'
+      ).length
+    ).toBe(1);
   });
 
   it('sorts collection items by any field (asc/desc) including price, title, platform, condition, and purchaseDate', async () => {

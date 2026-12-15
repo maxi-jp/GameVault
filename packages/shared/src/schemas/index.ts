@@ -99,19 +99,6 @@ export const CreateGameEntrySchema = z.object({
 });
 export type CreateGameEntryInput = z.infer<typeof CreateGameEntrySchema>;
 
-export const CreateWishlistItemSchema = z.object({
-  category: CollectionCategorySchema.default('games'),
-  gameId: z.number().int().nullable().optional(),
-  platformId: z.number().int().nullable().optional(),
-  marketId: z.number().int().nullable().optional(),
-  customTitle: z.string().max(255).nullable().optional(),
-  targetPrice: z.number().nonnegative().nullable().optional(),
-  priority: z.number().int().min(1).max(5).default(3),
-  notes: z.string().max(500).nullable().optional(),
-  imageUrl: z.string().nullable().optional(),
-});
-export type CreateWishlistItemInput = z.infer<typeof CreateWishlistItemSchema>;
-
 export const PlaylogStatusSchema = z.enum([
   'to_play',
   'playing',
@@ -170,7 +157,6 @@ export const OfflineMutationSchema = z.object({
     'CREATE_GAME_ENTRY',
     'UPDATE_GAME_ENTRY',
     'UPDATE_GAME_OVERRIDE',
-    'CREATE_WISHLIST_ITEM',
     'LINK_BARCODE',
     'UPSERT_PLAYLOG',
     'DELETE_PLAYLOG',

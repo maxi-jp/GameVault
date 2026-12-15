@@ -367,24 +367,6 @@ export const wantedGames = pgTable(
   (table) => [index('idx_wanted_games_user').on(table.userId)]
 );
 
-// Wishlist Items (In-store wanted list)
-export const wishlistItems = pgTable('wishlist_items', {
-  id: serial('id').primaryKey(),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  category: text('category').notNull().default('games'),
-  gameId: integer('game_id').references(() => games.id),
-  platformId: integer('platform_id').references(() => platforms.id),
-  marketId: integer('market_id').references(() => markets.id),
-  customTitle: text('custom_title'),
-  targetPrice: numeric('target_price', { precision: 10, scale: 2 }),
-  priority: integer('priority').notNull().default(3),
-  notes: text('notes'),
-  imageUrl: text('image_url'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
-
 // Backlog & Playthrough Tracker (Multiple playthroughs per game supported)
 export const gamePlaylogs = pgTable(
   'game_playlogs',

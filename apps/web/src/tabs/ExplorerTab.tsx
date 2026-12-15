@@ -17,7 +17,6 @@ import {
   Disc3,
   BookOpen,
   Palette,
-  Bookmark,
 } from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
 import type { CachedHallOfFameItem } from '../db/offline-db.js';
@@ -31,7 +30,7 @@ import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
 import { PaginationBar } from '../components/PaginationBar.js';
 
 const CATEGORY_ICONS: Record<
-  CollectionCategory | 'wishlist',
+  CollectionCategory,
   React.ComponentType<{ className?: string }>
 > = {
   games: Disc,
@@ -43,7 +42,6 @@ const CATEGORY_ICONS: Record<
   steelbooks: Disc3,
   guides: BookOpen,
   artbooks: Palette,
-  wishlist: Bookmark,
 };
 
 type ExplorerSortField =
@@ -96,14 +94,14 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     explorerRefreshTick,
   } = useAppData();
 
-  const validCat = (c?: string | null): CollectionCategory | 'wishlist' => {
-    if (c === 'wishlist' || COLLECTION_CATEGORIES.includes(c as CollectionCategory)) {
-      return c as CollectionCategory | 'wishlist';
+  const validCat = (c?: string | null): CollectionCategory => {
+    if (COLLECTION_CATEGORIES.includes(c as CollectionCategory)) {
+      return c as CollectionCategory;
     }
     return 'games';
   };
 
-  const [selectedCategory, setSelectedCategory] = useState<CollectionCategory | 'wishlist'>(() =>
+  const [selectedCategory, setSelectedCategory] = useState<CollectionCategory>(() =>
     validCat(initialCategory)
   );
   const [explorerQuery, setExplorerQuery] = useState('');
@@ -459,7 +457,6 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     'controllers',
     'accessories',
     'steelbooks',
-    'wishlist',
   ].includes(selectedCategory);
 
   const hasConditionColumn = [
@@ -473,7 +470,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     <div className="space-y-4">
       {/* Category Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2">
-        {([...COLLECTION_CATEGORIES, 'wishlist'] as const)
+        {COLLECTION_CATEGORIES
           .filter((cat) => cat === 'games' || appOptions.visibleCollectionCategories[cat])
           .map((cat) => {
             const Icon = CATEGORY_ICONS[cat];
@@ -724,30 +721,26 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                 </th>
               )}
 
-              {selectedCategory !== 'wishlist' && (
-                <>
-                  <th className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSort('purchaseDate')}
-                      className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
-                    >
-                      <span>{t('fields.purchaseDate')}</span>
-                      {renderSortIcon('purchaseDate')}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSort('store')}
-                      className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
-                    >
-                      <span>{t('fields.store')}</span>
-                      {renderSortIcon('store')}
-                    </button>
-                  </th>
-                </>
-              )}
+              <th className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => handleToggleSort('purchaseDate')}
+                  className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
+                >
+                  <span>{t('fields.purchaseDate')}</span>
+                  {renderSortIcon('purchaseDate')}
+                </button>
+              </th>
+              <th className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => handleToggleSort('store')}
+                  className="group inline-flex items-center gap-1.5 font-semibold hover:text-white"
+                >
+                  <span>{t('fields.store')}</span>
+                  {renderSortIcon('store')}
+                </button>
+              </th>
 
               {hasConditionColumn && (
                 <th className="px-4 py-3">
@@ -947,14 +940,10 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                     </td>
                   )}
 
-                  {selectedCategory !== 'wishlist' && (
-                    <>
-                      <td className="px-4 py-3 font-mono text-slate-300">
-                        {formatDate(item.purchaseDate)}
-                      </td>
-                      <td className="px-4 py-3 text-slate-300">{item.store?.name ?? '—'}</td>
-                    </>
-                  )}
+                  <td className="px-4 py-3 font-mono text-slate-300">
+                    {formatDate(item.purchaseDate)}
+                  </td>
+                  <td className="px-4 py-3 text-slate-300">{item.store?.name ?? '—'}</td>
 
                   {hasConditionColumn && (
                     <td className="px-4 py-3 text-slate-300">

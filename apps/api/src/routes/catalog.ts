@@ -633,7 +633,7 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
     return reply.status(201).send(created);
   });
 
-  // Delete a catalog game (fails with 409 if still referenced by collection/wishlist/etc.)
+  // Delete a catalog game (fails with 409 if still referenced by collection/etc.)
   app.delete('/api/v1/catalog/games/:id', async (request, reply) => {
     await authenticateOrDefault(request, reply);
     const id = Number((request.params as { id: string }).id);
@@ -652,7 +652,7 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
       const pgErr = err as { code?: string };
       if (pgErr?.code === '23503') {
         return reply.status(409).send({
-          error: 'Cannot delete: game is still referenced by collection or wishlist items.',
+          error: 'Cannot delete: game is still referenced by collection items.',
         });
       }
       throw err;

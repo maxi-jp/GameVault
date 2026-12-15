@@ -62,7 +62,7 @@ export interface AppOptions {
     developers: boolean;
     genres: boolean;
   };
-  visibleCollectionCategories: Record<CollectionCategory | 'wishlist', boolean>;
+  visibleCollectionCategories: Record<CollectionCategory, boolean>;
   defaultTab: ActiveTab;
   showDbIds: boolean;
   showCatalogEnrichmentTool: boolean;
@@ -106,7 +106,6 @@ export const DEFAULT_APP_OPTIONS: AppOptions = {
     steelbooks: true,
     guides: true,
     artbooks: true,
-    wishlist: true,
   },
   defaultTab: 'store',
   showDbIds: false,
@@ -220,7 +219,7 @@ export interface AppDataContextValue {
   // Modal triggers
   openCollectionModal: (opts: {
     mode: 'collection-item' | 'catalog-game' | 'game-override';
-    category?: CollectionCategory | 'wishlist';
+    category?: CollectionCategory;
     preselectedGame?: CachedCatalogGame | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     editingItem?: any | null;
@@ -260,7 +259,7 @@ interface AppDataProviderProps {
     formModalOpen: boolean;
     setFormModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
     formMode: 'collection-item' | 'catalog-game' | 'game-override';
-    modalCategory: CollectionCategory | 'wishlist';
+    modalCategory: CollectionCategory;
     selectedGameForModal: CachedCatalogGame | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     editingCollectionItem: any | null;
@@ -361,7 +360,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const [scannerOpen, setScannerOpen] = useState(false);
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [formMode, setFormMode] = useState<'collection-item' | 'catalog-game' | 'game-override'>('collection-item');
-  const [modalCategory, setModalCategory] = useState<CollectionCategory | 'wishlist'>('games');
+  const [modalCategory, setModalCategory] = useState<CollectionCategory>('games');
   const [selectedGameForModal, setSelectedGameForModal] = useState<CachedCatalogGame | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [editingCollectionItem, setEditingCollectionItem] = useState<any | null>(null);

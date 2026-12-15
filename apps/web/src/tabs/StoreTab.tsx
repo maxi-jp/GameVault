@@ -204,20 +204,17 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         ? visibleCopies.some((c) => c.platformId !== targetPlat && !c.isFamilyShared)
         : false;
       const hasFamilyCopy = allCopies.some((c) => c.isFamilyShared);
-      const onWishlist = lookups?.wishlistGameIds?.includes(game.id) ?? false;
 
       let status:
         | 'OWNED'
         | 'OWNED_ON_PLATFORM'
         | 'OWNED_OTHER_PLATFORM'
         | 'FAMILY_ONLY'
-        | 'ON_WISHLIST'
         | 'NOT_OWNED' = 'NOT_OWNED';
 
       if (ownedOnTarget) status = targetPlat ? 'OWNED_ON_PLATFORM' : 'OWNED';
       else if (ownedOtherPlat) status = 'OWNED_OTHER_PLATFORM';
       else if (hasFamilyCopy) status = 'FAMILY_ONLY';
-      else if (onWishlist) status = 'ON_WISHLIST';
 
       const ancillary = lookups?.ancillaryCountsByGame?.[game.id] ?? {
         steelbooks: 0,
@@ -412,7 +409,6 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
             OWNED_ON_PLATFORM: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
             OWNED_OTHER_PLATFORM: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
             FAMILY_ONLY: 'border-blue-500/40 bg-blue-500/15 text-blue-300',
-            ON_WISHLIST: 'border-purple-500/40 bg-purple-500/15 text-purple-300',
             NOT_OWNED: 'border-slate-700 bg-slate-800/80 text-slate-400',
           };
 

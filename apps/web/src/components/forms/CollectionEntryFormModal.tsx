@@ -13,7 +13,7 @@ import {
 import { useAppData } from '../../context/AppDataContext.js';
 
 export interface CollectionEntryFormModalProps {
-  initialCategory?: CollectionCategory | 'wishlist';
+  initialCategory?: CollectionCategory;
   preselectedGame?: CachedCatalogGame | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   editingItem?: any | null;
@@ -81,7 +81,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
     );
   }, [lookups?.markets, appOptions.defaultMarketId]);
 
-  const [category, setCategory] = useState<CollectionCategory | 'wishlist'>(initialCategory);
+  const [category, setCategory] = useState<CollectionCategory>(initialCategory);
   const [gameId, setGameId] = useState<number>(
     preselectedGame?.id ?? sortedCatalogGames[0]?.id ?? 1
   );
@@ -373,7 +373,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
           platformId: platformId ? Number(platformId) : null,
           typeId: nfcTypeId ? Number(nfcTypeId) : null,
           seriesId: nfcSeriesId ? Number(nfcSeriesId) : null,
-          ...(category === 'emulation-consoles' || category === 'nfc-figures' || category === 'wishlist'
+          ...(category === 'emulation-consoles' || category === 'nfc-figures'
             ? { name: itemName || notes || 'Item' }
             : {}),
           ...(category === 'artbooks' ? { title: itemName || 'Artbook' } : {}),
@@ -498,7 +498,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
               <label className="block text-xs font-medium text-slate-400">{t('fields.category')}</label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value as CollectionCategory | 'wishlist')}
+                onChange={(e) => setCategory(e.target.value as CollectionCategory)}
                 className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
               >
                 <option value="games">{t('categories.games')}</option>
@@ -510,11 +510,10 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
                 <option value="steelbooks">{t('categories.steelbooks')}</option>
                 <option value="guides">{t('categories.guides')}</option>
                 <option value="artbooks">{t('categories.artbooks')}</option>
-                <option value="wishlist">{t('categories.wishlist')}</option>
               </select>
             </div>
 
-            {['games', 'steelbooks', 'guides', 'artbooks', 'nfc-figures', 'wishlist'].includes(
+            {['games', 'steelbooks', 'guides', 'artbooks', 'nfc-figures'].includes(
               category
             ) && (
               <div>
@@ -614,7 +613,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
           )}
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {['games', 'platforms', 'controllers', 'accessories', 'steelbooks', 'wishlist'].includes(
+            {['games', 'platforms', 'controllers', 'accessories', 'steelbooks'].includes(
               category
             ) && (
               <div>
@@ -671,7 +670,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
                 ))}
               </select>
             </div>
-            {['games', 'wishlist'].includes(category) && (
+            {category === 'games' && (
               <div>
                 <label className="block text-xs font-medium text-slate-400">{t('fields.market')}</label>
                 <select

@@ -332,20 +332,6 @@ ALTER TABLE wanted_games ADD COLUMN IF NOT EXISTS purchased_game_entry_id INTEGE
 
 CREATE INDEX IF NOT EXISTS idx_wanted_games_user ON wanted_games(user_id);
 
-CREATE TABLE IF NOT EXISTS wishlist_items (
-  id SERIAL PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  category TEXT NOT NULL DEFAULT 'games',
-  game_id INTEGER REFERENCES games(id),
-  platform_id INTEGER REFERENCES platforms(id),
-  market_id INTEGER REFERENCES markets(id),
-  custom_title TEXT,
-  target_price NUMERIC(10, 2),
-  priority INTEGER NOT NULL DEFAULT 3,
-  notes TEXT,
-  created_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-
 CREATE TABLE IF NOT EXISTS game_playlogs (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -413,7 +399,6 @@ CREATE INDEX IF NOT EXISTS idx_nfc_figure_entries_user ON nfc_figure_entries(use
 CREATE INDEX IF NOT EXISTS idx_steelbook_entries_user ON steelbook_entries(user_id);
 CREATE INDEX IF NOT EXISTS idx_guide_entries_user ON guide_entries(user_id);
 CREATE INDEX IF NOT EXISTS idx_artbook_entries_user ON artbook_entries(user_id);
-CREATE INDEX IF NOT EXISTS idx_wishlist_items_user ON wishlist_items(user_id);
 
 ALTER TABLE platform_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
 ALTER TABLE controller_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
@@ -423,7 +408,6 @@ ALTER TABLE nfc_figure_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
 ALTER TABLE steelbook_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
 ALTER TABLE guide_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
 ALTER TABLE artbook_entries ADD COLUMN IF NOT EXISTS image_url TEXT;
-ALTER TABLE wishlist_items ADD COLUMN IF NOT EXISTS image_url TEXT;
 
 CREATE TABLE IF NOT EXISTS processed_mutations (
   client_mutation_id TEXT PRIMARY KEY,
