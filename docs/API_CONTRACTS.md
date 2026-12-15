@@ -62,7 +62,10 @@ Updates user preferences.
 Restores/upserts the catalog database (`companies`, `developers`, `platforms`, `genres`, `stores`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`, `games`) from a JSON backup exported via **Export database as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, ensures the authenticated/default user row exists, upserts records by `id`, and synchronizes PostgreSQL `serial` sequences so subsequent inserts do not collide. Returns `{ ok: true, counts }`.
 
 ### `POST /api/v1/sync/restore-collection`
-Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `console_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wishlist_items`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ ok: true, counts }`.
+Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `platform_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ restored: true, counts }`.
+
+### `POST /api/v1/sync/restore-all`
+Atomically restores both the catalog database and all user collection data from a unified JSON backup exported via **Export all data as JSON** (`type: 'gamevault-full-backup'`, `{ database, collectionData }`, `bodyLimit: 50 MiB`). Runs database restoration first and collection restoration second inside a single PostgreSQL transaction, syncing all `serial` sequences. Returns `{ restored: true, counts: { database, collection } }`.
 
 ---
 
@@ -177,7 +180,6 @@ Supported `:category` path values:
 - `steelbooks` (`Steelbooks`)
 - `guides` (`Guia`)
 - `artbooks` (`Libro de Arte`)
-- `wishlist` (`wishlist_items`)
 
 ### `GET /api/v1/collection/check-ownership`
 Dedicated instant in-store lookup endpoint.
@@ -189,7 +191,7 @@ Dedicated instant in-store lookup endpoint.
   - `includeFamily`: `true` | `false` (default `true`)
   - `locale`: `es` | `en`
 - **Response (`200 OK`)**:
-  - Returns matching games with computed `status` (`OWNED_ON_PLATFORM` | `OWNED_OTHER_PLATFORM` | `FAMILY_ONLY` | `ON_WISHLIST` | `NOT_OWNED`), owned `copies` array, and `ancillaryCounts` (`{ steelbooks, guides, artbooks, nfcFigures }`).
+  - Returns matching games with computed `status` (`OWNED_ON_PLATFORM` | `OWNED_OTHER_PLATFORM` | `FAMILY_ONLY` | `NOT_OWNED`), owned `copies` array, and `ancillaryCounts` (`{ steelbooks, guides, artbooks, nfcFigures }`).
 
 ### `GET /api/v1/collection/:category`
 Lists items in the specified category with full relational joins, filtering, and multi-column sorting.
@@ -205,7 +207,7 @@ Lists items in the specified category with full relational joins, filtering, and
 Adds a new item to the user's collection in the specified category. When adding to `games` with a `barcode`, the barcode is also automatically registered in `catalog_barcodes`.
 
 ### `PATCH /api/v1/collection/:category/:id`
-Updates an existing owned item in any of the 9 collection categories (`games`, `platforms`, `controllers`, `accessories`, `emulation-consoles`, `nfc-figures`, `steelbooks`, `guides`, `artbooks`) or `wishlist`.
+Updates an existing owned item in any of the 9 collection categories (`games`, `platforms`, `controllers`, `accessories`, `emulation-consoles`, `nfc-figures`, `steelbooks`, `guides`, `artbooks`).
 
 ### `DELETE /api/v1/collection/:category/:id`
 Deletes an owned item belonging to the authenticated user.
@@ -278,11 +280,11 @@ Deletes a backlog/playthrough record.
 ## Offline Sync Engine ([sync.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/sync.ts))
 
 ### `GET /api/v1/sync/snapshot`
-Returns a complete point-in-time snapshot of the user's resolved `catalogGames`, `lookups`, `collection` (all 9 categories + `wishlist`), `playlogs`, `wantedGames`, and `hallOfFame` so the PWA can populate `Dexie.js` (IndexedDB) for 100% offline usage. Supports `ETag` / `If-None-Match` (`304 Not Modified`).
+Returns a complete point-in-time snapshot of the user's resolved `catalogGames`, `lookups`, `collection` (all 9 categories), `playlogs`, `wantedGames`, and `hallOfFame` so the PWA can populate `Dexie.js` (IndexedDB) for 100% offline usage. Supports `ETag` / `If-None-Match` (`304 Not Modified`).
 
 ### `POST /api/v1/sync/push`
 Processes an array of offline mutations queued while the device had no reception. Uses `clientMutationId` recorded in `processed_mutations` to guarantee idempotency across retries, and resolves temporary negative IDs for newly created offline games, catalog entities, collection entries, and Hall of Fame items.
-- **Supported `action` values**: `CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `CREATE_WISHLIST_ITEM`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`.
+- **Supported `action` values**: `CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`.
 - **Request Body (`SyncPushBatchSchema`)**:
   ```json
   {
@@ -309,7 +311,10 @@ Processes an array of offline mutations queued while the device had no reception
 Restores/upserts the catalog database (`companies`, `developers`, `platforms`, `genres`, `stores`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`, `games`) from a JSON backup exported via **Export database as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, ensures the authenticated/default user row exists, upserts records by `id`, and synchronizes PostgreSQL `serial` sequences so subsequent inserts do not collide. Returns `{ ok: true, counts }`.
 
 ### `POST /api/v1/sync/restore-collection`
-Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `console_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wishlist_items`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ ok: true, counts }`.
+Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `platform_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ restored: true, counts }`.
+
+### `POST /api/v1/sync/restore-all`
+Atomically restores both the catalog database and all user collection data from a unified JSON backup exported via **Export all data as JSON** (`type: 'gamevault-full-backup'`, `{ database, collectionData }`, `bodyLimit: 50 MiB`). Runs database restoration first and collection restoration second inside a single PostgreSQL transaction, syncing all `serial` sequences. Returns `{ restored: true, counts: { database, collection } }`.
 
 ---
 

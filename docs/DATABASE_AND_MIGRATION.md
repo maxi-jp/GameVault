@@ -33,8 +33,7 @@ All 20 tables from `Videojuegos.accdb` are mapped 1:1 into strongly-typed Postgr
 | `Steelbooks` | 86 | `steelbook_entries` | Per-User | Maps `ConJuego` -> `included_with_game` |
 | `Guia` | 99 | `guide_entries` | Per-User | Maps `Idioma` -> `language_raw` + normalized ISO `language_code` (`es`, `en`, etc.) |
 | `Libro de Arte` | 83 | `artbook_entries` | Per-User | Maps `Título` -> `title`, `Juego` -> `game_id` |
-| *(New)* | 0 | `wishlist_items` | Per-User | In-store wanted list with `target_price`, `priority`, and `image_url` |
-| *(New)* | 0 | `wanted_games` | Per-User | Searched/wanted games tracker (`name`, `platform_id`, `max_price`, `game_id`, `added_date`) |
+| *(New)* | 0 | `wanted_games` | Per-User | Searched/wanted games tracker (`name`, `platform_id`, `max_price`, `game_id`, `purchased_game_entry_id`, `added_date`) |
 | *(New)* | 0 | `game_playlogs` | Per-User | Backlog & playthrough tracker (`status`, `added_date`, `started_date`, `finished_date`, `hours_played`, `score` `0.0–10.0`, `comments`, `sort_order`) |
 | *(New)* | 0 | `hall_of_fame` | Per-User | Curated Hall of Fame showcase referencing `game_entries(id)` (`ON DELETE CASCADE`) with `reason` and `sort_order` |
 | *(New)* | 0 | `processed_mutations` | Per-User | Idempotency log (`client_mutation_id`) for offline mutation sync |
@@ -91,11 +90,15 @@ To push new or updated records from the app back into `Videojuegos.accdb` (make 
 
 ---
 
-## JSON Backup & Restore (Options -> Maintenance)
+## JSON Backup, Restore & Google Drive (Options -> Maintenance)
 
-In addition to the Access sync pipeline, you can back up and restore the app directly via JSON files from **Options -> Maintenance**:
+In addition to the Access sync pipeline, you can back up and restore the app directly via JSON files or Google Drive from **Options -> Maintenance**:
 
-1. **Export database as JSON**: Downloads the catalog (`games` and all master lookup tables such as `platforms`, `stores`, `developers`, `companies`, `genres`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`).
-2. **Export collection data as JSON**: Downloads all 9 collection categories (`games`, `consoles`, `controllers`, `accessories`, `emulation-consoles`, `nfc-figures`, `steelbooks`, `guides`, `artbooks`) plus `wishlist`, `playlogs`, `wantedGames`, and `hallOfFame`.
-3. **Restore order on a fresh database**: Click **Restore from JSON** to reveal the restore buttons, run **Restore database from JSON** (`POST /api/v1/sync/restore-database`) first so foreign keys (`games`, `platforms`, `stores`, etc.) exist, and then run **Restore collection from JSON** (`POST /api/v1/sync/restore-collection`).
-4. **Testing safely**: Set `PGLITE_DATA_DIR` to a temporary directory (e.g. `$env:PGLITE_DATA_DIR = "$env:TEMP\gamevault-restore-test"`) before starting the API to test a full restore without touching `apps/api/data/pglite`. Remove the temp folder to reset, and clear `PGLITE_DATA_DIR` to return to your primary database.
+1. **Export database as JSON**: Downloads the catalog (`games` and all master lookup tables such as `platforms`, `stores`, `developers`, `companies`, `genres`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`, `barcodes`).
+2. **Export collection data as JSON**: Downloads all 9 collection categories (`games`, `platforms`, `controllers`, `accessories`, `emulation-consoles`, `nfc-figures`, `steelbooks`, `guides`, `artbooks`) plus `backlog`, `wanted`, and `hallOfFame`.
+3. **Export all data as JSON**: Downloads a single unified `gamevault-full-backup` JSON (`videogames-all-data-YYYY-MM-DD.json`) containing both `database` and `collectionData`.
+4. **Restore from JSON**: Click **Restore from JSON** to reveal the restore buttons:
+   - **Restore all data from JSON** (`POST /api/v1/sync/restore-all`) restores both database and collection atomically in a single transaction.
+   - Or restore separately by running **Restore database from JSON** (`POST /api/v1/sync/restore-database`) first (so foreign keys exist) and **Restore collection from JSON** (`POST /api/v1/sync/restore-collection`) second.
+5. **Google Drive Backup & Restore**: Uses client-side Google Identity Services (`https://www.googleapis.com/auth/drive.file` scope) to upload full JSON backups to a `GameVault Backups` folder in your Google Drive and list/restore them via `/api/v1/sync/restore-all`. Configure your OAuth Client ID in the Options UI (`localStorage`) or via `VITE_GOOGLE_CLIENT_ID` in `apps/web/.env`.
+6. **Testing safely**: Set `PGLITE_DATA_DIR` to a temporary directory (e.g. `$env:PGLITE_DATA_DIR = "$env:TEMP\gamevault-restore-test"`) before starting the API to test a full restore without touching `apps/api/data/pglite`. Remove the temp folder to reset, and clear `PGLITE_DATA_DIR` to return to your primary database.

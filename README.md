@@ -16,7 +16,6 @@ Built specifically for collectors both **at home on desktop** and **on the go in
     - **Owned on This Platform** (Green)
     - **Owned on Another Platform** (Amber — lists every platform owned)
     - **Family / Household Copy (`Familia`)** (Blue)
-    - **On Wishlist** (Purple)
     - **Not in Collection** (Neutral)
   - Displays owned ancillary items linked to that game (*Steelbooks*, *Strategy Guides*, *Artbooks*, *NFC Figures*), current backlog/playthrough status badge on the Trophy button, and quick **Hall of Fame (`Crown`)** induction.
   - **Hide Prices (Discreet Mode)** toggle to mask all euro values when showing your phone screen in a store.
@@ -33,7 +32,7 @@ Built specifically for collectors both **at home on desktop** and **on the go in
   - Multi-source cover resolver querying **Google / IMDb**, **Libretro Boxart CDN**, **Wikipedia (`ES` & `EN`)**, and **Steam Store Search** (plus optional **RAWG** / **IGDB**) with client-side fallback when the API is unreachable offline.
   - Automatically resizes/compresses cached game covers and uploaded collection item photos to **WebP** (`apps/api/data/covers/game-<id>-<urlhash>.webp`, `item-<cat>-<id>-<urlhash>.webp`, and `uploaded-<hash>.webp`) with 7-day browser caching (`ETag` + `Cache-Control`).
   - Client-side **Wikipedia Metadata Auto-Fill** (`wikipediaLookup.ts`) in the catalog game form to populate English/Spanish/Japanese titles, regional release dates, platform (`multi` or single), series, developer, and publisher.
-- **All 9 Collection Categories + Wishlist**:
+- **All 9 Collection Categories**:
   - Dedicated relational tables and tailored UI columns matching the exact schema of each legacy Access table, plus **Physical / Digital / Subscription** formats and **Digital Marketplace** filtering (`stores.is_digital`):
     1. **Video Games (`EntradaVideojuego` — 4,027 records)** — includes `Platform`, `Format` (`Physical` / `Digital` / `Subscription`), `Market / Region`, `Collector's Edition` (`EdicionEspecial`), `Purchase Date`, `Store`, `Condition`, `Price`, `Family Shared`, `Notes`, and custom item image.
     2. **Consoles (`EntradaPlataforma` — 176 records)**
@@ -44,7 +43,6 @@ Built specifically for collectors both **at home on desktop** and **on the go in
     7. **Steelbooks (`Steelbooks` — 86 records)** — includes `Included with Game` (`ConJuego`)
     8. **Strategy Guides (`Guia` — 99 records)** — includes dedicated sortable `Language` (`Idioma`) column
     9. **Artbooks (`Libro de Arte` — 83 records)** — includes `Linked Game`
-    10. **Wishlist (`wishlist_items`)**
 - **Interactive Sorting & Official Hardware/Flag Color Schemes**:
   - Every column across all collection and catalog tables is interactively sortable (`asc` / `desc`) with null-last ordering and semantic condition grade ordering (`1..7`).
   - **Official Platform Hardware Colors** across all 38 platforms (e.g., Xbox 360 green, GameCube indigo purple, PSP piano black, Nintendo DS metallic silver-grey, Nintendo Switch neon red, PS2/PS4 blues, PS5 white & blue, Dreamcast orange, Neo Geo black & gold, Atari 2600 woodgrain amber).
@@ -57,7 +55,7 @@ Built specifically for collectors both **at home on desktop** and **on the go in
 - **Full Bilingual Support (`ES` / `EN`)**:
   - Instant UI language switching (`react-i18next`), bilingual lookup tables (`Estado`, `Mercado`, `Generos`), localized game titles (`localizedTitles: { es, en, ja, aliases }`), and locale-aware form field ordering (`ES`: Spanish -> English -> Japanese & EU -> USA -> JP; `EN`: English -> Spanish -> Japanese & USA -> EU -> JP).
 - **Options, Backups & Spending Analytics**:
-  - **Options Modal**: Customize language, default landing tab, visible navigation tabs, visible Collection & DB sub-tabs, header button visibility, new-entry defaults (default store/region/date format), subtle DB ID labels, catalog delete toggle, **JSON / CSV / Tab-Separated Physical Games CSV** backups, and **Cover Cache Maintenance** (`Search missing covers` / `Refresh disk cache`).
+  - **Options Modal**: Customize language, default landing tab, visible navigation tabs, visible Collection & DB sub-tabs, header button visibility, new-entry defaults (default store/region/date format), subtle DB ID labels, catalog delete toggle, **JSON (collection / database / all data) / CSV / Tab-Separated Physical Games CSV** backups, **Google Drive Backup & Restore**, and **Cover Cache Maintenance** (`Search missing covers` / `Refresh disk cache`).
   - **Spending Analytics**: Yearly, monthly, platform, store, and category-level spending breakdowns (`2011`–`2026+`) replacing legacy Access queries.
   - **Public Read-Only Profile**: Public collection showcase (`/u/:username`) that automatically strips purchase prices, stores, and private notes at the API boundary.
 
@@ -103,10 +101,10 @@ videogames_db/
     │   │   ├── routes/
     │   │   │   ├── auth.ts           # Multi-user registration, login & preferences
     │   │   │   ├── catalog.ts        # Hybrid catalog, overrides & lookup CRUD/PATCH/DELETE
-    │   │   │   ├── collection.ts     # 9 categories + wishlist, playlogs & hall-of-fame
+    │   │   │   ├── collection.ts     # 9 categories, playlogs & hall-of-fame
     │   │   │   ├── wanted.ts         # Wanted/searched games CRUD
     │   │   │   ├── analytics.ts      # Yearly, monthly, platform, store & category stats
-    │   │   │   ├── sync.ts           # Offline snapshot pull & idempotent mutation push
+    │   │   │   ├── sync.ts           # Offline snapshot pull, idempotent push & JSON restore endpoints
     │   │   │   ├── metadata.ts       # WebP cover cache, uploads, barcodes & IGDB proxy
     │   │   │   └── public.ts         # Price-stripped public profile endpoint
     │   │   ├── scripts/
@@ -124,7 +122,8 @@ videogames_db/
             ├── i18n/index.ts         # Complete ES & EN translation dictionaries
             ├── utils/
             │   ├── badges.ts         # Platform hardware, region flag & condition styles
-            │   ├── export.ts         # JSON, CSV & tab-separated physical-games CSV exports
+            │   ├── export.ts         # JSON (collection / database / full), CSV & tab-separated CSV exports
+            │   ├── google-drive.ts   # Client-side Google Drive backup & restore (GIS OAuth)
             │   └── wikipediaLookup.ts # Client-side ES/EN Wikipedia metadata extractor
             ├── components/           # Modals (Collection/Catalog, Playlog, Wanted, Hall of Fame, Options, Scanner, catalog-assistant/)
             ├── tabs/                 # Lazy-loaded tab views (Store, Explorer, Backlog, HallOfFame, Wanted, Catalog, Analytics, Public)

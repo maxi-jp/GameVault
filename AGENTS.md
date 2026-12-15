@@ -34,7 +34,7 @@ Monorepo (`npm` workspaces) for a bilingual (`ES`/`EN`), offline-first video gam
 - **Graceful shutdown**: Always stop the API cleanly (`Ctrl+C` once, wait for `closeDb()`); never kill mid-write, as PGlite WASM can corrupt `pg_wal` if terminated mid-transaction.
 - **Snapshot ETag versioning**: `server.ts` hooks `onResponse` to call `bumpDataVersion()` after any successful non-GET/HEAD/OPTIONS request so `GET /api/v1/sync/snapshot` `ETag`/`304` stays accurate.
 - **Auth fallback**: `authenticateOrDefault` (`apps/api/src/routes/auth.ts`) verifies Bearer JWT if present and falls back to the primary collector user (`id: 1`) in local single-user mode.
-- **Sequence syncing**: Any bulk insert with explicit IDs (`restore-database`, `restore-collection`, `import-access`) must reset PostgreSQL `serial` sequences via `setval(pg_get_serial_sequence(...), COALESCE(MAX(id), 1))`.
+- **Sequence syncing**: Any bulk insert with explicit IDs (`restore-database`, `restore-collection`, `restore-all`, `import-access`) must reset PostgreSQL `serial` sequences via `setval(pg_get_serial_sequence(...), COALESCE(MAX(id), 1))`.
 
 ### 5. Frontend UI, Routing & i18n (`apps/web`)
 - **Hash routing**: `useHashRoute.ts` manages `#/quick-check`, `#/collection`, `#/backlog`, `#/hall-of-fame`, `#/wanted`, `#/db`, `#/analytics`, `#/public` and query params (`cat=`, etc.).
