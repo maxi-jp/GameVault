@@ -25,6 +25,8 @@ Monorepo (`npm` workspaces) for a bilingual (`ES`/`EN`), offline-first video gam
 - **Collection category keys**: `offline-db.ts` (`otherCategories`) and JSON collection exports use kebab-case `'emulation-consoles'` and `'nfc-figures'`, whereas `/api/v1/sync/snapshot` uses camelCase `emulationConsoles` and `nfcFigures`. `POST /api/v1/sync/restore-collection` must accept both.
 - **Hybrid Catalog + User Overrides**: Master `games` rows are shared; user edits go to `user_game_overrides` (`PUT /api/v1/catalog/games/:id/override`), merged at query/snapshot time.
 - **Hall of Fame**: `hall_of_fame.game_entry_id` references `game_entries.id` (an owned copy in the collection, not `games.id`).
+- **Wanted Games**: `wanted_games.purchased_game_entry_id` references `game_entries.id` (`ON DELETE SET NULL`). Marking a wanted game as purchased updates this column instead of deleting the row; `UPSERT_WANTED_GAME` in `sync.ts` must resolve it via `resolveEntryId`.
+- **Barcode Re-linking**: `POST /api/v1/metadata/barcode` and `LINK_BARCODE` in `sync.ts` upsert on `catalog_barcodes.barcode` so **Reset code** reassignments persist online and offline.
 - **Stores digital filter**: `stores.is_digital` (`boolean`, default `false`) filters stores when `ownershipType` is `'digital'` or `'subscription'`.
 
 ### 4. Backend & Database (`apps/api`)

@@ -316,7 +316,7 @@ Replaces the user's collection data from a JSON backup exported via **Export col
 ## Barcode Registry & IGDB Metadata ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts))
 
 - `GET /api/v1/metadata/barcode/:code`: Checks `catalog_barcodes` for a known EAN/UPC barcode and returns the linked `game`, `platformId`, `marketId`, and the user's `ownedCopiesCount`.
-- `POST /api/v1/metadata/barcode`: Links an EAN/UPC barcode to `{ barcode, gameId, platformId, marketId, editionTitle }` in the shared global registry.
+- `POST /api/v1/metadata/barcode`: Links or updates (upserts) an EAN/UPC barcode to `{ barcode, gameId, platformId, marketId, editionTitle }` in the shared global registry (offline `LINK_BARCODE` sync mutations likewise upsert on conflict).
 - `GET /api/v1/metadata/igdb/search?q=<title>`: Queries the Twitch/IGDB API v4 for cover art (`t_cover_big`), alternative/localized titles, and regional release dates mapped by IGDB region codes (`5 -> releaseDateJp`, `2 -> releaseDateUs`, `1/8 -> releaseDateEu`).
 
 ---
