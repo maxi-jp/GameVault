@@ -34,13 +34,13 @@ export function downloadTextFile(filename: string, content: string, mimeType: st
   URL.revokeObjectURL(url);
 }
 
-export function exportFullJsonBackup(params: {
+export function buildCollectionBackupPayload(params: {
   gameEntries: CachedGameEntry[];
   catalogGames: CachedCatalogGame[];
   lookups: CachedLookupBundle | null;
-}): void {
+}) {
   const { gameEntries, catalogGames, lookups } = params;
-  const payload = {
+  return {
     type: 'gamevault-collection',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -53,6 +53,14 @@ export function exportFullJsonBackup(params: {
     wanted: lookups?.wantedGames ?? [],
     catalogGamesCount: catalogGames.length,
   };
+}
+
+export function exportFullJsonBackup(params: {
+  gameEntries: CachedGameEntry[];
+  catalogGames: CachedCatalogGame[];
+  lookups: CachedLookupBundle | null;
+}): void {
+  const payload = buildCollectionBackupPayload(params);
   const dateStamp = new Date().toISOString().slice(0, 10);
   downloadTextFile(
     `videogames-collection-${dateStamp}.json`,
@@ -61,12 +69,12 @@ export function exportFullJsonBackup(params: {
   );
 }
 
-export function exportDatabaseJsonBackup(params: {
+export function buildDatabaseBackupPayload(params: {
   catalogGames: CachedCatalogGame[];
   lookups: CachedLookupBundle | null;
-}): void {
+}) {
   const { catalogGames, lookups } = params;
-  const payload = {
+  return {
     type: 'gamevault-database',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -83,9 +91,39 @@ export function exportDatabaseJsonBackup(params: {
     nfcFigureSeries: lookups?.nfcFigureSeries ?? [],
     barcodes: lookups?.barcodes ?? [],
   };
+}
+
+export function exportDatabaseJsonBackup(params: {
+  catalogGames: CachedCatalogGame[];
+  lookups: CachedLookupBundle | null;
+}): void {
+  const payload = buildDatabaseBackupPayload(params);
   const dateStamp = new Date().toISOString().slice(0, 10);
   downloadTextFile(
     `videogames-database-${dateStamp}.json`,
+    JSON.stringify(payload, null, 2),
+    'application/json;charset=utf-8'
+  );
+}
+
+export function exportAllDataJsonBackup(params: {
+  gameEntries: CachedGameEntry[];
+  catalogGames: CachedCatalogGame[];
+  lookups: CachedLookupBundle | null;
+}): void {
+  const payload = {
+    type: 'gamevault-full-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    database: buildDatabaseBackupPayload({
+      catalogGames: params.catalogGames,
+      lookups: params.lookups,
+    }),
+    collectionData: buildCollectionBackupPayload(params),
+  };
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  downloadTextFile(
+    `videogames-all-data-${dateStamp}.json`,
     JSON.stringify(payload, null, 2),
     'application/json;charset=utf-8'
   );

@@ -274,6 +274,37 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
     expect(restoreColRes.json().counts.backlog).toBeGreaterThanOrEqual(1);
     expect(restoreColRes.json().counts.wanted).toBeGreaterThanOrEqual(1);
 
+    // Also round-trip through unified /api/v1/sync/restore-all
+    const restoreAllRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/restore-all',
+      payload: {
+        type: 'gamevault-full-backup',
+        version: 1,
+        database: {
+          games: snap.catalogGames,
+          ...snap.lookups,
+        },
+        collectionData: {
+          collection: {
+            ...restCollection,
+            'emulation-consoles': emulationConsoles,
+            'nfc-figures': nfcFigures,
+          },
+          backlog: snap.collection.playlogs,
+          hallOfFame: snap.collection.hallOfFame,
+          wanted: snap.collection.wantedGames,
+        },
+      },
+    });
+    expect(restoreAllRes.statusCode).toBe(200);
+    expect(restoreAllRes.json().restored).toBe(true);
+    expect(restoreAllRes.json().counts.database.games).toBe(2565);
+    expect(restoreAllRes.json().counts.collection.games).toBe(4027);
+    expect(restoreAllRes.json().counts.collection.emulationConsoles).toBe(14);
+    expect(restoreAllRes.json().counts.collection.nfcFigures).toBe(261);
+    expect(restoreAllRes.json().counts.collection.hallOfFame).toBe(1);
+
     // Verify SERIAL sequences still increment cleanly after restore
     const postWanted = await app.inject({
       method: 'POST',
@@ -288,7 +319,7 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
       payload: { title: 'Restore Sequence Check', localizedTitles: { es: 'Restore Sequence Check', en: 'Restore Sequence Check' } },
     });
     expect(postCatalog.statusCode).toBe(201);
-  }, 30000);
+  }, 60000);
 
   it('resolves temporary negative gameId when UPDATE_GAME_ENTRY follows CREATE_CATALOG_GAME in sync/push', async () => {
     const snapBefore = await app.inject({ method: 'GET', url: '/api/v1/sync/snapshot' });

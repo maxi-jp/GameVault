@@ -11,6 +11,7 @@ import type { ActiveTab } from '../hooks/useHashRoute.js';
 import {
   exportFullJsonBackup,
   exportDatabaseJsonBackup,
+  exportAllDataJsonBackup,
   exportFullCsvBackup,
   exportGamesCustomCsv,
 } from '../utils/export.js';
@@ -44,15 +45,18 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
   const [showRestoreButtons, setShowRestoreButtons] = useState(false);
   const restoreCollectionInputRef = useRef<HTMLInputElement | null>(null);
   const restoreDatabaseInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreAllInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleRestoreJsonFile = async (
     file: File,
-    kind: 'collection' | 'database'
+    kind: 'collection' | 'database' | 'all'
   ) => {
     const confirmKey =
       kind === 'collection'
         ? 'options.restoreCollectionConfirm'
-        : 'options.restoreDatabaseConfirm';
+        : kind === 'database'
+          ? 'options.restoreDatabaseConfirm'
+          : 'options.restoreAllConfirm';
     if (!window.confirm(t(confirmKey))) return;
 
     setRestoreBusy(true);
@@ -63,7 +67,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
       const endpoint =
         kind === 'collection'
           ? '/api/v1/sync/restore-collection'
-          : '/api/v1/sync/restore-database';
+          : kind === 'database'
+            ? '/api/v1/sync/restore-database'
+            : '/api/v1/sync/restore-all';
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -572,6 +578,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
               </button>
               <button
                 type="button"
+                onClick={() => exportAllDataJsonBackup({ gameEntries, catalogGames, lookups })}
+                className="flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t('options.exportAllJson')}
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   exportFullCsvBackup({ gameEntries, lookups, lookupMaps, locale })
                 }
@@ -671,6 +685,26 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 >
                   <Upload className="h-3.5 w-3.5" />
                   {t('options.restoreDatabaseJson')}
+                </button>
+                <input
+                  ref={restoreAllInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void handleRestoreJsonFile(f, 'all');
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={restoreBusy}
+                  onClick={() => restoreAllInputRef.current?.click()}
+                  className="flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-slate-900 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/15 disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {t('options.restoreAllJson')}
                 </button>
               </div>
             )}
