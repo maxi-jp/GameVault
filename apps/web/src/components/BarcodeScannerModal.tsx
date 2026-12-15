@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useTranslation } from 'react-i18next';
-import { Camera, X, Barcode, CheckCircle2, AlertTriangle, Plus, RotateCcw } from 'lucide-react';
+import { Camera, X, Barcode, CheckCircle2, AlertTriangle, Plus, RotateCcw, Edit3 } from 'lucide-react';
 import {
+  offlineDb,
   queueOrExecuteMutation,
   type CachedCatalogGame,
   type CachedGameEntry,
   type CachedLookupBundle,
 } from '../db/offline-db.js';
+import { useAppData } from '../context/AppDataContext.js';
 import { GameCoverThumbnail } from './GameCoverThumbnail.js';
 import { getPlatformBadgeStyle, getMarketBadgeStyle } from '../utils/badges.js';
 
@@ -47,6 +49,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   gameEntries,
 }) => {
   const { t, i18n } = useTranslation();
+  const { loadFromIndexedDb } = useAppData();
   const locale: 'es' | 'en' = i18n.language === 'en' ? 'en' : 'es';
 
   const [manualCode, setManualCode] = useState('');
@@ -177,16 +180,42 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           signal: AbortSignal.timeout(5000),
         });
         if (!res.ok) throw new Error('Barcode link failed');
+        const bundle = await offlineDb.lookupBundles.get('current');
+        if (bundle) {
+          const prevBarcodes = bundle.barcodes ?? [];
+          await offlineDb.lookupBundles.put({
+            ...bundle,
+            barcodes: [
+              ...prevBarcodes.filter((b) => b.barcode !== scannedCode),
+              {
+                barcode: scannedCode,
+                gameId: linkPayload.gameId,
+                platformId: linkPayload.platformId,
+                marketId: linkPayload.marketId,
+              },
+            ],
+          });
+        }
       } catch {
         await queueOrExecuteMutation('LINK_BARCODE', linkPayload);
       }
     }
+    await loadFromIndexedDb();
     setResolvedMatch({
       barcode: scannedCode,
       gameId: linkPayload.gameId,
       platformId: linkPayload.platformId,
       marketId: linkPayload.marketId,
     });
+  };
+
+  const handleReconfigureMatchedCode = () => {
+    if (!matchedDetails) return;
+    setSelectedLinkGameId(matchedDetails.game.id);
+    setSelectedLinkPlatformId(matchedDetails.platform?.id ?? '');
+    setSelectedLinkMarketId(matchedDetails.market?.id ?? '');
+    setLinkSearch('');
+    setResolvedMatch(null);
   };
 
   const handleResetScan = () => {
@@ -433,6 +462,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 >
                   <Plus className="h-4 w-4" />
                   {t('forms.addCollectionItem')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReconfigureMatchedCode}
+                  className="inline-flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  {t('barcodeModal.resetCode')}
                 </button>
                 <button
                   type="button"

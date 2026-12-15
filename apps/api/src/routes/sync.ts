@@ -745,7 +745,14 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             await db
               .insert(schema.catalogBarcodes)
               .values(barcodeRow)
-              .onConflictDoNothing();
+              .onConflictDoUpdate({
+                target: schema.catalogBarcodes.barcode,
+                set: {
+                  gameId: barcodeRow.gameId,
+                  platformId: barcodeRow.platformId,
+                  marketId: barcodeRow.marketId,
+                },
+              });
           }
         }
       } else if (mutation.action === 'DELETE_COLLECTION_ITEM') {
