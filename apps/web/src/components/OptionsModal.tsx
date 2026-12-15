@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud } from 'lucide-react';
 import {
   COLLECTION_CATEGORIES,
   OWNERSHIP_TYPES,
@@ -12,9 +12,17 @@ import {
   exportFullJsonBackup,
   exportDatabaseJsonBackup,
   exportAllDataJsonBackup,
+  buildAllDataBackupPayload,
   exportFullCsvBackup,
   exportGamesCustomCsv,
 } from '../utils/export.js';
+import {
+  requestGoogleDriveToken,
+  uploadBackupToGoogleDrive,
+  listGoogleDriveBackups,
+  downloadGoogleDriveBackup,
+  type DriveBackupFile,
+} from '../utils/google-drive.js';
 
 interface OptionsModalProps {
   isOpen: boolean;
@@ -43,9 +51,47 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
   const [coverStatusMsg, setCoverStatusMsg] = useState<string | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [showRestoreButtons, setShowRestoreButtons] = useState(false);
+  const [gdriveClientId, setGdriveClientId] = useState<string>(() => {
+    try {
+      const envClientId = (import.meta as unknown as { env?: Record<string, string | undefined> })
+        .env?.VITE_GOOGLE_CLIENT_ID;
+      return localStorage.getItem('vgdb_gdrive_client_id') ?? envClientId ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [gdriveBusy, setGdriveBusy] = useState(false);
+  const [gdriveFiles, setGdriveFiles] = useState<DriveBackupFile[] | null>(null);
   const restoreCollectionInputRef = useRef<HTMLInputElement | null>(null);
   const restoreDatabaseInputRef = useRef<HTMLInputElement | null>(null);
   const restoreAllInputRef = useRef<HTMLInputElement | null>(null);
+
+  const postRestorePayload = async (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    parsed: Record<string, any>,
+    kind?: 'collection' | 'database' | 'all'
+  ) => {
+    const resolvedKind =
+      kind ??
+      (parsed.database && parsed.collectionData
+        ? 'all'
+        : parsed.collection
+          ? 'collection'
+          : 'database');
+    const endpoint =
+      resolvedKind === 'collection'
+        ? '/api/v1/sync/restore-collection'
+        : resolvedKind === 'database'
+          ? '/api/v1/sync/restore-database'
+          : '/api/v1/sync/restore-all';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(parsed),
+    });
+    if (!res.ok) throw new Error('Restore failed');
+    await handleSync();
+  };
 
   const handleRestoreJsonFile = async (
     file: File,
@@ -64,24 +110,90 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const endpoint =
-        kind === 'collection'
-          ? '/api/v1/sync/restore-collection'
-          : kind === 'database'
-            ? '/api/v1/sync/restore-database'
-            : '/api/v1/sync/restore-all';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed),
-      });
-      if (!res.ok) throw new Error('Restore failed');
-      await handleSync();
+      await postRestorePayload(parsed, kind);
       setCoverStatusMsg(t('options.restoreSuccess'));
     } catch {
       setCoverStatusMsg(t('options.restoreError'));
     } finally {
       setRestoreBusy(false);
+    }
+  };
+
+  const handleGdriveClientIdChange = (val: string) => {
+    setGdriveClientId(val);
+    try {
+      localStorage.setItem('vgdb_gdrive_client_id', val.trim());
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleUploadToGoogleDrive = async () => {
+    if (!gdriveClientId.trim()) {
+      setCoverStatusMsg(t('options.googleDriveClientIdMissing'));
+      return;
+    }
+    setGdriveBusy(true);
+    setCoverStatusMsg(t('options.googleDriveUploading'));
+    try {
+      const token = await requestGoogleDriveToken(gdriveClientId);
+      const payload = buildAllDataBackupPayload({ gameEntries, catalogGames, lookups });
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const timeStamp = new Date().toISOString().slice(11, 16).replace(':', '');
+      const filename = `videogames-all-data-${dateStamp}-${timeStamp}.json`;
+      const uploaded = await uploadBackupToGoogleDrive(
+        token,
+        filename,
+        JSON.stringify(payload, null, 2)
+      );
+      setCoverStatusMsg(t('options.googleDriveUploaded', { name: uploaded.name }));
+      if (gdriveFiles !== null) {
+        setGdriveFiles((prev) => (prev ? [uploaded, ...prev] : [uploaded]));
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setCoverStatusMsg(t('options.googleDriveError', { message }));
+    } finally {
+      setGdriveBusy(false);
+    }
+  };
+
+  const handleListGoogleDriveBackups = async () => {
+    if (!gdriveClientId.trim()) {
+      setCoverStatusMsg(t('options.googleDriveClientIdMissing'));
+      return;
+    }
+    setGdriveBusy(true);
+    setCoverStatusMsg(t('options.googleDriveLoadingList'));
+    try {
+      const token = await requestGoogleDriveToken(gdriveClientId);
+      const files = await listGoogleDriveBackups(token);
+      setGdriveFiles(files);
+      setCoverStatusMsg(files.length === 0 ? t('options.googleDriveNoFiles') : null);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setCoverStatusMsg(t('options.googleDriveError', { message }));
+    } finally {
+      setGdriveBusy(false);
+    }
+  };
+
+  const handleRestoreFromGoogleDrive = async (file: DriveBackupFile) => {
+    if (!window.confirm(t('options.restoreAllConfirm'))) return;
+    setRestoreBusy(true);
+    setGdriveBusy(true);
+    setCoverStatusMsg(null);
+    try {
+      const token = await requestGoogleDriveToken(gdriveClientId);
+      const parsed = await downloadGoogleDriveBackup(token, file.id);
+      await postRestorePayload(parsed);
+      setCoverStatusMsg(t('options.restoreSuccess'));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setCoverStatusMsg(t('options.googleDriveError', { message }));
+    } finally {
+      setRestoreBusy(false);
+      setGdriveBusy(false);
     }
   };
 
@@ -714,8 +826,82 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 <span>{t('options.restoringInProgress')}</span>
               </div>
             )}
+            <div className="space-y-2.5 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+                <Cloud className="h-4 w-4" />
+                <span>{t('options.googleDriveTitle')}</span>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                  {t('options.googleDriveClientIdLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={gdriveClientId}
+                  onChange={(e) => handleGdriveClientIdChange(e.target.value)}
+                  placeholder="1234567890-abc.apps.googleusercontent.com"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-[11px] text-white placeholder-slate-600"
+                />
+                <p className="mt-1 text-[10px] text-slate-500">
+                  {t('options.googleDriveClientIdHint', {
+                    origin: typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001',
+                  })}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={gdriveBusy || restoreBusy}
+                  onClick={() => void handleUploadToGoogleDrive()}
+                  className="flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/20 disabled:opacity-50"
+                >
+                  <Cloud className="h-3.5 w-3.5" />
+                  {t('options.googleDriveUpload')}
+                </button>
+                <button
+                  type="button"
+                  disabled={gdriveBusy || restoreBusy}
+                  onClick={() => void handleListGoogleDriveBackups()}
+                  className="flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {t('options.googleDriveList')}
+                </button>
+              </div>
+              {gdriveFiles && gdriveFiles.length > 0 && (
+                <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/70 p-2">
+                  {gdriveFiles.map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/70 px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-mono text-[11px] text-slate-200">{f.name}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString() : ''}
+                          {f.size ? ` · ${(Number(f.size) / 1024 / 1024).toFixed(2)} MB` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={gdriveBusy || restoreBusy}
+                        onClick={() => void handleRestoreFromGoogleDrive(f)}
+                        className="shrink-0 rounded-lg border border-sky-500/30 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
+                      >
+                        {t('options.googleDriveRestoreBtn')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             {coverStatusMsg && (
-              <p className="text-[11px] text-slate-400">{coverStatusMsg}</p>
+              <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                {gdriveBusy && !restoreBusy && (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-300" />
+                )}
+                <span>{coverStatusMsg}</span>
+              </div>
             )}
           </section>
         </div>

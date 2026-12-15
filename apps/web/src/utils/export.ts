@@ -106,12 +106,12 @@ export function exportDatabaseJsonBackup(params: {
   );
 }
 
-export function exportAllDataJsonBackup(params: {
+export function buildAllDataBackupPayload(params: {
   gameEntries: CachedGameEntry[];
   catalogGames: CachedCatalogGame[];
   lookups: CachedLookupBundle | null;
-}): void {
-  const payload = {
+}) {
+  return {
     type: 'gamevault-full-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -121,6 +121,14 @@ export function exportAllDataJsonBackup(params: {
     }),
     collectionData: buildCollectionBackupPayload(params),
   };
+}
+
+export function exportAllDataJsonBackup(params: {
+  gameEntries: CachedGameEntry[];
+  catalogGames: CachedCatalogGame[];
+  lookups: CachedLookupBundle | null;
+}): void {
+  const payload = buildAllDataBackupPayload(params);
   const dateStamp = new Date().toISOString().slice(0, 10);
   downloadTextFile(
     `videogames-all-data-${dateStamp}.json`,
