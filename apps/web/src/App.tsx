@@ -482,7 +482,13 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             catalogGames={catalogGames}
             lookups={lookups}
             gameEntries={gameEntries}
-            onBarcodeResolved={(code, matchedGameId, matchedPlatformId, matchedMarketId) => {
+            onBarcodeResolved={(
+              code,
+              matchedGameId,
+              matchedPlatformId,
+              matchedMarketId,
+              matchedWantedId
+            ) => {
               setScannerOpen(false);
               const matched = matchedGameId
                 ? catalogGames.find((g) => g.id === matchedGameId) ?? null
@@ -491,6 +497,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
                 mode: 'collection-item',
                 category: 'games',
                 preselectedGame: matched,
+                purchasingWantedId: matchedWantedId ?? null,
                 editingItem: {
                   barcode: code,
                   ...(matchedPlatformId ? { platformId: matchedPlatformId } : {}),

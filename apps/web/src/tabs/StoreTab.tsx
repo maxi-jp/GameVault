@@ -684,6 +684,20 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                       mode: 'collection-item',
                       category: 'games',
                       preselectedGame: item.game,
+                      purchasingWantedId: item.wantedMatch?.id ?? null,
+                      ...(item.wantedMatch
+                        ? {
+                            editingItem: {
+                              ...(item.wantedMatch.platformId
+                                ? { platformId: item.wantedMatch.platformId }
+                                : {}),
+                              ...(item.wantedMatch.maxPrice !== null &&
+                              item.wantedMatch.maxPrice !== undefined
+                                ? { price: item.wantedMatch.maxPrice }
+                                : {}),
+                            },
+                          }
+                        : {}),
                     })
                   }
                   className="flex-1 rounded-xl bg-indigo-600/20 px-3 py-1.5 text-xs font-semibold text-indigo-300 hover:bg-indigo-600 hover:text-white transition"

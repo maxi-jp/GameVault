@@ -223,6 +223,7 @@ export interface AppDataContextValue {
     preselectedGame?: CachedCatalogGame | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     editingItem?: any | null;
+    purchasingWantedId?: number | null;
   }) => void;
   openPlaylogModal: (opts: {
     editingPlaylog?: CachedGamePlaylog | null;
@@ -601,6 +602,9 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     setModalCategory(opts.category ?? 'games');
     setSelectedGameForModal(opts.preselectedGame ?? null);
     setEditingCollectionItem(opts.editingItem ?? null);
+    if (opts.purchasingWantedId !== undefined) {
+      setPurchasingWantedId(opts.purchasingWantedId ?? null);
+    }
     setFormModalOpen(true);
   }, []);
 

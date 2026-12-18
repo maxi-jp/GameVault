@@ -20,7 +20,8 @@ interface BarcodeScannerModalProps {
     code: string,
     matchedGameId?: number | null,
     matchedPlatformId?: number | null,
-    matchedMarketId?: number | null
+    matchedMarketId?: number | null,
+    matchedWantedId?: number | null
   ) => void;
   onCreateCatalogGame: (
     code: string,
@@ -497,7 +498,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       scannedCode,
                       matchedDetails.game.id,
                       matchedDetails.platform?.id ?? null,
-                      matchedDetails.market?.id ?? null
+                      matchedDetails.market?.id ?? null,
+                      matchedDetails.wantedMatch?.id ?? null
                     );
                     onClose();
                   }}
