@@ -35,6 +35,9 @@ export const CollectionItemFormModal: React.FC<CollectionItemFormModalProps> = (
       <CatalogGameFormModal
         mode={mode}
         preselectedGame={preselectedGame}
+        initialTitle={
+          mode === 'catalog-game' && !preselectedGame ? editingItem?.title : undefined
+        }
         lookups={lookups}
         onClose={onClose}
         onSuccess={onSuccess}

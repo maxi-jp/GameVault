@@ -17,6 +17,7 @@ import { useAppData } from '../../context/AppDataContext.js';
 export interface CatalogGameFormModalProps {
   mode: 'catalog-game' | 'game-override';
   preselectedGame?: CachedCatalogGame | null;
+  initialTitle?: string;
   lookups: CachedLookupBundle | null;
   onClose: () => void;
   onSuccess: (result?: { createdCatalogGame?: CachedCatalogGame }) => void;
@@ -62,6 +63,7 @@ async function searchWikipediaClientFallback(
 export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
   mode,
   preselectedGame,
+  initialTitle,
   lookups,
   onClose,
   onSuccess,
@@ -95,7 +97,7 @@ export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
     [lookups?.companies, collator]
   );
 
-  const [title, setTitle] = useState(preselectedGame?.title ?? '');
+  const [title, setTitle] = useState(preselectedGame?.title ?? initialTitle?.trim() ?? '');
   const [titleEs, setTitleEs] = useState(preselectedGame?.localizedTitles?.es ?? '');
   const [titleEn, setTitleEn] = useState(preselectedGame?.localizedTitles?.en ?? '');
   const [titleJa, setTitleJa] = useState(preselectedGame?.localizedTitles?.ja ?? '');
@@ -143,7 +145,7 @@ export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
       setReleaseDateEu(preselectedGame.releaseDateEu ?? '');
       setCoverUrl(preselectedGame.coverUrl ?? '');
     } else {
-      setTitle('');
+      setTitle(initialTitle?.trim() ?? '');
       setTitleEs('');
       setTitleEn('');
       setTitleJa('');
@@ -159,7 +161,7 @@ export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
       setCoverUrl('');
       setIsPrivateCatalog(false);
     }
-  }, [preselectedGame, mode]);
+  }, [preselectedGame, mode, initialTitle]);
 
   const applyWikiMetadata = (meta: WikipediaGameMetadata, overwrite: boolean) => {
     const pickStr = (cur: string, next: string | null) =>

@@ -389,7 +389,13 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         {catalogSubTab === 'games' && (
           <button
             type="button"
-            onClick={() => openCollectionModal({ mode: 'catalog-game', preselectedGame: null })}
+            onClick={() =>
+              openCollectionModal({
+                mode: 'catalog-game',
+                preselectedGame: null,
+                editingItem: catalogQuery.trim() ? { title: catalogQuery.trim() } : null,
+              })
+            }
             className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
           >
             <Plus className="h-4 w-4" />
