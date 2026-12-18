@@ -158,6 +158,7 @@ export const OfflineMutationSchema = z.object({
     'UPDATE_GAME_ENTRY',
     'UPDATE_GAME_OVERRIDE',
     'LINK_BARCODE',
+    'DELETE_BARCODE',
     'UPSERT_PLAYLOG',
     'DELETE_PLAYLOG',
     'REORDER_PLAYLOGS',

@@ -275,7 +275,7 @@ Returns a complete point-in-time snapshot of the user's resolved `catalogGames`,
 
 ### `POST /api/v1/sync/push`
 Processes an array of offline mutations queued while the device had no reception. Uses `clientMutationId` recorded in `processed_mutations` to guarantee idempotency across retries, and resolves temporary negative IDs for newly created offline games, catalog entities, collection entries, and Hall of Fame items.
-- **Supported `action` values**: `CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`.
+- **Supported `action` values**: `CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `LINK_BARCODE`, `DELETE_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`.
 - **Request Body (`SyncPushBatchSchema`)**:
   ```json
   {
@@ -319,6 +319,7 @@ Atomically restores both the catalog database and all user collection data from 
 - `POST /api/v1/metadata/covers/refresh-disk-cache`: Deletes cached `game-*` and `item-*` `.webp` files on disk (keeping database URLs and `uploaded-*` user photos intact) so covers re-download cleanly on next view.
 - `GET /api/v1/metadata/barcode/:code`: Checks `catalog_barcodes` for a known EAN/UPC barcode and returns the linked `game`, `platformId`, `marketId`, and the user's `ownedCopiesCount`.
 - `POST /api/v1/metadata/barcode`: Links or updates (upserts) an EAN/UPC barcode to `{ barcode, gameId, platformId, marketId, editionTitle }` in the shared global registry (offline `LINK_BARCODE` sync mutations likewise upsert on conflict).
+- `DELETE /api/v1/metadata/barcode/:code`: Removes an EAN/UPC barcode mapping from `catalog_barcodes`.
 - `GET /api/v1/metadata/igdb/search?q=<title>`: Queries the Twitch/IGDB API v4 for cover art (`t_cover_big`), alternative/localized titles, and regional release dates mapped by IGDB region codes (`5 -> releaseDateJp`, `2 -> releaseDateUs`, `1/8 -> releaseDateEu`).
 
 ---

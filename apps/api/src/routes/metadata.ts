@@ -958,6 +958,25 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     return reply.status(201).send(created);
   });
 
+  // 6b. Delete a barcode entry from Shared Registry
+  app.delete('/api/v1/metadata/barcode/:code', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const { code } = request.params as { code: string };
+    const cleanCode = decodeURIComponent(code).trim();
+    if (!cleanCode) {
+      return reply.status(400).send({ error: 'Invalid barcode' });
+    }
+    const db = await getDb();
+    const deleted = await db
+      .delete(schema.catalogBarcodes)
+      .where(eq(schema.catalogBarcodes.barcode, cleanCode))
+      .returning({ barcode: schema.catalogBarcodes.barcode });
+    if (deleted.length === 0) {
+      return reply.status(404).send({ error: 'Barcode not found' });
+    }
+    return { deleted: true, barcode: cleanCode };
+  });
+
   // 7. IGDB Metadata & Regional Release Date Enrichment (JP, US, EU + Localized Titles)
   app.get('/api/v1/metadata/igdb/search', async (request) => {
     const query = request.query as { q?: string };

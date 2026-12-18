@@ -712,6 +712,13 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               });
           }
         }
+      } else if (mutation.action === 'DELETE_BARCODE') {
+        const cleanCode = String(mutation.payload.barcode ?? '').trim();
+        if (cleanCode) {
+          await db
+            .delete(schema.catalogBarcodes)
+            .where(eq(schema.catalogBarcodes.barcode, cleanCode));
+        }
       } else if (mutation.action === 'DELETE_COLLECTION_ITEM') {
         const category = String(mutation.payload.category ?? '');
         const rawItemId = Number(mutation.payload.id);

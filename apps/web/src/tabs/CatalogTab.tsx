@@ -24,7 +24,8 @@ export type CatalogSubTab =
   | 'series'
   | 'companies'
   | 'developers'
-  | 'genres';
+  | 'genres'
+  | 'barcodes';
 
 const VALID_SUB_TABS: ReadonlySet<CatalogSubTab> = new Set([
   'games',
@@ -36,6 +37,7 @@ const VALID_SUB_TABS: ReadonlySet<CatalogSubTab> = new Set([
   'companies',
   'developers',
   'genres',
+  'barcodes',
 ]);
 
 interface CatalogTabProps {
@@ -344,6 +346,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       count: lookups?.developers.length ?? 0,
     },
     { id: 'genres', label: t('catalogTabs.genres'), count: lookups?.genres.length ?? 0 },
+    { id: 'barcodes', label: t('catalogTabs.barcodes'), count: lookups?.barcodes.length ?? 0 },
   ];
 
   const subTabs = allSubTabs.filter((st) => appOptions.visibleCatalogSubTabs[st.id]);

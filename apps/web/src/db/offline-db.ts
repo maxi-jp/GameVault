@@ -504,6 +504,15 @@ export async function queueOrExecuteMutation(
         ],
       });
     }
+  } else if (action === 'DELETE_BARCODE') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    const cleanCode = String(payload.barcode ?? '').trim();
+    if (bundle && cleanCode) {
+      await offlineDb.lookupBundles.put({
+        ...bundle,
+        barcodes: (bundle.barcodes ?? []).filter((b) => b.barcode !== cleanCode),
+      });
+    }
   } else if (action === 'UPDATE_GAME_OVERRIDE') {
     const gameId = Number(payload.gameId);
     if (gameId > 0) {

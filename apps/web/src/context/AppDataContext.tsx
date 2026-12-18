@@ -61,6 +61,7 @@ export interface AppOptions {
     companies: boolean;
     developers: boolean;
     genres: boolean;
+    barcodes: boolean;
   };
   visibleCollectionCategories: Record<CollectionCategory, boolean>;
   defaultTab: ActiveTab;
@@ -95,6 +96,7 @@ export const DEFAULT_APP_OPTIONS: AppOptions = {
     companies: true,
     developers: true,
     genres: true,
+    barcodes: false,
   },
   visibleCollectionCategories: {
     games: true,

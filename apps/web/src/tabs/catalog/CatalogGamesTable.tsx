@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Copy, Edit3, Plus, Sparkles } from 'lucide-react';
+import { Barcode, ChevronDown, ChevronRight, Copy, Edit3, Plus, Sparkles } from 'lucide-react';
 import { CatalogEnrichmentModal } from '../../components/catalog-assistant/CatalogEnrichmentModal.js';
+import { GameBarcodesDialog } from '../../components/BarcodeEditModal.js';
 import { GameCoverThumbnail } from '../../components/GameCoverThumbnail.js';
 import { PaginationBar } from '../../components/PaginationBar.js';
 import { useAppData } from '../../context/AppDataContext.js';
@@ -26,6 +27,7 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
   const {
     locale,
     gameEntries,
+    lookups,
     includeFamily,
     lookupMaps,
     pageSize,
@@ -41,7 +43,17 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
 
   const [expandedGameIds, setExpandedGameIds] = useState<Set<number>>(() => new Set());
   const [enrichGameId, setEnrichGameId] = useState<number | null>(null);
+  const [barcodeDialogGameId, setBarcodeDialogGameId] = useState<number | null>(null);
   const { platMap, compMap, devMap, genreMap, seriesMap, mktMap, condMap, stMap } = lookupMaps;
+
+  const barcodeCountByGameId = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const b of lookups?.barcodes ?? []) {
+      if (!b.gameId) continue;
+      map.set(b.gameId, (map.get(b.gameId) ?? 0) + 1);
+    }
+    return map;
+  }, [lookups?.barcodes]);
 
   const entriesByGameId = useMemo(() => {
     const map = new Map<number, CachedGameEntry[]>();
@@ -267,6 +279,17 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
                             <Sparkles className="h-3.5 w-3.5" />
                           </button>
                         )}
+                        {appOptions.visibleCatalogSubTabs.barcodes &&
+                          (barcodeCountByGameId.get(g.id) ?? 0) > 0 && (
+                            <button
+                              type="button"
+                              title={t('catalogTabs.viewBarcodes')}
+                              onClick={() => setBarcodeDialogGameId(g.id)}
+                              className="rounded-lg border border-amber-500/40 bg-amber-500/15 p-1 text-amber-300 hover:bg-amber-500 hover:text-slate-950"
+                            >
+                              <Barcode className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                       </div>
                     </td>
                   </tr>
@@ -391,6 +414,12 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
           games={filteredGames}
           initialGameId={enrichGameId}
           onClose={() => setEnrichGameId(null)}
+        />
+      )}
+      {barcodeDialogGameId !== null && (
+        <GameBarcodesDialog
+          gameId={barcodeDialogGameId}
+          onClose={() => setBarcodeDialogGameId(null)}
         />
       )}
     </div>

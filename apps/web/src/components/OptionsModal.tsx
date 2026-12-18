@@ -312,6 +312,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     { key: 'companies', label: t('catalogTabs.companies') },
     { key: 'developers', label: t('catalogTabs.developers') },
     { key: 'genres', label: t('catalogTabs.genres') },
+    { key: 'barcodes', label: t('catalogTabs.barcodes') },
   ];
 
   return (
