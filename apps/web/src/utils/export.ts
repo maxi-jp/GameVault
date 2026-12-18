@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@videogames-db/shared';
 import type { LookupMaps } from '../context/AppDataContext.js';
 import type {
   CachedCatalogGame,
@@ -43,6 +44,7 @@ export function buildCollectionBackupPayload(params: {
   return {
     type: 'gamevault-collection',
     version: 1,
+    appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     collection: {
       games: gameEntries,
@@ -77,6 +79,7 @@ export function buildDatabaseBackupPayload(params: {
   return {
     type: 'gamevault-database',
     version: 1,
+    appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     games: catalogGames,
     platforms: lookups?.platforms ?? [],
@@ -114,6 +117,7 @@ export function buildAllDataBackupPayload(params: {
   return {
     type: 'gamevault-full-backup',
     version: 1,
+    appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     database: buildDatabaseBackupPayload({
       catalogGames: params.catalogGames,

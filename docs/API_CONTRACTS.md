@@ -58,15 +58,6 @@ Updates user preferences.
   }
   ```
 
-### `POST /api/v1/sync/restore-database`
-Restores/upserts the catalog database (`companies`, `developers`, `platforms`, `genres`, `stores`, `series`, `nfcTypes`, `nfcSeries`, `conditions`, `markets`, `games`) from a JSON backup exported via **Export database as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, ensures the authenticated/default user row exists, upserts records by `id`, and synchronizes PostgreSQL `serial` sequences so subsequent inserts do not collide. Returns `{ ok: true, counts }`.
-
-### `POST /api/v1/sync/restore-collection`
-Replaces the user's collection data from a JSON backup exported via **Export collection data as JSON** (`bodyLimit: 50 MiB`). Runs inside a transaction, clears existing user-scoped collection tables (`game_entries`, `platform_entries`, `controller_entries`, `accessory_entries`, `emulation_console_entries`, `nfc_figure_entries`, `steelbook_entries`, `guide_entries`, `artbook_entries`, `wanted_games`, `game_playlogs`, `hall_of_fame`), and re-inserts all rows (accepting both camelCase `emulationConsoles`/`nfcFigures` and kebab-case `'emulation-consoles'`/`'nfc-figures'` keys), then syncs `serial` sequences. Returns `{ restored: true, counts }`.
-
-### `POST /api/v1/sync/restore-all`
-Atomically restores both the catalog database and all user collection data from a unified JSON backup exported via **Export all data as JSON** (`type: 'gamevault-full-backup'`, `{ database, collectionData }`, `bodyLimit: 50 MiB`). Runs database restoration first and collection restoration second inside a single PostgreSQL transaction, syncing all `serial` sequences. Returns `{ restored: true, counts: { database, collection } }`.
-
 ---
 
 ## Catalog & Reference Lookups ([catalog.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/catalog.ts))
@@ -318,8 +309,14 @@ Atomically restores both the catalog database and all user collection data from 
 
 ---
 
-## Barcode Registry & IGDB Metadata ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts))
+## Covers, Uploads, Barcode Registry & IGDB Metadata ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts))
 
+- `GET /api/v1/covers/game/:gameId?u=<encodedUrl>`: Serves a cached `640×896` WebP cover from `apps/api/data/covers/game-<gameId>-<urlHash12>.webp` with `ETag` (`304 Not Modified`) and `Cache-Control: public, max-age=604800, immutable`. Downloads and converts via `sharp` on first miss, or `302`-redirects to `remoteUrl` if the remote host blocks server-side fetch.
+- `GET /api/v1/covers/item/:category/:id?u=<encodedUrl>`: Same URL-hashed `sharp` WebP disk cache (`item-<category>-<id>-<urlHash12>.webp`) for custom collection item images across all 9 categories.
+- `POST /api/v1/covers/upload`: Accepts `{ imageData: "data:image/...;base64,..." }` (`bodyLimit: 10 MiB`), converts to `640×896` WebP (`quality: 84`), writes content-addressed `uploaded-<sha256_16>.webp` to `apps/api/data/covers/`, and returns `{ url: "/api/v1/covers/uploaded/uploaded-<hash>.webp" }`.
+- `GET /api/v1/covers/uploaded/:filename`: Serves uploaded `uploaded-<hex16>.webp` files with `ETag` and `7-day immutable` caching.
+- `POST /api/v1/metadata/covers/resolve-batch`: Batch-resolves missing covers (`{ gameIds: number[] }`) across Libretro, Google/IMDb, Wikipedia ES/EN, and Steam, caching resolved WebP files to disk.
+- `POST /api/v1/metadata/covers/refresh-disk-cache`: Deletes cached `game-*` and `item-*` `.webp` files on disk (keeping database URLs and `uploaded-*` user photos intact) so covers re-download cleanly on next view.
 - `GET /api/v1/metadata/barcode/:code`: Checks `catalog_barcodes` for a known EAN/UPC barcode and returns the linked `game`, `platformId`, `marketId`, and the user's `ownedCopiesCount`.
 - `POST /api/v1/metadata/barcode`: Links or updates (upserts) an EAN/UPC barcode to `{ barcode, gameId, platformId, marketId, editionTitle }` in the shared global registry (offline `LINK_BARCODE` sync mutations likewise upsert on conflict).
 - `GET /api/v1/metadata/igdb/search?q=<title>`: Queries the Twitch/IGDB API v4 for cover art (`t_cover_big`), alternative/localized titles, and regional release dates mapped by IGDB region codes (`5 -> releaseDateJp`, `2 -> releaseDateUs`, `1/8 -> releaseDateEu`).

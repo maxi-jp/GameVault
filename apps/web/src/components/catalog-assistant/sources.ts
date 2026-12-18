@@ -1,4 +1,13 @@
 import type { CachedLookupBundle } from '../../db/offline-db.js';
+import {
+  fetchWikidataLabelsByQids,
+  matchWikipediaEntityByName,
+  matchWikipediaGenre,
+  matchWikipediaPlatforms,
+  parseWikipediaPageToMetadata,
+  scoreWikipediaTitle,
+  stripWikipediaArticleSuffix,
+} from '../../utils/wikipediaLookup.js';
 
 export type EnrichmentSourceId =
   | 'wikipedia-en'
@@ -56,325 +65,6 @@ export function setStoredRawgApiKey(key: string): void {
   }
 }
 
-function normalizeText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-const SEQUEL_TOKEN_RE = /^(?:\d+|ii|iii|iv|v|vi|vii|viii|ix|x|dx|hd)$/;
-
-function stripArticleSuffix(title: string): string {
-  return title.replace(/\s*\([^)]*\)\s*$/g, '').trim();
-}
-
-function scoreTitleMatch(queryTitle: string, candidateTitle: string): number {
-  const normQuery = normalizeText(queryTitle);
-  const normCand = normalizeText(stripArticleSuffix(candidateTitle));
-  if (!normQuery || !normCand) return 0;
-
-  let score = 0;
-  if (normCand === normQuery) score += 120;
-  else if (normCand.startsWith(normQuery)) score += 70;
-  else if (normCand.includes(normQuery)) score += 25;
-
-  const queryTokens = normQuery.split(' ');
-  const candTokens = new Set(normCand.split(' '));
-  for (const tok of queryTokens) {
-    if (candTokens.has(tok)) score += 15;
-  }
-
-  const querySequels = queryTokens.filter((t) => SEQUEL_TOKEN_RE.test(t));
-  const candSequels = Array.from(candTokens).filter((t) => SEQUEL_TOKEN_RE.test(t));
-  for (const seq of querySequels) {
-    score += candTokens.has(seq) ? 55 : -85;
-  }
-  if (querySequels.length === 0 && candSequels.length > 0) {
-    score -= 40;
-  }
-  if (/\(video game\)|\(videojuego\)/i.test(candidateTitle)) {
-    score += 15;
-  }
-  return score;
-}
-
-const MONTHS: Record<string, string> = {
-  january: '01', january_es: '01', enero: '01', jan: '01', ene: '01',
-  february: '02', febrero: '02', feb: '02',
-  march: '03', marzo: '03', mar: '03',
-  april: '04', abril: '04', apr: '04', abr: '04',
-  may: '05', mayo: '05',
-  june: '06', junio: '06', jun: '06',
-  july: '07', julio: '07', jul: '07',
-  august: '08', agosto: '08', aug: '08', ago: '08',
-  september: '09', septiembre: '09', setiembre: '09', sep: '09', sept: '09',
-  october: '10', octubre: '10', oct: '10',
-  november: '11', noviembre: '11', nov: '11',
-  december: '12', diciembre: '12', dec: '12', dic: '12',
-};
-
-function parseFlexibleDate(raw: string): string | null {
-  const s = raw.trim();
-  const iso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-
-  const dmy = s.match(/(\d{1,2})\s+(?:de\s+)?([a-zA-ZáéíóúÁÉÍÓÚ]+)\s+(?:de\s+)?(\d{4})/i);
-  if (dmy) {
-    const mon = MONTHS[dmy[2].toLowerCase()];
-    if (mon) return `${dmy[3]}-${mon}-${dmy[1].padStart(2, '0')}`;
-  }
-
-  const mdy = s.match(/([a-zA-Z]+)\s+(\d{1,2}),?\s+(\d{4})/);
-  if (mdy) {
-    const mon = MONTHS[mdy[1].toLowerCase()];
-    if (mon) return `${mdy[3]}-${mon}-${mdy[2].padStart(2, '0')}`;
-  }
-  return null;
-}
-
-function cleanWikiText(raw: string): string {
-  return raw
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
-    .replace(/<ref[^/]*\/>/gi, '')
-    .replace(/\{\{(?:nihongo|nihongo2|nihongo3|lang\|[^|]+)\|([^|}]+)[^}]*\}\}/gi, '$1')
-    .replace(/\{\{nowrap\|([^}]+)\}\}/gi, '$1')
-    .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1')
-    .replace(/<br\s*\/?>/gi, ', ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/''+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function splitWikiList(raw: string): string[] {
-  const unwrapped = raw
-    .replace(/\{\{(?:plainlist|ubl|unbulleted list|flatlist|hlist)\s*\|([\s\S]*?)\}\}/gi, '$1')
-    .replace(/^\s*\*\s*/gm, ', ');
-  return cleanWikiText(unwrapped)
-    .split(/[,;\n/|•]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 2);
-}
-
-function parseInfoboxFields(wikitext: string): Record<string, string> {
-  const startMatch = wikitext.match(/\{\{\s*(?:Infobox video game|Ficha de videojuego)/i);
-  if (!startMatch || startMatch.index === undefined) return {};
-
-  let depth = 0;
-  let endIdx = wikitext.length;
-  for (let i = startMatch.index; i < wikitext.length - 1; i++) {
-    if (wikitext[i] === '{' && wikitext[i + 1] === '{') {
-      depth++;
-      i++;
-    } else if (wikitext[i] === '}' && wikitext[i + 1] === '}') {
-      depth--;
-      i++;
-      if (depth <= 0) {
-        endIdx = i + 1;
-        break;
-      }
-    }
-  }
-
-  const block = wikitext.slice(startMatch.index, endIdx);
-  const fields: Record<string, string> = {};
-  let currentKey: string | null = null;
-  let currentVal: string[] = [];
-  let braceDepth = 0;
-
-  for (const line of block.split(/\r?\n/)) {
-    if (braceDepth <= 1) {
-      const m = line.match(/^\s*\|\s*([a-zA-Z0-9_ áéíóúñ]+?)\s*=\s*(.*)$/);
-      if (m) {
-        if (currentKey) fields[currentKey] = currentVal.join('\n').trim();
-        currentKey = m[1].trim().toLowerCase();
-        currentVal = [m[2]];
-        braceDepth += (m[2].match(/\{\{/g) ?? []).length - (m[2].match(/\}\}/g) ?? []).length;
-        continue;
-      }
-    }
-    if (currentKey) {
-      currentVal.push(line);
-      braceDepth += (line.match(/\{\{/g) ?? []).length - (line.match(/\}\}/g) ?? []).length;
-    }
-  }
-  if (currentKey) fields[currentKey] = currentVal.join('\n').trim();
-  return fields;
-}
-
-function extractRegionalDates(rawRelease: string): {
-  eu: string | null;
-  us: string | null;
-  jp: string | null;
-} {
-  const result = { eu: null as string | null, us: null as string | null, jp: null as string | null };
-  if (!rawRelease) return result;
-
-  const tplMatches = rawRelease.matchAll(
-    /\{\{\s*(?:vgrelease|video game release)\s*\|([^}]+)\}\}/gi
-  );
-  for (const m of tplMatches) {
-    const parts = m[1].split('|').map((p) => p.trim());
-    for (let i = 0; i < parts.length - 1; i += 2) {
-      const region = parts[i].toUpperCase();
-      const dateStr = parseFlexibleDate(parts[i + 1]);
-      if (!dateStr) continue;
-      if (/^(EU|PAL|EUR|WW|INT|ES)$/.test(region) && !result.eu) result.eu = dateStr;
-      else if (/^(NA|US|USA)$/.test(region) && !result.us) result.us = dateStr;
-      else if (/^(JP|JPN)$/.test(region) && !result.jp) result.jp = dateStr;
-    }
-  }
-
-  for (const line of rawRelease.split(/\r?\n|<br\s*\/?>/i)) {
-    const cleaned = cleanWikiText(line);
-    const dateStr = parseFlexibleDate(cleaned);
-    if (!dateStr) continue;
-    const upper = cleaned.toUpperCase();
-    if (/\b(EU|PAL|EUR|EUROPE|EUROPA|WW)\b/.test(upper) && !result.eu) result.eu = dateStr;
-    else if (/\b(NA|US|USA|NORTH AMERICA)\b/.test(upper) && !result.us) result.us = dateStr;
-    else if (/\b(JP|JPN|JAPAN|JAP[ÓO]N)\b/.test(upper) && !result.jp) result.jp = dateStr;
-  }
-
-  if (!result.eu && !result.us && !result.jp) {
-    const fallback = parseFlexibleDate(cleanWikiText(rawRelease));
-    if (fallback) {
-      result.eu = fallback;
-      result.us = fallback;
-    }
-  }
-  return result;
-}
-
-function extractJapaneseTitle(wikitext: string): string | null {
-  const m =
-    wikitext.match(/known in Japan as[^'"\n]*['"]([^'"\n]{2,80})['"]/i) ??
-    wikitext.match(/\{\{\s*nihongo\s*\|\s*([^|{}]+)\s*\|\s*([^|{}]+)/i);
-  if (!m) return null;
-  return cleanWikiText(m[2] ?? m[1]) || null;
-}
-
-function matchByName<T extends { id: number; name: string }>(
-  candidates: string[],
-  items: T[] | undefined
-): number | null {
-  if (!items || candidates.length === 0) return null;
-  for (const cand of candidates) {
-    const target = normalizeText(cand);
-    if (!target) continue;
-    const exact = items.find((item) => normalizeText(item.name) === target);
-    if (exact) return exact.id;
-  }
-  for (const cand of candidates) {
-    const target = normalizeText(cand);
-    if (target.length < 3) continue;
-    const partial = items.find((item) => {
-      const n = normalizeText(item.name);
-      return n.length >= 3 && (n.includes(target) || target.includes(n));
-    });
-    if (partial) return partial.id;
-  }
-  return null;
-}
-
-const PLATFORM_ALIASES: Record<string, string[]> = {
-  MULTI: ['multi', 'multiplataforma'],
-  NS: ['nintendo switch', 'switch'],
-  NS2: ['nintendo switch 2', 'switch 2'],
-  PS5: ['playstation 5', 'ps5'],
-  PS4: ['playstation 4', 'ps4'],
-  PS3: ['playstation 3', 'ps3'],
-  PS2: ['playstation 2', 'ps2'],
-  PSX: ['playstation', 'ps1', 'psx'],
-  PSP: ['playstation portable', 'psp'],
-  'PS VITA': ['playstation vita', 'ps vita', 'vita'],
-  XS: ['xbox series x', 'xbox series s', 'xbox series x/s', 'xbox series'],
-  XONE: ['xbox one'],
-  X360: ['xbox 360'],
-  XBOX: ['xbox'],
-  PC: ['microsoft windows', 'windows', 'pc', 'macos', 'linux'],
-  '3DS': ['nintendo 3ds', '3ds'],
-  NDS: ['nintendo ds', 'ds'],
-  WIIU: ['wii u'],
-  WII: ['wii'],
-  NGC: ['gamecube', 'nintendo gamecube'],
-  N64: ['nintendo 64', 'n64'],
-  SNES: ['super nintendo', 'super nes', 'snes', 'super famicom'],
-  NES: ['nintendo entertainment system', 'nes', 'famicom'],
-  GBA: ['game boy advance', 'gba'],
-  GBC: ['game boy color', 'gbc'],
-  GB: ['game boy'],
-};
-
-function matchPlatforms(
-  rawPlatforms: string[],
-  lookups: CachedLookupBundle | null
-): { id: number | null; label: string | null } {
-  const cleaned = rawPlatforms.map((s) => s.trim()).filter(Boolean);
-  if (cleaned.length === 0) return { id: null, label: null };
-  const label = cleaned.join(', ');
-  if (!lookups?.platforms) return { id: null, label };
-
-  const matchedIds = new Set<number>();
-  for (const raw of cleaned) {
-    const norm = normalizeText(raw);
-    if (!norm) continue;
-    let found = lookups.platforms.find(
-      (p) => normalizeText(p.name) === norm || normalizeText(p.abbreviation) === norm
-    );
-    if (!found) {
-      for (const [abbr, aliases] of Object.entries(PLATFORM_ALIASES)) {
-        if (aliases.some((a) => norm === a || norm.includes(a))) {
-          found = lookups.platforms.find((p) => p.abbreviation.toUpperCase() === abbr);
-          if (found) break;
-        }
-      }
-    }
-    if (found) matchedIds.add(found.id);
-  }
-
-  if (matchedIds.size > 1) {
-    const multi = lookups.platforms.find((p) => p.abbreviation.toUpperCase() === 'MULTI');
-    if (multi) return { id: multi.id, label };
-  }
-  const firstId = Array.from(matchedIds)[0] ?? null;
-  return { id: firstId, label };
-}
-
-function matchGenre(
-  rawGenres: string[],
-  lookups: CachedLookupBundle | null
-): { id: number | null; label: string | null } {
-  const cleaned = rawGenres.map((s) => s.trim()).filter(Boolean);
-  if (cleaned.length === 0) return { id: null, label: null };
-  const label = cleaned.join(', ');
-  if (!lookups?.genres) return { id: null, label };
-
-  for (const cand of cleaned) {
-    const target = normalizeText(cand);
-    const exact = lookups.genres.find(
-      (g) => normalizeText(g.nameEn) === target || normalizeText(g.nameEs) === target
-    );
-    if (exact) return { id: exact.id, label };
-  }
-  for (const cand of cleaned) {
-    const target = normalizeText(cand);
-    if (target.length < 3) continue;
-    const partial = lookups.genres.find((g) => {
-      const en = normalizeText(g.nameEn);
-      const es = normalizeText(g.nameEs);
-      return (en.length >= 3 && (en.includes(target) || target.includes(en))) ||
-        (es.length >= 3 && (es.includes(target) || target.includes(es)));
-    });
-    if (partial) return { id: partial.id, label };
-  }
-  return { id: null, label };
-}
-
 async function searchWikipediaLang(
   lang: 'en' | 'es',
   queryTitle: string,
@@ -388,7 +78,7 @@ async function searchWikipediaLang(
     const otherLang = lang === 'es' ? 'en' : 'es';
     const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
       `${cleanQuery} ${suffix}`
-    )}&gsrlimit=6&prop=revisions|pageprops|langlinks|pageimages&rvprop=content&rvslots=main&rvsection=0&ppprop=wikibase_item&lllang=${otherLang}&piprop=thumbnail&pilicense=any&pithumbsize=600&format=json&origin=*`;
+    )}&gsrlimit=8&prop=revisions|pageprops|langlinks|pageimages&rvprop=content&rvslots=main&rvsection=0&ppprop=wikibase_item&lllang=${otherLang}&piprop=thumbnail&pilicense=any&pithumbsize=600&format=json&origin=*`;
 
     const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
     if (!res.ok) return { candidates: [], error: `Wikipedia ${lang.toUpperCase()} HTTP ${res.status}` };
@@ -414,57 +104,59 @@ async function searchWikipediaLang(
       const wikiA = a.revisions?.[0]?.slots?.main?.['*'] ?? '';
       const wikiB = b.revisions?.[0]?.slots?.main?.['*'] ?? '';
       const scoreA =
-        (/\{\{\s*(?:Infobox video game|Ficha de videojuego)/i.test(wikiA) ? 100 : 0) +
-        scoreTitleMatch(cleanQuery, a.title) -
+        (/\{\{\s*(?:Infobox video game|Infobox VG|Ficha de videojuego)\b/i.test(wikiA) ? 100 : 0) +
+        scoreWikipediaTitle(cleanQuery, a.title) -
         (a.index ?? 99) * 2;
       const scoreB =
-        (/\{\{\s*(?:Infobox video game|Ficha de videojuego)/i.test(wikiB) ? 100 : 0) +
-        scoreTitleMatch(cleanQuery, b.title) -
+        (/\{\{\s*(?:Infobox video game|Infobox VG|Ficha de videojuego)\b/i.test(wikiB) ? 100 : 0) +
+        scoreWikipediaTitle(cleanQuery, b.title) -
         (b.index ?? 99) * 2;
       return scoreB - scoreA;
     });
 
-    const candidates: EnrichmentCandidate[] = pages.slice(0, 5).map((page) => {
+    const topPages = pages.slice(0, 5);
+    const qids = topPages
+      .map((p) => p.pageprops?.wikibase_item ?? '')
+      .filter(Boolean);
+    const wdLabelsByQid = await fetchWikidataLabelsByQids(qids);
+
+    const candidates: EnrichmentCandidate[] = topPages.map((page) => {
       const wikitext = page.revisions?.[0]?.slots?.main?.['*'] ?? '';
-      const fields = parseInfoboxFields(wikitext);
-      const rawTitle = fields.title ?? fields['título'] ?? fields.titulo;
-      const primaryTitle = rawTitle ? cleanWikiText(rawTitle) : stripArticleSuffix(page.title);
-      const otherTitle = page.langlinks?.[0]?.['*'] ? stripArticleSuffix(page.langlinks[0]['*']) : null;
+      const qid = page.pageprops?.wikibase_item;
+      const otherLangTitle = page.langlinks?.[0]?.['*']
+        ? stripWikipediaArticleSuffix(page.langlinks[0]['*'])
+        : null;
 
-      const platList = splitWikiList(fields.platforms ?? fields.platform ?? fields.plataforma ?? fields.plataformas ?? '');
-      const devList = splitWikiList(fields.developer ?? fields.desarrollador ?? fields.desarrolladora ?? '');
-      const pubList = splitWikiList(fields.publisher ?? fields.distribuidor ?? fields.distribuidora ?? '');
-      const genreList = splitWikiList(fields.genre ?? fields.genres ?? fields['género'] ?? fields.genero ?? '');
-      const seriesList = splitWikiList(fields.series ?? fields.serie ?? '');
-
-      const platMatch = matchPlatforms(platList, lookups);
-      const genreMatch = matchGenre(genreList, lookups);
-      const devId = matchByName(devList, lookups?.developers);
-      const compId = matchByName(pubList, lookups?.companies);
-      const seriesId = matchByName(seriesList, lookups?.series);
-      const dates = extractRegionalDates(fields.released ?? fields.lanzamiento ?? '');
+      const meta = parseWikipediaPageToMetadata({
+        lang,
+        pageTitle: page.title,
+        wikitext,
+        otherLangTitle,
+        wikidataLabels: qid ? wdLabelsByQid[qid] : undefined,
+        lookups,
+      });
 
       return {
         candidateKey: `${lang}:${page.pageid}`,
         candidateLabel: page.title,
         sourceUrl: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`,
-        titleEn: lang === 'en' ? primaryTitle : otherTitle,
-        titleEs: lang === 'es' ? primaryTitle : otherTitle,
-        titleJa: extractJapaneseTitle(wikitext),
+        titleEn: meta.titleEn,
+        titleEs: meta.titleEs,
+        titleJa: meta.titleJa,
         shortCode: null,
-        platformId: platMatch.id,
-        platformLabel: platMatch.label,
-        genreId: genreMatch.id,
-        genreLabel: genreMatch.label,
-        seriesId,
-        seriesLabel: seriesList.join(', ') || null,
-        developerId: devId,
-        developerLabel: devList.join(', ') || null,
-        companyId: compId,
-        companyLabel: pubList.join(', ') || null,
-        releaseDateEu: dates.eu,
-        releaseDateUs: dates.us,
-        releaseDateJp: dates.jp,
+        platformId: meta.platformId,
+        platformLabel: meta.platformLabel,
+        genreId: meta.genreId,
+        genreLabel: meta.genreLabel,
+        seriesId: meta.seriesId,
+        seriesLabel: meta.seriesLabel,
+        developerId: meta.developerId,
+        developerLabel: meta.developerLabel,
+        companyId: meta.companyId,
+        companyLabel: meta.companyLabel,
+        releaseDateEu: meta.releaseDateEu,
+        releaseDateUs: meta.releaseDateUs,
+        releaseDateJp: meta.releaseDateJp,
         coverUrl: page.thumbnail?.source ?? null,
       };
     });
@@ -514,7 +206,10 @@ export async function searchWikidata(
     };
 
     const refQids = new Set<string>();
-    const extractQids = (claims: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>> | undefined, prop: string) => {
+    const extractQids = (
+      claims: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>> | undefined,
+      prop: string
+    ) => {
       const out: string[] = [];
       for (const c of claims?.[prop] ?? []) {
         const val = c.mainsnak?.datavalue?.value as { id?: string } | undefined;
@@ -569,8 +264,8 @@ export async function searchWikidata(
       const firstDate = pubDates.sort()[0] ?? null;
       const imgFile = (claims?.P18?.[0]?.mainsnak?.datavalue?.value as string | undefined) ?? null;
 
-      const platMatch = matchPlatforms(platNames, lookups);
-      const genreMatch = matchGenre(genreNames, lookups);
+      const platMatch = matchWikipediaPlatforms(platNames, lookups?.platforms);
+      const genreMatch = matchWikipediaGenre(genreNames, lookups?.genres);
 
       return {
         candidateKey: `wd:${hit.id}`,
@@ -584,11 +279,11 @@ export async function searchWikidata(
         platformLabel: platMatch.label,
         genreId: genreMatch.id,
         genreLabel: genreMatch.label,
-        seriesId: matchByName(seriesNames, lookups?.series),
+        seriesId: matchWikipediaEntityByName(seriesNames, lookups?.series),
         seriesLabel: seriesNames.join(', ') || null,
-        developerId: matchByName(devNames, lookups?.developers),
+        developerId: matchWikipediaEntityByName(devNames, lookups?.developers),
         developerLabel: devNames.join(', ') || null,
-        companyId: matchByName(pubNames, lookups?.companies),
+        companyId: matchWikipediaEntityByName(pubNames, lookups?.companies),
         companyLabel: pubNames.join(', ') || null,
         releaseDateEu: firstDate,
         releaseDateUs: firstDate,
@@ -715,8 +410,8 @@ export async function searchRawg(
 
         const platNames = (item.platforms ?? []).map((p) => p.platform?.name ?? '').filter(Boolean);
         const genreNames = (item.genres ?? []).map((g) => g.name ?? '').filter(Boolean);
-        const platMatch = matchPlatforms(platNames, lookups);
-        const genreMatch = matchGenre(genreNames, lookups);
+        const platMatch = matchWikipediaPlatforms(platNames, lookups?.platforms);
+        const genreMatch = matchWikipediaGenre(genreNames, lookups?.genres);
 
         return {
           candidateKey: `rawg:${item.id}`,
@@ -732,9 +427,9 @@ export async function searchRawg(
           genreLabel: genreMatch.label,
           seriesId: null,
           seriesLabel: null,
-          developerId: matchByName(devNames, lookups?.developers),
+          developerId: matchWikipediaEntityByName(devNames, lookups?.developers),
           developerLabel: devNames.join(', ') || null,
-          companyId: matchByName(pubNames, lookups?.companies),
+          companyId: matchWikipediaEntityByName(pubNames, lookups?.companies),
           companyLabel: pubNames.join(', ') || null,
           releaseDateEu: item.released ?? null,
           releaseDateUs: item.released ?? null,

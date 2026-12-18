@@ -15,10 +15,26 @@ To ensure the app works reliably inside physical stores with poor or zero cellul
 3. `lookupBundles`: Caches a single `'current'` bundle containing all `platforms`, `genres`, `conditions`, `markets`, `stores`, `series`, `companies`, `developers`, `nfcFigureTypes`, `nfcFigureSeries`, `barcodes`, `playlogs`, `wantedGames`, `hallOfFame`, `otherCategories`, and `ancillaryCountsByGame` (counts of owned steelbooks, guides, artbooks, and NFC figures per game).
 4. `mutationQueue`: Stores pending offline writes (`CREATE_CATALOG_GAME`, `CREATE_GAME_ENTRY`, `UPDATE_GAME_ENTRY`, `UPDATE_GAME_OVERRIDE`, `LINK_BARCODE`, `UPSERT_PLAYLOG`, `DELETE_PLAYLOG`, `REORDER_PLAYLOGS`, `UPSERT_WANTED_GAME`, `DELETE_WANTED_GAME`, `UPSERT_COLLECTION_ITEM`, `DELETE_COLLECTION_ITEM`, `UPSERT_CATALOG_ENTITY`, `DELETE_CATALOG_GAME`, `DELETE_CATALOG_ENTITY`, `UPSERT_HALL_OF_FAME`, `DELETE_HALL_OF_FAME`, `REORDER_HALL_OF_FAME`) keyed by a unique `clientMutationId`.
 
-### Sync Lifecycle
-- On startup (and whenever the browser fires the `window.onLine` event or the user clicks the top-bar sync badge), `syncSnapshotFromServer(locale)` first flushes any pending entries in `mutationQueue` via `POST /api/v1/sync/push`, then downloads a fresh snapshot from `GET /api/v1/sync/snapshot` and populates IndexedDB inside a single atomic read-write transaction.
-- When the user adds a new game purchase while offline, `queueOrExecuteMutation()` immediately inserts an optimistic entry with a negative temporary ID into `offlineDb.gameEntries` so subsequent in-store searches immediately show the newly bought game as **Owned**.
-- **Important React State Contract**: [AppDataContext.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/context/AppDataContext.tsx) caches `catalogGames`, `gameEntries`, `lookups`, and `pendingMutationsCount` in React `useState` (not `useLiveQuery`). Any component or modal that writes directly to `offlineDb` or calls `queueOrExecuteMutation(...)` **must** call `await loadFromIndexedDb()` from `useAppData()` afterwards so the UI and pending-sync counter reflect the changes immediately.
+### End-to-End Offline Sync Lifecycle ([offline-db.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/db/offline-db.ts), [sync.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/sync.ts))
+
+1. **Optimistic Local Write + Temporary Negative IDs**:
+   - Every offline-capable mutation goes through `queueOrExecuteMutation(action, payload)` in `offline-db.ts`.
+   - New records created client-side receive a negative temporary integer ID (`-Math.floor(Math.random() * 1_000_000)`), which is written optimistically to IndexedDB (`catalogGames`, `gameEntries`, or `lookupBundles`) and attached to `payload.tempId` (and returned as `tempId` so chained mutations in the same session—e.g., creating a catalog game, adding an owned copy, and linking a Wanted item or Hall of Fame entry—can reference that negative ID immediately).
+   - **Mandatory React Refresh**: Because `AppDataContext.tsx` stores `catalogGames`, `gameEntries`, `lookups`, and `pendingMutationsCount` in React `useState` (not `useLiveQuery`), callers **must** `await loadFromIndexedDb()` immediately after any `offlineDb` write or `queueOrExecuteMutation(...)` call so the UI and pending-sync badge update synchronously.
+2. **Single-Flight Push (`flushOfflineMutationQueue`)**:
+   - Mutations are persisted in `offlineDb.mutationQueue` with a unique `clientMutationId` (`${Date.now()}-${random}`).
+   - `flushOfflineMutationQueue()` guards execution with a module-level `flushInFlight` promise mutex (`if (flushInFlight) return flushInFlight;`) so `window.onLine` events, manual sync button clicks, and immediate online flushes inside `queueOrExecuteMutation()` never send duplicate concurrent `/api/v1/sync/push` requests.
+   - **Selective Queue Deletion**: `POST /api/v1/sync/push` returns `{ processedCount, appliedIds }`, and the client deletes **only** `offlineDb.mutationQueue.bulkDelete(result.appliedIds)` — never `mutationQueue.clear()` — so any new mutation queued while the HTTP request was in flight is preserved.
+3. **Sequential Server Application & Temp-ID Remapping (`POST /api/v1/sync/push`)**:
+   - The server iterates `mutations` **sequentially in array order**.
+   - Before executing a mutation, it inserts `{ clientMutationId, userId, action }` into `processed_mutations` (`onConflictDoNothing().returning()`). If nothing is returned, the mutation was already applied in an earlier retry and is skipped (`appliedIds.push(...)`).
+   - Whenever a `CREATE_*` or `UPSERT_*` mutation with a negative `tempId`/`id` inserts a row into PostgreSQL, the generated `serial` ID is recorded in a request-scoped map (`tempGameIdMap`, `tempEntryIdMap`, `tempEntityIdMap`, `tempPlaylogIdMap`, `tempWantedIdMap`, `tempHofIdMap`, `tempCollectionItemIdMap`).
+   - Every subsequent mutation in the batch resolves all foreign keys and target IDs through `resolveGameId`, `resolveEntryId`, `resolveEntityId`, etc., and validates the DB payload with `assertNoNegativeIds(action, row)` before writing to PostgreSQL.
+4. **Strict Push-Before-Pull & `ETag` Snapshot Replacement (`syncSnapshotFromServer`)**:
+   - `syncSnapshotFromServer(locale)` **always** awaits `flushOfflineMutationQueue()` **first**, *before* calling `GET /api/v1/sync/snapshot?locale=${locale}`. Pulling a snapshot while unpushed mutations exist in `mutationQueue` would overwrite optimistic IndexedDB rows during `clear()` + `bulkPut()`.
+   - `server.ts` hooks Fastify's `onResponse` to call `bumpDataVersion()` after any successful (`2xx`) non-`GET`/`HEAD`/`OPTIONS` request (including `/api/v1/sync/push`).
+   - The client sends `If-None-Match` with the last stored `ETag` (`localStorage['gamevault_snapshot_etag_' + locale]`). If nothing changed on the server, the API returns `304 Not Modified` in `<2ms` and IndexedDB is untouched.
+   - When data changed (e.g., right after `/sync/push` minted real PostgreSQL `serial` IDs), the API returns `200 OK` with the new `ETag` and full snapshot, and `offline-db.ts` replaces `catalogGames`, `gameEntries`, and `lookupBundles` inside a single atomic Dexie `'rw'` transaction (`offlineDb.transaction('rw', ...)`), cleanly swapping all negative temporary IDs for their permanent PostgreSQL IDs.
 
 ---
 
@@ -105,3 +121,41 @@ Maps condition IDs `1..7` along a semantic green-to-red health scale:
 - `5` (*Regular* / *Fair*): Warm orange (`#7C2D12` / `#F97316`)
 - `6` (*Mal* / *Poor*): Red (`#7F1D1D` / `#EF4444`)
 - `7` (*Muy mal* / *Very Poor*): Dark crimson (`#450A0A` / `#DC2626`)
+
+---
+
+## 5. Image Caching, Upload & Offline Fallback Pipeline
+
+Files:
+- [apps/api/src/routes/metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts) — Server-side `sharp` WebP disk cache, `ETag` / `immutable` HTTP caching, `302` hotlink fallback, and content-addressed photo upload endpoints.
+- [apps/web/src/components/GameCoverThumbnail.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/components/GameCoverThumbnail.tsx) — Unified thumbnail component with proxy URL resolution, two-stage `onError` fallback, and hardware-styled initials placeholder.
+- [apps/web/src/components/forms/CollectionEntryFormModal.tsx](file:///c:/Users/mmira/Dev/videogames_db/apps/web/src/components/forms/CollectionEntryFormModal.tsx) — Client-side `<canvas>` WebP pre-scaling before upload.
+
+### 1. URL-Hashed Proxy Endpoints & Cache Busting
+- Database rows (`games.cover_url`, `user_game_overrides.cover_url`, and collection `*.image_url`) store either an external HTTPS URL or a local uploaded path (`/api/v1/covers/uploaded/uploaded-<hash>.webp`).
+- Instead of rendering external URLs directly in `<img src="...">`, `GameCoverThumbnail.tsx` rewrites positive-ID items to:
+  - Catalog games: `/api/v1/covers/game/${gameId}?u=${encodeURIComponent(coverUrl)}`
+  - Collection items: `/api/v1/covers/item/${category}/${itemId}?u=${encodeURIComponent(imageUrl)}`
+  - Paths already starting with `/api/` or `data:` (or records with negative temporary offline IDs where `itemId <= 0`) bypass the proxy and use the URL directly.
+- **Why `?u=<encodedUrl>` + URL hash is critical**: On disk (`apps/api/data/covers/`), cached files are named `game-${id}-${sha256(remoteUrl).slice(0, 12)}.webp` (or `item-${cat}-${id}-${urlHash}.webp`) with matching `ETag: "cover-${id}-${urlHash}"`.
+  - Because the URL hash is part of both the request query string (`?u=`) and the `ETag`, the server safely sends `Cache-Control: public, max-age=604800, immutable` (7 days).
+  - Once viewed online, thumbnails load instantaneously from the browser's HTTP disk cache with **zero network round-trips** (even when completely offline in a store).
+  - Whenever the user edits a game's cover URL, `?u=` changes immediately, bypassing the immutable browser cache entry and caching a new `.webp` file without ever serving a stale image.
+
+### 2. Server-Side `sharp` Normalization & Anti-Hotlink Redirect
+- On a cache miss in `/api/v1/covers/game/:gameId` or `/api/v1/covers/item/:category/:id`:
+  1. The server downloads the remote image (up to `5 MB` max stream, browser-like `User-Agent`).
+  2. `sharp` resizes and compresses the image (`fit: 'inside'`, `withoutEnlargement: true`, max `640×896` px, WebP `quality: 84`) and writes it atomically to `apps/api/data/covers/`.
+  3. Subsequent requests hit `fs.existsSync(hashedPath)` (or return `304 Not Modified` on `If-None-Match`).
+  4. **Anti-hotlink fallback**: If the remote CDN blocks Node.js `fetch` (e.g., Cloudflare TLS fingerprinting or strict Referer rules), the API responds with `reply.redirect(remoteUrl)` (`302`) so the user's browser can still fetch the image directly.
+
+### 3. Client-Side 3-Stage Fallback State Machine (`GameCoverThumbnail.tsx`)
+- `GameCoverThumbnail` maintains two local booleans—`useDirectFallback` and `imgFailed`—and **resets both inside `useEffect(() => { ... }, [coverUrl])`** so editing a URL immediately retries rendering:
+  1. **Stage 1 (Proxy WebP)**: Attempts `/api/v1/covers/...?u=...`.
+  2. **Stage 2 (Direct URL Fallback)**: If Stage 1 fires `onError` (e.g., the device is offline and that specific image wasn't in browser HTTP cache yet, or the local API is unreachable while testing), `onError` sets `setUseDirectFallback(true)` so `<img>` retries directly against the raw `coverUrl`.
+  3. **Stage 3 (Platform Initials Badge)**: If Stage 2 also fails (or `coverUrl` is empty), `setImgFailed(true)` renders a deterministic cover placeholder styled with the platform's official hardware colors (`getPlatformBadgeStyle(platformAbbreviation)`) and 2-letter title initials.
+
+### 4. Camera & Local Photo Uploads
+- Mobile camera photos (`4–12 MB` JPEG/HEIC) are **pre-scaled in the browser** before upload: `FileReader` loads the file into an `HTMLImageElement`, draws it onto a `<canvas>` capped at `1200 px` max dimension, and encodes `canvas.toDataURL('image/webp', 0.88)` (typically `<150 KB`).
+- The client sends `{ imageData: dataUrl }` to `POST /api/v1/covers/upload` (`bodyLimit: 10 MiB`), which validates the base64 data URL, runs `sharp` (`640×896` WebP `quality: 84`), hashes the optimized WebP buffer (`sha256.slice(0, 16)`), writes content-addressed `uploaded-${hash}.webp` to `apps/api/data/covers/`, and returns `{ url: "/api/v1/covers/uploaded/uploaded-<hash>.webp" }`.
+- `GET /api/v1/covers/uploaded/:filename` serves those files with `ETag` + `Cache-Control: public, max-age=604800, immutable`, and **Options → Refresh disk cache** (`POST /api/v1/metadata/covers/refresh-disk-cache`) only deletes re-fetchable `game-*` / `item-*` cache files while strictly preserving `uploaded-*` user photos.

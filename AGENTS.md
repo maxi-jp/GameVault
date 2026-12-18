@@ -15,7 +15,8 @@ Monorepo (`npm` workspaces) for a bilingual (`ES`/`EN`), offline-first video gam
 - **Mandatory refresh after local writes**: Any component/modal that writes to `offlineDb` or calls `queueOrExecuteMutation(...)` **must** call `await loadFromIndexedDb()` (from `useAppData()`) immediately afterwards. Otherwise changes sit in IndexedDB invisibly until another action triggers `loadFromIndexedDb()`.
 - **Modal effect dependencies**: Modals that navigate across `catalogGames` (like `CatalogEnrichmentModal.tsx`) must scope state resets to `currentGame?.id`, not the `currentGame` object reference, so saving and refreshing `catalogGames` does not wipe auxiliary UI state.
 
-### 2. Offline Sync & Temporary Negative IDs (`apps/api/src/routes/sync.ts`)
+### 2. Offline Sync & Temporary Negative IDs (`apps/web/src/db/offline-db.ts`, `apps/api/src/routes/sync.ts`)
+- **Push-before-Pull & Single-Flight Mutex**: `syncSnapshotFromServer()` **must** `await flushOfflineMutationQueue()` *before* `GET /api/v1/sync/snapshot` (pulling first would `clear()` + `bulkPut()` and wipe unpushed optimistic rows). `flushOfflineMutationQueue()` shares a module-level `flushInFlight` promise so `window.onLine`, manual sync, and `queueOrExecuteMutation()` never race, and deletes **only** `mutationQueue.bulkDelete(result.appliedIds)` (never `clear()`), followed by a snapshot pull to replace temporary IDs with real DB IDs.
 - Offline creations in `apps/web/src/db/offline-db.ts` assign negative temporary IDs (`-Math.floor(Math.random() * 1_000_000)`).
 - `POST /api/v1/sync/push` processes mutations sequentially and maps temporary IDs to real PostgreSQL `serial` IDs using scoped maps (`tempGameIdMap`, `tempEntryIdMap`, `tempHofIdMap`, `tempPlaylogIdMap`, `tempWantedIdMap`, `tempCollectionItemIdMap`, `tempEntityIdMap`).
 - **Never write raw `*Id` fields in `sync.ts`**: Every foreign key and mutable record ID in every `sync/push` handler must go through `resolveGameId`, `resolveEntryId`, `resolveHofId`, `resolvePlaylogId`, `resolveWantedId`, `resolveCollectionItemId`, or `resolveEntityId`, and pass through `assertNoNegativeIds(action, record)` before DB writes.
@@ -41,6 +42,17 @@ Monorepo (`npm` workspaces) for a bilingual (`ES`/`EN`), offline-first video gam
 - **i18n namespaces** (`apps/web/src/i18n/index.ts`): Title inputs (`titleEs`, `titleEn`, `titleJa`) and modal actions (`save`, `cancel`) live under `forms.*`; entity attributes (`shortCode`, `platform`, `genre`, `series`, `publisher`, `developer`, `releaseDateEu/Us/Jp`, `coverUrl`, `findCoverBtn`, `familyShared`) live under `fields.*`. Always verify keys in `index.ts` (both `es` and `en`).
 - **Locale-aware ordering**: In `ES`, Spanish title & EU release date appear first; in `EN`, English title & US release date appear first.
 - **Independent tools**: Keep `apps/web/src/components/catalog-assistant/` decoupled from `CatalogGameFormModal.tsx` and `apps/api` (client-side Wikipedia EN/ES, Wikidata, RAWG + read-only existing IGDB endpoint).
+
+### 6. Image Caching, Uploads & Offline Fallback (`apps/api/src/routes/metadata.ts`, `apps/web/src/components/GameCoverThumbnail.tsx`)
+- **URL-hashed WebP proxy**: `GameCoverThumbnail.tsx` routes external URLs through `/api/v1/covers/game/:gameId?u=<encodedUrl>` or `/api/v1/covers/item/:category/:id?u=<encodedUrl>` (passing `/api/...` and `data:` URLs straight through). Disk files (`apps/api/data/covers/`) and `ETag`s are keyed by `<id>-<sha256(url)_12>.webp`, enabling `Cache-Control: public, max-age=604800, immutable` (instant offline browser cache) while immediately busting cache whenever a record's URL changes.
+- **Server `sharp` + 3-stage fallback**: The API downloads up to 5 MB, converts to max `640×896` WebP (`quality: 84`), and `302`-redirects to `remoteUrl` if hotlink-blocked. Client `onError` falls back once from proxy URL → direct `coverUrl` → styled platform/initials badge (resetting in `useEffect([coverUrl])`).
+- **Camera/file uploads**: Client pre-scales photos on a `<canvas>` (`image/webp`, `0.88`) before posting base64 JSON to `POST /api/v1/covers/upload`, which saves content-addressed `uploaded-<sha256_16>.webp` and returns `/api/v1/covers/uploaded/<filename>`.
+
+## Deep-Dive Architecture Docs
+
+- `docs/FRONTEND_AND_OFFLINE_PWA.md`: Full end-to-end offline sync lifecycle, image caching/upload pipeline, React state contract, tabs, and badge palettes.
+- `docs/API_CONTRACTS.md`: Complete REST API contracts (`/sync`, `/covers`, `/metadata`, `/catalog`, `/collection`, `/wanted`).
+- `docs/DATABASE_AND_MIGRATION.md`: 25-table PGlite/PostgreSQL schema, Access sync pipelines, and JSON / Google Drive backup & restore.
 
 ## Verification Commands
 

@@ -67,7 +67,7 @@ export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
   onSuccess,
 }) => {
   const { t, i18n } = useTranslation();
-  const { appOptions } = useAppData();
+  const { appOptions, setLightboxCover } = useAppData();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const collator = useMemo(() => new Intl.Collator(locale, { sensitivity: 'base' }), [locale]);
 
@@ -668,6 +668,7 @@ export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
                 }
                 size="md"
                 directUrl={true}
+                onClickZoom={(url, imgTitle) => setLightboxCover({ url, title: imgTitle })}
               />
               <div className="flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

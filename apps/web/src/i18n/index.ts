@@ -360,6 +360,7 @@ export const resources = {
         exportCsv: 'Exportar copia CSV',
         exportCustomCsv: 'CSV personalizado (Juegos)',
         resetDefaults: 'Restablecer opciones',
+        appVersion: 'GameVault · v{{version}}',
         close: 'Cerrar',
       },
       catalogAssistant: {
@@ -739,6 +740,7 @@ export const resources = {
         exportCsv: 'Export CSV Backup',
         exportCustomCsv: 'Custom CSV (Games)',
         resetDefaults: 'Reset to defaults',
+        appVersion: 'GameVault · v{{version}}',
         close: 'Close',
       },
       catalogAssistant: {

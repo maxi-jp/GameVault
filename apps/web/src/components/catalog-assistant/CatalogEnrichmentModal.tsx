@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
@@ -92,6 +92,72 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
   const [searchingCovers, setSearchingCovers] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [previewCover, setPreviewCover] = useState<{ url: string; title: string } | null>(null);
+
+  // Mobile hardware/browser Back button handling (closes cover preview first, then this modal, without leaving #/db)
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const modalPushedRef = useRef(false);
+  const previewPushedRef = useRef(false);
+  const ignoreNextPopRef = useRef(0);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (!modalPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state ?? {}), __catalogAssistantModal: true },
+        ''
+      );
+      modalPushedRef.current = true;
+    }
+
+    const onPopState = () => {
+      if (ignoreNextPopRef.current > 0) {
+        ignoreNextPopRef.current -= 1;
+        return;
+      }
+      if (previewPushedRef.current) {
+        previewPushedRef.current = false;
+        setPreviewCover(null);
+        return;
+      }
+      if (modalPushedRef.current) {
+        modalPushedRef.current = false;
+        onCloseRef.current();
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('popstate', onPopState);
+      const stepsBack =
+        (previewPushedRef.current ? 1 : 0) + (modalPushedRef.current ? 1 : 0);
+      previewPushedRef.current = false;
+      modalPushedRef.current = false;
+      if (stepsBack > 0) {
+        window.history.go(-stepsBack);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (previewCover) {
+      if (!previewPushedRef.current) {
+        window.history.pushState(
+          { ...(window.history.state ?? {}), __catalogAssistantPreview: true },
+          ''
+        );
+        previewPushedRef.current = true;
+      }
+    } else if (previewPushedRef.current) {
+      previewPushedRef.current = false;
+      ignoreNextPopRef.current += 1;
+      window.history.back();
+    }
+  }, [previewCover]);
 
   const fetched = candidates[selectedCandidateIdx] ?? null;
 
@@ -149,6 +215,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     setSelectedCandidateIdx(0);
     setCoverCandidates([]);
     setStatusMessage(null);
+    setPreviewCover(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentGame?.id]);
 
@@ -186,18 +253,60 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
     if (!q) return;
     setSearchingCovers(true);
     try {
-      const res = await fetch(
-        `/api/v1/covers/search?q=${encodeURIComponent(q)}&platform=${encodeURIComponent(
-          lookups?.platforms.find((p) => p.id === Number(platformId))?.abbreviation ?? ''
-        )}`,
-        { signal: AbortSignal.timeout(7000) }
-      );
-      if (res.ok) {
-        const data = (await res.json()) as {
-          results?: Array<{ source: string; label: string; url: string }>;
-        };
-        setCoverCandidates(data.results ?? []);
+      const platAbbr =
+        lookups?.platforms.find((p) => p.id === Number(platformId))?.abbreviation ?? '';
+      let found: Array<{ source: string; label: string; url: string }> = [];
+      try {
+        const res = await fetch(
+          `/api/v1/metadata/covers/search?q=${encodeURIComponent(q)}&platform=${encodeURIComponent(
+            platAbbr
+          )}`,
+          { signal: AbortSignal.timeout(7000) }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{ source: string; label: string; url: string }>;
+            results?: Array<{ source: string; label: string; url: string }>;
+          };
+          found = data.candidates ?? data.results ?? [];
+        }
+      } catch {
+        // API unreachable — fall back to direct Wikipedia thumbnail search
       }
+      if (found.length === 0) {
+        const wikiLists = await Promise.all(
+          (['en', 'es'] as const).map(async (lang) => {
+            try {
+              const suffix = lang === 'es' ? 'videojuego' : 'video game';
+              const api = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+                `${q} ${suffix}`
+              )}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pilicense=any&pithumbsize=800&format=json&origin=*`;
+              const r = await fetch(api, { signal: AbortSignal.timeout(4500) });
+              if (!r.ok) return [];
+              const d = (await r.json()) as {
+                query?: {
+                  pages?: Record<
+                    string,
+                    { title: string; index?: number; thumbnail?: { source?: string } }
+                  >;
+                };
+              };
+              return Object.values(d.query?.pages ?? {})
+                .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
+                .filter((p) => Boolean(p.thumbnail?.source))
+                .map((p) => ({
+                  source: `wikipedia-${lang}`,
+                  label: `Wikipedia ${lang.toUpperCase()} (${p.title})`,
+                  url: p.thumbnail!.source!,
+                }));
+            } catch {
+              return [];
+            }
+          })
+        );
+        found = wikiLists.flat();
+      }
+      setCoverCandidates(found);
     } catch {
       setCoverCandidates([]);
     } finally {
@@ -747,6 +856,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
                 }
                 size="md"
                 directUrl={true}
+                onClickZoom={(url, imgTitle) => setPreviewCover({ url, title: imgTitle })}
               />
               <div className="flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -755,14 +865,38 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
                   </label>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {fetched?.coverUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setCoverUrl(fetched.coverUrl!)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-600 hover:text-white"
-                      >
-                        <ArrowLeft className="h-3 w-3" />
-                        {t('catalogAssistant.useSourceCover')}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewCover({
+                              url: fetched.coverUrl!,
+                              title:
+                                fetched.titleEn ||
+                                fetched.titleEs ||
+                                fetched.candidateLabel ||
+                                title ||
+                                'Cover',
+                            })
+                          }
+                          title={fetched.candidateLabel}
+                          className="overflow-hidden rounded-md border border-indigo-500/40 bg-slate-900 transition hover:scale-105 hover:border-indigo-400"
+                        >
+                          <img
+                            src={fetched.coverUrl}
+                            alt={fetched.candidateLabel}
+                            className="h-7 w-5 object-cover"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCoverUrl(fetched.coverUrl!)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-600 hover:text-white"
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                          {t('catalogAssistant.useSourceCover')}
+                        </button>
+                      </>
                     )}
                     {(title || titleEn || titleEs).trim() && (
                       <a
@@ -850,6 +984,34 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
           </div>
         </div>
       </div>
+
+      {previewCover && (
+        <div
+          onClick={() => setPreviewCover(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-md overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-4 pb-3">
+              <h4 className="truncate text-sm font-bold text-white">{previewCover.title}</h4>
+              <button
+                type="button"
+                onClick={() => setPreviewCover(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <img
+              src={previewCover.url}
+              alt={previewCover.title}
+              className="mx-auto max-h-[75vh] w-auto rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

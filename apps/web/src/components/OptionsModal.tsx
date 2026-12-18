@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud } from 'lucide-react';
 import {
+  APP_VERSION,
   COLLECTION_CATEGORIES,
   OWNERSHIP_TYPES,
   type OwnershipType,
@@ -906,7 +907,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
           </section>
         </div>
 
-        <div className="flex shrink-0 justify-end border-t border-slate-800 px-5 py-3">
+        <div className="flex shrink-0 items-center justify-between border-t border-slate-800 px-5 py-3">
+          <span className="font-mono text-xs text-slate-500">
+            {t('options.appVersion', { version: APP_VERSION })}
+          </span>
           <button
             type="button"
             onClick={onClose}
