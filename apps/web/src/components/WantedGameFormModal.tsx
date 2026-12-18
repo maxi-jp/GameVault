@@ -94,6 +94,11 @@ export const WantedGameFormModal: React.FC<WantedGameFormModalProps> = ({
           (g.shortCode?.toLowerCase().includes(q) ?? false)
         );
       })
+      .sort((a, b) => {
+        const titleA = a.localizedTitles?.[locale] ?? a.title;
+        const titleB = b.localizedTitles?.[locale] ?? b.title;
+        return titleA.localeCompare(titleB, locale, { sensitivity: 'base' });
+      })
       .slice(0, 12);
   }, [catalogGames, catalogSearch, locale]);
 
