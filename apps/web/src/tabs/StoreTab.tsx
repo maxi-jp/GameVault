@@ -13,8 +13,14 @@ import {
   Play,
   Check,
   Star,
+  Bookmark,
 } from 'lucide-react';
-import type { CachedGameEntry, CachedGamePlaylog, CachedHallOfFameItem } from '../db/offline-db.js';
+import type {
+  CachedGameEntry,
+  CachedGamePlaylog,
+  CachedHallOfFameItem,
+  CachedWantedGame,
+} from '../db/offline-db.js';
 import {
   useAppData,
   matchesOwnershipFilter,
@@ -223,6 +229,19 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         nfcFigures: 0,
       };
 
+      const activeWanted = (lookups?.wantedGames ?? []).filter(
+        (w) => w.gameId === game.id && !w.purchasedGameEntryId
+      );
+      const wantedMatch: CachedWantedGame | null =
+        (targetPlat
+          ? activeWanted.find((w) => w.platformId === targetPlat) ??
+            activeWanted.find((w) => w.platformId == null) ??
+            activeWanted[0]
+          : activeWanted[0]) ?? null;
+      const wantedPlatform = wantedMatch?.platformId
+        ? platMap.get(wantedMatch.platformId) ?? null
+        : null;
+
       return {
         game,
         displayTitle: game.localizedTitles?.[locale] ?? game.title,
@@ -230,6 +249,8 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         seriesName: game.seriesId ? seriesMap.get(game.seriesId)?.name : null,
         status,
         ancillary,
+        wantedMatch,
+        wantedPlatform,
         copies: visibleCopies.map((c) => ({
           ...c,
           platform: c.platformId ? platMap.get(c.platformId) : null,
@@ -432,7 +453,11 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
           return (
             <div
               key={item.game.id}
-              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/75 p-4 transition hover:border-slate-700"
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-slate-900/75 p-4 transition ${
+                item.wantedMatch
+                  ? 'border-amber-400/70 ring-1 ring-amber-400/25 hover:border-amber-300'
+                  : 'border-slate-800/90 hover:border-slate-700'
+              }`}
             >
               {cardBgUrl && (
                 <>
@@ -521,6 +546,28 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                     </div>
                   </div>
                 </div>
+
+                {/* Wanted Alert Banner */}
+                {item.wantedMatch && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-200">
+                      <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <span>{t('storeMode.wantedAlert')}</span>
+                      {item.wantedPlatform && (
+                        <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] text-amber-100">
+                          {item.wantedPlatform.abbreviation}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono font-semibold text-amber-100">
+                      {item.wantedMatch.maxPrice !== null && item.wantedMatch.maxPrice !== undefined
+                        ? t('storeMode.wantedMaxPrice', {
+                            price: formatPrice(item.wantedMatch.maxPrice),
+                          })
+                        : t('storeMode.wantedNoBudget')}
+                    </span>
+                  </div>
+                )}
 
                 {/* Owned copies list */}
                 {item.copies.length > 0 && (

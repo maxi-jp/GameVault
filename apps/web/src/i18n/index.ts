@@ -55,6 +55,9 @@ export const resources = {
         copiesOwned: '{{count}} copia(s) registrada(s)',
         ancillary: 'Extras en colección:',
         releaseDates: 'Lanzamiento — JP: {{jp}} | USA: {{us}} | UE: {{eu}}',
+        wantedAlert: 'BUSCADO',
+        wantedMaxPrice: 'Tope: {{price}}',
+        wantedNoBudget: 'Sin tope',
       },
       categories: {
         games: 'Videojuegos',
@@ -435,6 +438,9 @@ export const resources = {
         copiesOwned: '{{count}} registered copy/copies',
         ancillary: 'Owned extras:',
         releaseDates: 'Release — JP: {{jp}} | USA: {{us}} | EU: {{eu}}',
+        wantedAlert: 'WANTED',
+        wantedMaxPrice: 'Max: {{price}}',
+        wantedNoBudget: 'No max',
       },
       categories: {
         games: 'Video Games',

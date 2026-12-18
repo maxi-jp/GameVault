@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useTranslation } from 'react-i18next';
-import { Camera, X, Barcode, CheckCircle2, AlertTriangle, Plus, RotateCcw, Edit3 } from 'lucide-react';
+import { Camera, X, Barcode, CheckCircle2, AlertTriangle, Plus, RotateCcw, Edit3, Bookmark } from 'lucide-react';
 import {
   offlineDb,
   queueOrExecuteMutation,
@@ -49,7 +49,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   gameEntries,
 }) => {
   const { t, i18n } = useTranslation();
-  const { loadFromIndexedDb } = useAppData();
+  const { loadFromIndexedDb, formatPrice } = useAppData();
   const locale: 'es' | 'en' = i18n.language === 'en' ? 'en' : 'es';
 
   const [manualCode, setManualCode] = useState('');
@@ -292,6 +292,19 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     else if (ownedOther) statusKey = 'OWNED_OTHER_PLATFORM';
     else if (familyOnly) statusKey = 'FAMILY_ONLY';
 
+    const activeWanted = (lookups?.wantedGames ?? []).filter(
+      (w) => w.gameId === game.id && !w.purchasedGameEntryId
+    );
+    const wantedMatch =
+      (resolvedMatch.platformId
+        ? activeWanted.find((w) => w.platformId === resolvedMatch.platformId) ??
+          activeWanted.find((w) => w.platformId == null) ??
+          activeWanted[0]
+        : activeWanted[0]) ?? null;
+    const wantedPlatform = wantedMatch?.platformId
+      ? lookups?.platforms.find((p) => p.id === wantedMatch.platformId) ?? null
+      : null;
+
     return {
       game,
       displayTitle: game.localizedTitles?.[locale] ?? game.title,
@@ -299,6 +312,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       market,
       copiesCount: allCopies.length,
       statusKey,
+      wantedMatch,
+      wantedPlatform,
     };
   }, [resolvedMatch, catalogGames, lookups, gameEntries, locale]);
 
@@ -386,7 +401,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
           {/* MATCHED GAME RESULT CARD */}
           {scannedCode && matchedDetails && (
-            <div className="rounded-xl border border-emerald-500/30 bg-slate-950/80 p-4 space-y-3">
+            <div
+              className={`rounded-xl border bg-slate-950/80 p-4 space-y-3 ${
+                matchedDetails.wantedMatch
+                  ? 'border-amber-400/70 ring-1 ring-amber-400/25'
+                  : 'border-emerald-500/30'
+              }`}
+            >
               <div className="flex items-start gap-3">
                 <GameCoverThumbnail
                   gameId={matchedDetails.game.id}
@@ -445,6 +466,28 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {matchedDetails.wantedMatch && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-200">
+                    <Bookmark className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    <span>{t('storeMode.wantedAlert')}</span>
+                    {matchedDetails.wantedPlatform && (
+                      <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] text-amber-100">
+                        {matchedDetails.wantedPlatform.abbreviation}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono font-semibold text-amber-100">
+                    {matchedDetails.wantedMatch.maxPrice !== null &&
+                    matchedDetails.wantedMatch.maxPrice !== undefined
+                      ? t('storeMode.wantedMaxPrice', {
+                          price: formatPrice(matchedDetails.wantedMatch.maxPrice),
+                        })
+                      : t('storeMode.wantedNoBudget')}
+                  </span>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
