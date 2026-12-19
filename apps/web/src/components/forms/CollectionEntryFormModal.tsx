@@ -33,7 +33,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
   onSuccess,
 }) => {
   const { t, i18n } = useTranslation();
-  const { appOptions } = useAppData();
+  const { appOptions, setLightboxCover } = useAppData();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const isEditingCollectionItem = Boolean(editingItem && editingItem.id);
   const collator = useMemo(() => new Intl.Collator(locale, { sensitivity: 'base' }), [locale]);
@@ -285,15 +285,24 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
         reader.readAsDataURL(file);
       });
 
-      const res = await fetch('/api/v1/covers/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageData: dataUrl }),
-      });
-      if (!res.ok) throw new Error('Upload failed');
-      const data = (await res.json()) as { url?: string };
-      if (data.url) {
-        setImageUrl(data.url);
+      if (!navigator.onLine) {
+        setImageUrl(dataUrl);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/v1/covers/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageData: dataUrl }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) throw new Error('Upload failed');
+        const data = (await res.json()) as { url?: string };
+        setImageUrl(data.url || dataUrl);
+      } catch {
+        // API unreachable — store compressed WebP data URL locally; sync converts it to disk WebP on push
+        setImageUrl(dataUrl);
       }
     } finally {
       setUploadingImage(false);
@@ -836,6 +845,7 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
                   coverUrl={imageUrl.trim()}
                   directUrl={true}
                   size="sm"
+                  onClickZoom={(url, imgTitle) => setLightboxCover({ url, title: imgTitle })}
                   shape={
                     ['games', 'steelbooks', 'guides', 'artbooks'].includes(category)
                       ? 'portrait'

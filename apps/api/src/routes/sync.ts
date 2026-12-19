@@ -13,6 +13,17 @@ import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import { authenticateOrDefault } from './auth.js';
 import { resolveEffectiveGame } from './catalog.js';
+import { saveUploadedImageDataUrl } from './metadata.js';
+
+async function normalizeSyncedImageUrl(url?: string | null): Promise<string | null> {
+  if (!url) return null;
+  const trimmed = String(url).trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:image/')) {
+    return (await saveUploadedImageDataUrl(trimmed)) ?? trimmed;
+  }
+  return trimmed;
+}
 
 export async function registerSyncRoutes(app: FastifyInstance) {
   // Download complete collection & catalog snapshot for IndexedDB offline mode
@@ -234,7 +245,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
                   isFamilyShared: d.isFamilyShared ?? false,
                   barcode: d.barcode ?? null,
                   notes: d.notes ?? null,
-                  imageUrl: d.imageUrl ?? null,
+                  imageUrl: await normalizeSyncedImageUrl(d.imageUrl),
                 })
                 .returning({ id: schema.gameEntries.id });
               if (insertedEntry && mutation.payload.tempId) {
@@ -271,7 +282,9 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               ...(d.isFamilyShared !== undefined ? { isFamilyShared: d.isFamilyShared } : {}),
               ...(d.barcode !== undefined ? { barcode: d.barcode } : {}),
               ...(d.notes !== undefined ? { notes: d.notes } : {}),
-              ...(d.imageUrl !== undefined ? { imageUrl: d.imageUrl } : {}),
+              ...(d.imageUrl !== undefined
+                ? { imageUrl: await normalizeSyncedImageUrl(d.imageUrl) }
+                : {}),
             })
             .where(
               and(eq(schema.gameEntries.id, entryId), eq(schema.gameEntries.userId, jwtUser.id))
@@ -512,6 +525,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         };
         const tbl = tableMap[category];
         if (tbl) {
+          const resolvedItemImageUrl = await normalizeSyncedImageUrl(p.imageUrl);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           let row: Record<string, any> = {};
           if (category === 'platforms') {
@@ -522,7 +536,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: resolveEntityId('stores', p.storeId),
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               notes: p.notes || null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'controllers') {
             row = {
@@ -533,7 +547,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               price: priceStr,
               storeId: resolveEntityId('stores', p.storeId),
               conditionId: p.conditionId ? Number(p.conditionId) : null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'accessories') {
             row = {
@@ -545,7 +559,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: resolveEntityId('stores', p.storeId),
               conditionId: p.conditionId ? Number(p.conditionId) : null,
               details: p.details || p.notes || null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'emulation-consoles') {
             row = {
@@ -553,7 +567,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               purchaseDate: p.purchaseDate || null,
               price: priceStr,
               storeId: resolveEntityId('stores', p.storeId),
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'nfc-figures') {
             row = {
@@ -566,7 +580,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: resolveEntityId('stores', p.storeId),
               isFamilyShared: Boolean(p.isFamilyShared),
               details: p.details || p.notes || null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'steelbooks') {
             row = {
@@ -577,7 +591,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               storeId: resolveEntityId('stores', p.storeId),
               includedWithGame: Boolean(p.includedWithGame),
               details: p.details || p.notes || null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'guides') {
             row = {
@@ -587,7 +601,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               price: priceStr,
               storeId: resolveEntityId('stores', p.storeId),
               details: p.details || p.notes || null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           } else if (category === 'artbooks') {
             row = {
@@ -597,7 +611,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               price: priceStr,
               storeId: resolveEntityId('stores', p.storeId),
               details: p.details || p.notes || null,
-              imageUrl: p.imageUrl || null,
+              imageUrl: resolvedItemImageUrl,
             };
           }
 

@@ -580,6 +580,26 @@ export async function cacheItemImageToDisk(
   );
 }
 
+export async function saveUploadedImageDataUrl(imageData: string): Promise<string | null> {
+  const match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/.exec(imageData.trim());
+  if (!match) return null;
+  const rawBuffer = Buffer.from(match[1], 'base64');
+  if (rawBuffer.length < 100 || rawBuffer.length > 8 * 1024 * 1024) return null;
+
+  const optimizedBuffer = await resizeAndCompressCoverBuffer(rawBuffer);
+  const hash = crypto
+    .createHash('sha256')
+    .update(optimizedBuffer)
+    .digest('hex')
+    .slice(0, 16);
+  const filename = `uploaded-${hash}.webp`;
+  const destPath = path.join(COVERS_DIR, filename);
+  if (!fs.existsSync(destPath)) {
+    fs.writeFileSync(destPath, optimizedBuffer);
+  }
+  return `/api/v1/covers/uploaded/${filename}`;
+}
+
 export async function registerMetadataRoutes(app: FastifyInstance) {
   // 1. Serve cached cover image from disk (keyed by gameId + URL hash so any new URL never collides with an old file!)
   app.get('/api/v1/covers/game/:gameId', async (request, reply) => {
@@ -700,30 +720,13 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       if (!parsed.success) {
         return reply.status(400).send({ error: 'imageData is required' });
       }
-      const match = /^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/.exec(
-        parsed.data.imageData.trim()
-      );
-      if (!match) {
-        return reply.status(400).send({ error: 'Invalid base64 image data URL' });
+      const savedUrl = await saveUploadedImageDataUrl(parsed.data.imageData);
+      if (!savedUrl) {
+        return reply
+          .status(400)
+          .send({ error: 'Invalid base64 image data URL or size out of range (100 B - 8 MB)' });
       }
-      const rawBuffer = Buffer.from(match[1], 'base64');
-      if (rawBuffer.length < 100 || rawBuffer.length > 8 * 1024 * 1024) {
-        return reply.status(400).send({ error: 'Image size must be between 100 B and 8 MB' });
-      }
-
-      const optimizedBuffer = await resizeAndCompressCoverBuffer(rawBuffer);
-      const hash = crypto
-        .createHash('sha256')
-        .update(optimizedBuffer)
-        .digest('hex')
-        .slice(0, 16);
-      const filename = `uploaded-${hash}.webp`;
-      const destPath = path.join(COVERS_DIR, filename);
-      if (!fs.existsSync(destPath)) {
-        fs.writeFileSync(destPath, optimizedBuffer);
-      }
-
-      return { url: `/api/v1/covers/uploaded/${filename}` };
+      return { url: savedUrl };
     }
   );
 
