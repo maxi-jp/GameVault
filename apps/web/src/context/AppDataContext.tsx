@@ -205,7 +205,7 @@ export interface AppDataContextValue {
   pendingMutationsCount: number;
   lookupMaps: LookupMaps;
   searchKeyByGameId: Map<number, string>;
-  handleSync: () => Promise<void>;
+  handleSync: (force?: boolean) => Promise<void>;
   loadFromIndexedDb: () => Promise<void>;
   formatPrice: (val: number | null | undefined) => string;
   formatDate: (val: string | null | undefined) => string;
@@ -407,10 +407,10 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     setPendingMutationsCount(queueCount);
   }, []);
 
-  const handleSync = useCallback(async () => {
+  const handleSync = useCallback(async (force = false) => {
     setSyncing(true);
     try {
-      const result = await syncSnapshotFromServer(locale);
+      const result = await syncSnapshotFromServer(locale, { force });
       setIsOnline(true);
       if (!result.unchanged) {
         await loadFromIndexedDb();

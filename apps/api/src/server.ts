@@ -26,6 +26,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   await app.register(cors, {
     origin: true,
     credentials: true,
+    exposedHeaders: ['ETag'],
   });
 
   await app.register(jwt, {

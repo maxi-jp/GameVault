@@ -91,7 +91,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
       body: JSON.stringify(parsed),
     });
     if (!res.ok) throw new Error('Restore failed');
-    await handleSync();
+    await handleSync(true);
   };
 
   const handleRestoreJsonFile = async (
@@ -667,7 +667,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={handleSync}
+                onClick={() => void handleSync(true)}
                 disabled={syncing}
                 className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
               >

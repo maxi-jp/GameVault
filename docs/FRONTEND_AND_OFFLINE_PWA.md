@@ -145,7 +145,7 @@ Files:
 ### 2. Server-Side `sharp` Normalization & Anti-Hotlink Redirect
 - On a cache miss in `/api/v1/covers/game/:gameId` or `/api/v1/covers/item/:category/:id`:
   1. The server downloads the remote image (up to `5 MB` max stream, browser-like `User-Agent`).
-  2. `sharp` resizes and compresses the image (`fit: 'inside'`, `withoutEnlargement: true`, max `640×896` px, WebP `quality: 84`) and writes it atomically to `apps/api/data/covers/`.
+  2. `sharp` resizes and compresses the image (`fit: 'inside'`, `withoutEnlargement: true`, max `1200×1200` px, WebP `quality: 86`) and writes it atomically to `apps/api/data/covers/`.
   3. Subsequent requests hit `fs.existsSync(hashedPath)` (or return `304 Not Modified` on `If-None-Match`).
   4. **Anti-hotlink fallback**: If the remote CDN blocks Node.js `fetch` (e.g., Cloudflare TLS fingerprinting or strict Referer rules), the API responds with `reply.redirect(remoteUrl)` (`302`) so the user's browser can still fetch the image directly.
 
@@ -157,5 +157,5 @@ Files:
 
 ### 4. Camera & Local Photo Uploads
 - Mobile camera photos (`4–12 MB` JPEG/HEIC) are **pre-scaled in the browser** before upload: `FileReader` loads the file into an `HTMLImageElement`, draws it onto a `<canvas>` capped at `1200 px` max dimension, and encodes `canvas.toDataURL('image/webp', 0.88)` (typically `<150 KB`).
-- The client sends `{ imageData: dataUrl }` to `POST /api/v1/covers/upload` (`bodyLimit: 10 MiB`), which validates the base64 data URL, runs `sharp` (`640×896` WebP `quality: 84`), hashes the optimized WebP buffer (`sha256.slice(0, 16)`), writes content-addressed `uploaded-${hash}.webp` to `apps/api/data/covers/`, and returns `{ url: "/api/v1/covers/uploaded/uploaded-<hash>.webp" }`.
+- The client sends `{ imageData: dataUrl }` to `POST /api/v1/covers/upload` (`bodyLimit: 10 MiB`), which validates the base64 data URL, runs `sharp` (`1200×1200` WebP `quality: 86`), hashes the optimized WebP buffer (`sha256.slice(0, 16)`), writes content-addressed `uploaded-${hash}.webp` to `apps/api/data/covers/`, and returns `{ url: "/api/v1/covers/uploaded/uploaded-<hash>.webp" }`.
 - `GET /api/v1/covers/uploaded/:filename` serves those files with `ETag` + `Cache-Control: public, max-age=604800, immutable`, and **Options → Refresh disk cache** (`POST /api/v1/metadata/covers/refresh-disk-cache`) only deletes re-fetchable `game-*` / `item-*` cache files while strictly preserving `uploaded-*` user photos.

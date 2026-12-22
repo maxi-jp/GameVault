@@ -14,12 +14,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COVERS_DIR = path.resolve(__dirname, '../../data/covers');
 
 /**
- * Maximum cover download size (5 MB) and standardized thumbnail dimensions (640x896 px WebP)
+ * Maximum cover download size (5 MB) and standardized thumbnail dimensions (1200x1200 px WebP)
  */
 const MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024; // 5 MB max input download stream
-const COVER_MAX_WIDTH = 640;
-const COVER_MAX_HEIGHT = 896;
-const COVER_WEBP_QUALITY = 84;
+const COVER_MAX_WIDTH = 1200;
+const COVER_MAX_HEIGHT = 1200;
+const COVER_WEBP_QUALITY = 86;
 
 // Ensure local cover cache directory exists
 fs.mkdirSync(COVERS_DIR, { recursive: true });

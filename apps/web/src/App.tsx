@@ -327,8 +327,9 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleSync}
-              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+              disabled={syncing}
+              onClick={() => void handleSync(true)}
+              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-60 ${
                 isOnline
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-amber-500/40 bg-amber-500/15 text-amber-300'

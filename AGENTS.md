@@ -45,7 +45,7 @@ Monorepo (`npm` workspaces) for a bilingual (`ES`/`EN`), offline-first video gam
 
 ### 6. Image Caching, Uploads & Offline Fallback (`apps/api/src/routes/metadata.ts`, `apps/web/src/components/GameCoverThumbnail.tsx`)
 - **URL-hashed WebP proxy**: `GameCoverThumbnail.tsx` routes external URLs through `/api/v1/covers/game/:gameId?u=<encodedUrl>` or `/api/v1/covers/item/:category/:id?u=<encodedUrl>` (passing `/api/...` and `data:` URLs straight through). Disk files (`apps/api/data/covers/`) and `ETag`s are keyed by `<id>-<sha256(url)_12>.webp`, enabling `Cache-Control: public, max-age=604800, immutable` (instant offline browser cache) while immediately busting cache whenever a record's URL changes.
-- **Server `sharp` + 3-stage fallback**: The API downloads up to 5 MB, converts to max `640×896` WebP (`quality: 84`), and `302`-redirects to `remoteUrl` if hotlink-blocked. Client `onError` falls back once from proxy URL → direct `coverUrl` → styled platform/initials badge (resetting in `useEffect([coverUrl])`).
+- **Server `sharp` + 3-stage fallback**: The API downloads up to 5 MB, converts to max `1200×1200` WebP (`quality: 86`), and `302`-redirects to `remoteUrl` if hotlink-blocked. Client `onError` falls back once from proxy URL → direct `coverUrl` → styled platform/initials badge (resetting in `useEffect([coverUrl])`).
 - **Camera/file uploads**: Client pre-scales photos on a `<canvas>` (`image/webp`, `0.88`) before posting base64 JSON to `POST /api/v1/covers/upload`, which saves content-addressed `uploaded-<sha256_16>.webp` and returns `/api/v1/covers/uploaded/<filename>`.
 
 ## Deep-Dive Architecture Docs

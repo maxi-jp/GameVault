@@ -128,19 +128,28 @@ export class GameVaultOfflineDB extends Dexie {
 
 export const offlineDb = new GameVaultOfflineDB();
 
-export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promise<{
+export async function syncSnapshotFromServer(
+  locale: 'es' | 'en' = 'es',
+  opts?: { force?: boolean }
+): Promise<{
   syncedAt: string;
   gamesCount: number;
   entriesCount: number;
   unchanged?: boolean;
 }> {
   // First push any queued offline mutations
-  await flushOfflineMutationQueue();
+  const pushedCount = await flushOfflineMutationQueue();
 
   const etagKey = `gamevault_snapshot_etag_${locale}`;
-  const prevEtag = typeof localStorage !== 'undefined' ? localStorage.getItem(etagKey) : null;
+  const forceFullPull = Boolean(opts?.force) || pushedCount > 0;
+  if (forceFullPull && typeof localStorage !== 'undefined') {
+    localStorage.removeItem(etagKey);
+  }
+  const prevEtag =
+    !forceFullPull && typeof localStorage !== 'undefined' ? localStorage.getItem(etagKey) : null;
 
   const res = await fetch(`/api/v1/sync/snapshot?locale=${locale}`, {
+    cache: 'no-store',
     headers: prevEtag ? { 'If-None-Match': prevEtag } : undefined,
     signal: AbortSignal.timeout(20000),
   });
@@ -156,9 +165,6 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
     throw new Error(`Snapshot sync failed with status ${res.status}`);
   }
   const newEtag = res.headers.get('etag');
-  if (newEtag && typeof localStorage !== 'undefined') {
-    localStorage.setItem(etagKey, newEtag);
-  }
   const data = await res.json();
 
   const ancillaryCountsByGame: CachedLookupBundle['ancillaryCountsByGame'] = {};
@@ -225,6 +231,11 @@ export async function syncSnapshotFromServer(locale: 'es' | 'en' = 'es'): Promis
       });
     }
   );
+
+  // Persist ETag only after IndexedDB transaction succeeds so a partial/aborted sync never traps us on 304
+  if (newEtag && typeof localStorage !== 'undefined') {
+    localStorage.setItem(etagKey, newEtag);
+  }
 
   return {
     syncedAt: data.syncedAt,

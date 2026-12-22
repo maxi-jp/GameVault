@@ -311,9 +311,9 @@ Atomically restores both the catalog database and all user collection data from 
 
 ## Covers, Uploads, Barcode Registry & IGDB Metadata ([metadata.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/metadata.ts))
 
-- `GET /api/v1/covers/game/:gameId?u=<encodedUrl>`: Serves a cached `640×896` WebP cover from `apps/api/data/covers/game-<gameId>-<urlHash12>.webp` with `ETag` (`304 Not Modified`) and `Cache-Control: public, max-age=604800, immutable`. Downloads and converts via `sharp` on first miss, or `302`-redirects to `remoteUrl` if the remote host blocks server-side fetch.
+- `GET /api/v1/covers/game/:gameId?u=<encodedUrl>`: Serves a cached `1200×1200` WebP cover from `apps/api/data/covers/game-<gameId>-<urlHash12>.webp` with `ETag` (`304 Not Modified`) and `Cache-Control: public, max-age=604800, immutable`. Downloads and converts via `sharp` on first miss, or `302`-redirects to `remoteUrl` if the remote host blocks server-side fetch.
 - `GET /api/v1/covers/item/:category/:id?u=<encodedUrl>`: Same URL-hashed `sharp` WebP disk cache (`item-<category>-<id>-<urlHash12>.webp`) for custom collection item images across all 9 categories.
-- `POST /api/v1/covers/upload`: Accepts `{ imageData: "data:image/...;base64,..." }` (`bodyLimit: 10 MiB`), converts to `640×896` WebP (`quality: 84`), writes content-addressed `uploaded-<sha256_16>.webp` to `apps/api/data/covers/`, and returns `{ url: "/api/v1/covers/uploaded/uploaded-<hash>.webp" }`.
+- `POST /api/v1/covers/upload`: Accepts `{ imageData: "data:image/...;base64,..." }` (`bodyLimit: 10 MiB`), converts to `1200×1200` WebP (`quality: 86`), writes content-addressed `uploaded-<sha256_16>.webp` to `apps/api/data/covers/`, and returns `{ url: "/api/v1/covers/uploaded/uploaded-<hash>.webp" }`.
 - `GET /api/v1/covers/uploaded/:filename`: Serves uploaded `uploaded-<hex16>.webp` files with `ETag` and `7-day immutable` caching.
 - `POST /api/v1/metadata/covers/resolve-batch`: Batch-resolves missing covers (`{ gameIds: number[] }`) across Libretro, Google/IMDb, Wikipedia ES/EN, and Steam, caching resolved WebP files to disk.
 - `POST /api/v1/metadata/covers/refresh-disk-cache`: Deletes cached `game-*` and `item-*` `.webp` files on disk (keeping database URLs and `uploaded-*` user photos intact) so covers re-download cleanly on next view.
