@@ -695,27 +695,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
 
       {/* Filter & Action Toolbar */}
       <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        {/* Row 1: Count & Primary Action */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="whitespace-nowrap text-xs font-medium text-slate-400">
-            Total: <strong className="text-white">{allSortedCategoryItems.length}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={() =>
-              openCollectionModal({
-                mode: 'collection-item',
-                category: selectedCategory,
-              })
-            }
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-          >
-            <Plus className="h-4 w-4" />
-            {t('forms.addCollectionItem')}
-          </button>
-        </div>
-
-        {/* Row 2: Search + Filters Toggle (Games) or Platform Select (Other Categories) */}
+        {/* Search + Actions */}
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <SearchInput
             value={explorerQuery}
@@ -724,45 +704,60 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
             className="relative min-w-0 flex-1"
             inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
           />
-          {selectedCategory === 'games' ? (
+          <div className="grid grid-cols-3 gap-2.5 sm:flex sm:shrink-0 sm:items-center">
+            {selectedCategory === 'games' ? (
+              <button
+                type="button"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+                  showFilters || activeFiltersCount > 0
+                    ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                    : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
+                <span>{t('storeMode.filtersBtn')}</span>
+                {activeFiltersCount > 0 && (
+                  <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {activeFiltersCount}
+                  </span>
+                )}
+              </button>
+            ) : (
+              ['platforms', 'controllers', 'accessories', 'steelbooks'].includes(
+                selectedCategory
+              ) && (
+                <select
+                  value={explorerPlatformId}
+                  onChange={(e) =>
+                    setExplorerPlatformId(e.target.value ? Number(e.target.value) : '')
+                  }
+                  className="min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none sm:w-56"
+                >
+                  <option value="">{t('storeMode.allPlatforms')}</option>
+                  {lookups?.platforms.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.abbreviation} — {p.name}
+                    </option>
+                  ))}
+                </select>
+              )
+            )}
             <button
               type="button"
-              aria-expanded={showFilters}
-              onClick={() => setShowFilters((prev) => !prev)}
-              className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
-                showFilters || activeFiltersCount > 0
-                  ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
-                  : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
-              }`}
+              onClick={() =>
+                openCollectionModal({
+                  mode: 'collection-item',
+                  category: selectedCategory,
+                })
+              }
+              className="col-span-2 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
-              <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
-              <span>{t('storeMode.filtersBtn')}</span>
-              {activeFiltersCount > 0 && (
-                <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
-                  {activeFiltersCount}
-                </span>
-              )}
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="truncate">{t('forms.addCollectionItem')}</span>
             </button>
-          ) : (
-            ['platforms', 'controllers', 'accessories', 'steelbooks'].includes(
-              selectedCategory
-            ) && (
-              <select
-                value={explorerPlatformId}
-                onChange={(e) =>
-                  setExplorerPlatformId(e.target.value ? Number(e.target.value) : '')
-                }
-                className="min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none sm:w-56"
-              >
-                <option value="">{t('storeMode.allPlatforms')}</option>
-                {lookups?.platforms.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.abbreviation} — {p.name}
-                  </option>
-                ))}
-              </select>
-            )
-          )}
+          </div>
         </div>
 
         {/* Collapsible Filter Panel (Games) */}
@@ -970,6 +965,13 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
             )}
           </div>
         )}
+
+        {/* Footer: Total count */}
+        <div className="flex items-center justify-end text-xs font-medium text-slate-400">
+          <span>
+            Total: <strong className="text-white">{allSortedCategoryItems.length}</strong>
+          </span>
+        </div>
       </div>
 
       {/* Top Pagination Bar */}

@@ -573,28 +573,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       {/* Filter & Action Toolbar */}
       {catalogSubTab === 'games' ? (
         <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          {/* Row 1: Count & Primary Action */}
-          <div className="flex items-center justify-between gap-3">
-            <span className="whitespace-nowrap text-xs font-medium text-slate-400">
-              Total: <strong className="text-white">{catalogFilteredGames.length}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                openCollectionModal({
-                  mode: 'catalog-game',
-                  preselectedGame: null,
-                  editingItem: catalogQuery.trim() ? { title: catalogQuery.trim() } : null,
-                })
-              }
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-            >
-              <Plus className="h-4 w-4" />
-              {t('forms.addCatalogGame')}
-            </button>
-          </div>
-
-          {/* Row 2: Search + Filters Toggle */}
+          {/* Search + Actions */}
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <SearchInput
               value={catalogQuery}
@@ -603,24 +582,40 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
               className="relative min-w-0 flex-1"
               inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
             />
-            <button
-              type="button"
-              aria-expanded={showFilters}
-              onClick={() => setShowFilters((prev) => !prev)}
-              className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
-                showFilters || activeFiltersCount > 0
-                  ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
-                  : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
-              <span>{t('storeMode.filtersBtn')}</span>
-              {activeFiltersCount > 0 && (
-                <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </button>
+            <div className="grid grid-cols-3 gap-2.5 sm:flex sm:shrink-0 sm:items-center">
+              <button
+                type="button"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+                  showFilters || activeFiltersCount > 0
+                    ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                    : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
+                <span>{t('storeMode.filtersBtn')}</span>
+                {activeFiltersCount > 0 && (
+                  <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {activeFiltersCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openCollectionModal({
+                    mode: 'catalog-game',
+                    preselectedGame: null,
+                    editingItem: catalogQuery.trim() ? { title: catalogQuery.trim() } : null,
+                  })
+                }
+                className="col-span-2 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t('forms.addCatalogGame')}</span>
+              </button>
+            </div>
           </div>
 
           {/* Collapsible Two-Level Filter Panel */}
@@ -799,6 +794,13 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
               )}
             </div>
           )}
+
+          {/* Footer: Total count */}
+          <div className="flex items-center justify-end text-xs font-medium text-slate-400">
+            <span>
+              Total: <strong className="text-white">{catalogFilteredGames.length}</strong>
+            </span>
+          </div>
         </div>
       ) : (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
