@@ -1,6 +1,6 @@
 {
   "name": "videogames-db",
-  "version": "1.12.4",
+  "version": "1.12.5",
   "private": true,
   "description": "Mobile-first bilingual video game collection manager PWA & REST API",
   "workspaces": [

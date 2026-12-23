@@ -30,6 +30,7 @@ import {
 } from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
+import { getGenreIcon } from '../utils/genreIcons.js';
 
 interface StoreTabProps {
   externalQuery?: string;
@@ -407,7 +408,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
   ]);
 
   const storeResults = useMemo(() => {
-    const { platMap, condMap, mktMap, stMap, seriesMap } = lookupMaps;
+    const { platMap, condMap, mktMap, stMap, seriesMap, genreMap } = lookupMaps;
     const { entriesByGame } = entriesAndDates;
 
     return storeFilteredGames
@@ -458,11 +459,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         ? platMap.get(wantedMatch.platformId) ?? null
         : null;
 
+      const genre = game.genreId ? genreMap.get(game.genreId) : null;
       return {
         game,
         displayTitle: game.localizedTitles?.[locale] ?? game.title,
         originalPlatform: game.originalPlatformId ? platMap.get(game.originalPlatformId) : null,
         seriesName: game.seriesId ? seriesMap.get(game.seriesId)?.name : null,
+        genreCode: genre?.code ?? null,
+        genreName: genre ? (locale === 'en' ? genre.nameEn : genre.nameEs) : null,
+        genreIcon: genre ? getGenreIcon(genre.code, genre.nameEn, genre.nameEs) : null,
         status,
         ancillary,
         wantedMatch,
@@ -915,13 +920,27 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                       )}
                     </h3>
 
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
                       {item.originalPlatform &&
                         renderPlatformBadge(
                           item.originalPlatform.abbreviation,
                           item.originalPlatform.name
                         )}
-                      {item.seriesName && <span>• {item.seriesName}</span>}
+                      {item.genreCode && (() => {
+                        const GenreIcon = item.genreIcon;
+                        return (
+                          <span
+                            title={item.genreName ?? item.genreCode}
+                            className="inline-flex max-w-full items-center gap-1 truncate rounded-md border border-slate-700/80 bg-slate-950/60 px-1.5 py-0.5 text-[11px] font-medium text-slate-300"
+                          >
+                            {GenreIcon && <GenreIcon className="h-3 w-3 shrink-0 text-indigo-300" />}
+                            <span className="truncate">{item.genreCode}</span>
+                          </span>
+                        );
+                      })()}
+                      {item.seriesName && (
+                        <span className="max-w-full truncate">• {item.seriesName}</span>
+                      )}
                     </div>
 
                     {/* 3 Regional Release Dates (EU -> USA -> JP) */}
