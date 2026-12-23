@@ -7,6 +7,7 @@ import {
 import { getDb, bumpDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import { authenticateOrDefault } from './auth.js';
+import { deleteCachedFilesByPrefix } from './metadata.js';
 import { resolveEffectiveGame } from './catalog.js';
 
 export type SortField =
@@ -1148,6 +1149,7 @@ export async function registerCollectionRoutes(app: FastifyInstance) {
     await db
       .delete(targetTable)
       .where(and(eq(targetTable.id, itemId), eq(targetTable.userId, jwtUser.id)));
+    await deleteCachedFilesByPrefix(`item-${category}-${itemId}`);
     bumpDataVersion();
     return { deleted: true, id: itemId };
   });

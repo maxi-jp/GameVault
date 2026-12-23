@@ -425,7 +425,7 @@ function getItemCoverFilePath(category: string, itemId: number, remoteUrl: strin
   return path.join(COVERS_DIR, `item-${category}-${itemId}-${hash}.webp`);
 }
 
-async function deleteCachedFilesByPrefix(prefix: string): Promise<void> {
+export async function deleteCachedFilesByPrefix(prefix: string): Promise<void> {
   try {
     if (!fs.existsSync(COVERS_DIR)) return;
     for (const f of fs.readdirSync(COVERS_DIR)) {
@@ -789,6 +789,127 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       }
     }
     return { clearedFiles };
+  });
+
+  // 2c. Clean orphan cover/image files on disk that are no longer referenced by any DB row
+  app.post('/api/v1/metadata/covers/clean-orphans', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const db = await getDb();
+
+    const [
+      allGames,
+      allOverrides,
+      allGameEntries,
+      allPlatformEntries,
+      allControllers,
+      allAccessories,
+      allEmulationConsoles,
+      allNfcFigures,
+      allSteelbooks,
+      allGuides,
+      allArtbooks,
+    ] = await Promise.all([
+      db.select({ id: schema.games.id, coverUrl: schema.games.coverUrl }).from(schema.games),
+      db
+        .select({ gameId: schema.userGameOverrides.gameId, coverUrl: schema.userGameOverrides.coverUrl })
+        .from(schema.userGameOverrides),
+      db.select({ id: schema.gameEntries.id, imageUrl: schema.gameEntries.imageUrl }).from(schema.gameEntries),
+      db.select({ id: schema.platformEntries.id, imageUrl: schema.platformEntries.imageUrl }).from(schema.platformEntries),
+      db.select({ id: schema.controllerEntries.id, imageUrl: schema.controllerEntries.imageUrl }).from(schema.controllerEntries),
+      db.select({ id: schema.accessoryEntries.id, imageUrl: schema.accessoryEntries.imageUrl }).from(schema.accessoryEntries),
+      db.select({ id: schema.emulationConsoleEntries.id, imageUrl: schema.emulationConsoleEntries.imageUrl }).from(schema.emulationConsoleEntries),
+      db.select({ id: schema.nfcFigureEntries.id, imageUrl: schema.nfcFigureEntries.imageUrl }).from(schema.nfcFigureEntries),
+      db.select({ id: schema.steelbookEntries.id, imageUrl: schema.steelbookEntries.imageUrl }).from(schema.steelbookEntries),
+      db.select({ id: schema.guideEntries.id, imageUrl: schema.guideEntries.imageUrl }).from(schema.guideEntries),
+      db.select({ id: schema.artbookEntries.id, imageUrl: schema.artbookEntries.imageUrl }).from(schema.artbookEntries),
+    ]);
+
+    const referencedUploaded = new Set<string>();
+    const referencedGameHashes = new Set<string>();
+    const referencedLegacyGameIds = new Set<number>();
+    const referencedItemHashes = new Set<string>();
+
+    const recordUploaded = (url?: string | null) => {
+      if (!url) return;
+      const m = /^\/api\/v1\/covers\/uploaded\/(uploaded-[a-f0-9]{16}\.webp)$/.exec(url.trim());
+      if (m) referencedUploaded.add(m[1]);
+    };
+
+    for (const g of allGames) {
+      const url = g.coverUrl?.trim();
+      if (!url) continue;
+      recordUploaded(url);
+      referencedLegacyGameIds.add(g.id);
+      referencedGameHashes.add(`game-${g.id}-${getUrlHash(url)}.webp`);
+    }
+    for (const ov of allOverrides) {
+      const url = ov.coverUrl?.trim();
+      if (!url) continue;
+      recordUploaded(url);
+      referencedLegacyGameIds.add(ov.gameId);
+      referencedGameHashes.add(`game-${ov.gameId}-${getUrlHash(url)}.webp`);
+    }
+
+    const itemSets: Array<[string, Array<{ id: number; imageUrl: string | null }>]> = [
+      ['games', allGameEntries],
+      ['platforms', allPlatformEntries],
+      ['controllers', allControllers],
+      ['accessories', allAccessories],
+      ['emulation-consoles', allEmulationConsoles],
+      ['nfc-figures', allNfcFigures],
+      ['steelbooks', allSteelbooks],
+      ['guides', allGuides],
+      ['artbooks', allArtbooks],
+    ];
+    for (const [category, rows] of itemSets) {
+      for (const row of rows) {
+        const url = row.imageUrl?.trim();
+        if (!url) continue;
+        recordUploaded(url);
+        referencedItemHashes.add(`item-${category}-${row.id}-${getUrlHash(url)}.webp`);
+      }
+    }
+
+    let scannedFiles = 0;
+    let deletedFiles = 0;
+    let keptFiles = 0;
+    let freedBytes = 0;
+
+    if (fs.existsSync(COVERS_DIR)) {
+      for (const f of fs.readdirSync(COVERS_DIR)) {
+        if (!f.startsWith('game-') && !f.startsWith('item-') && !f.startsWith('uploaded-')) {
+          continue;
+        }
+        scannedFiles += 1;
+        let keep = false;
+        if (f.startsWith('uploaded-')) {
+          keep = referencedUploaded.has(f);
+        } else if (f.startsWith('game-')) {
+          const legacyMatch = /^game-(\d+)\.webp$/.exec(f);
+          keep = legacyMatch
+            ? referencedLegacyGameIds.has(Number(legacyMatch[1]))
+            : referencedGameHashes.has(f);
+        } else if (f.startsWith('item-')) {
+          keep = referencedItemHashes.has(f);
+        }
+
+        if (keep) {
+          keptFiles += 1;
+        } else {
+          const fullPath = path.join(COVERS_DIR, f);
+          try {
+            const stat = fs.statSync(fullPath);
+            fs.unlinkSync(fullPath);
+            deletedFiles += 1;
+            freedBytes += stat.size;
+          } catch {
+            // ignore individual unlink error
+          }
+        }
+      }
+    }
+
+    return { scannedFiles, deletedFiles, keptFiles, freedBytes };
   });
 
   // 3. Interactive Multi-Source Cover Search (for New Game / Edit Game dialog)

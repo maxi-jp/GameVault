@@ -8,6 +8,7 @@ import {
 import { getDb } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import { authenticateOrDefault } from './auth.js';
+import { deleteCachedFilesByPrefix } from './metadata.js';
 import { cacheCoverImageToDisk, deleteCachedCoverFromDisk } from './metadata.js';
 
 export function resolveEffectiveGame(
@@ -647,6 +648,7 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
         .where(eq(schema.games.id, id))
         .returning({ id: schema.games.id });
       if (deleted.length === 0) return reply.status(404).send({ error: 'Game not found' });
+      await deleteCachedFilesByPrefix(`game-${id}`);
       return { deleted: true, id };
     } catch (err: unknown) {
       const pgErr = err as { code?: string };

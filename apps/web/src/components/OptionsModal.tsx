@@ -259,6 +259,32 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     }
   };
 
+  const handleCleanOrphanImages = async () => {
+    setCoverTaskBusy(true);
+    try {
+      const res = await fetch('/api/v1/metadata/covers/clean-orphans', {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          deletedFiles?: number;
+          keptFiles?: number;
+          freedBytes?: number;
+        };
+        const mb = ((data.freedBytes ?? 0) / (1024 * 1024)).toFixed(2);
+        setCoverStatusMsg(
+          t('options.orphanImagesCleaned', {
+            deleted: data.deletedFiles ?? 0,
+            kept: data.keptFiles ?? 0,
+            mb,
+          })
+        );
+      }
+    } finally {
+      setCoverTaskBusy(false);
+    }
+  };
+
   const setLanguage = (lang: 'es' | 'en') => {
     i18n.changeLanguage(lang);
     try {
@@ -732,6 +758,15 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
               >
                 <Trash2 className="h-3.5 w-3.5 text-amber-400" />
                 {t('options.refreshDiskCache')}
+              </button>
+              <button
+                type="button"
+                onClick={handleCleanOrphanImages}
+                disabled={coverTaskBusy}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                {t('options.cleanOrphanImages')}
               </button>
               <button
                 type="button"
