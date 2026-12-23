@@ -38,7 +38,14 @@ export async function buildServer(): Promise<FastifyInstance> {
     threshold: 1024,
   });
 
-  // Increment snapshot version after any successful write mutation so ETag/304 stays fresh
+  // Increment snapshot version after any successful snapshot-affecting write so ETag/304 stays fresh
+  const NON_SNAPSHOT_WRITE_PREFIXES = [
+    '/api/v1/covers/upload',
+    '/api/v1/metadata/covers/refresh-disk-cache',
+    '/api/v1/metadata/covers/clean-orphans',
+    '/api/v1/metadata/covers/resolve-batch',
+    '/api/v1/auth/',
+  ];
   app.addHook('onResponse', async (request, reply) => {
     if (
       request.method !== 'GET' &&
@@ -46,7 +53,10 @@ export async function buildServer(): Promise<FastifyInstance> {
       request.method !== 'OPTIONS' &&
       reply.statusCode < 400
     ) {
-      bumpDataVersion();
+      const urlPath = request.url.split('?')[0] ?? '';
+      if (!NON_SNAPSHOT_WRITE_PREFIXES.some((prefix) => urlPath.startsWith(prefix))) {
+        bumpDataVersion();
+      }
     }
   });
 

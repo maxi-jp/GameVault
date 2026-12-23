@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 import { eq, and, sql } from 'drizzle-orm';
 import {
@@ -27,117 +28,144 @@ async function normalizeSyncedImageUrl(url?: string | null): Promise<string | nu
   return trimmed;
 }
 
+const snapshotCache = new Map<
+  string,
+  { version: number; etag: string; json: Buffer; gzip: Buffer }
+>();
+
 export async function registerSyncRoutes(app: FastifyInstance) {
   // Download complete collection & catalog snapshot for IndexedDB offline mode
   app.get('/api/v1/sync/snapshot', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
     const query = request.query as { locale?: string };
     const locale: 'es' | 'en' = query.locale === 'en' ? 'en' : 'es';
-    const etag = `"snap-${jwtUser.id}-${locale}-${getDataVersion()}"`;
+    const currentVersion = getDataVersion();
+    const etag = `"snap-${jwtUser.id}-${locale}-${currentVersion}"`;
     if (request.headers['if-none-match'] === etag) {
       return reply.status(304).send();
     }
-    const db = await getDb();
 
-    const [
-      allGames,
-      userOverrides,
-      platformsList,
-      genresList,
-      conditionsList,
-      marketsList,
-      storesList,
-      seriesList,
-      companiesList,
-      developersList,
-      nfcTypesList,
-      nfcSeriesList,
-      barcodesList,
-      gameEntriesList,
-      platformEntriesList,
-      controllerEntriesList,
-      accessoryEntriesList,
-      emulationConsoleEntriesList,
-      nfcFigureEntriesList,
-      steelbookEntriesList,
-      guideEntriesList,
-      artbookEntriesList,
-      playlogsList,
-      wantedGamesList,
-      hallOfFameList,
-    ] = await Promise.all([
-      db.select().from(schema.games),
-      db.select().from(schema.userGameOverrides).where(eq(schema.userGameOverrides.userId, jwtUser.id)),
-      db.select().from(schema.platforms),
-      db.select().from(schema.genres),
-      db.select().from(schema.conditions),
-      db.select().from(schema.markets),
-      db.select().from(schema.stores),
-      db.select().from(schema.series),
-      db.select().from(schema.companies),
-      db.select().from(schema.developers),
-      db.select().from(schema.nfcFigureTypes),
-      db.select().from(schema.nfcFigureSeries),
-      db.select().from(schema.catalogBarcodes),
-      db.select().from(schema.gameEntries).where(eq(schema.gameEntries.userId, jwtUser.id)),
-      db.select().from(schema.platformEntries).where(eq(schema.platformEntries.userId, jwtUser.id)),
-      db.select().from(schema.controllerEntries).where(eq(schema.controllerEntries.userId, jwtUser.id)),
-      db.select().from(schema.accessoryEntries).where(eq(schema.accessoryEntries.userId, jwtUser.id)),
-      db.select().from(schema.emulationConsoleEntries).where(eq(schema.emulationConsoleEntries.userId, jwtUser.id)),
-      db.select().from(schema.nfcFigureEntries).where(eq(schema.nfcFigureEntries.userId, jwtUser.id)),
-      db.select().from(schema.steelbookEntries).where(eq(schema.steelbookEntries.userId, jwtUser.id)),
-      db.select().from(schema.guideEntries).where(eq(schema.guideEntries.userId, jwtUser.id)),
-      db.select().from(schema.artbookEntries).where(eq(schema.artbookEntries.userId, jwtUser.id)),
-      db.select().from(schema.gamePlaylogs).where(eq(schema.gamePlaylogs.userId, jwtUser.id)),
-      db.select().from(schema.wantedGames).where(eq(schema.wantedGames.userId, jwtUser.id)),
-      db.select().from(schema.hallOfFame).where(eq(schema.hallOfFame.userId, jwtUser.id)),
-    ]);
+    const cacheKey = `${jwtUser.id}:${locale}`;
+    const acceptEncoding = String(request.headers['accept-encoding'] ?? '');
+    const supportsGzip = acceptEncoding.includes('gzip');
 
-    const overrideMap = new Map(userOverrides.map((o) => [o.gameId, o]));
-    const catalogGames = allGames
-      .filter((g) => !g.isPrivate || g.createdByUserId === jwtUser.id)
-      .map((g) => resolveEffectiveGame(g, overrideMap.get(g.id), locale));
+    let cached = snapshotCache.get(cacheKey);
+    if (!cached || cached.version !== currentVersion) {
+      const db = await getDb();
 
-    reply.header('ETag', etag);
+      const [
+        allGames,
+        userOverrides,
+        platformsList,
+        genresList,
+        conditionsList,
+        marketsList,
+        storesList,
+        seriesList,
+        companiesList,
+        developersList,
+        nfcTypesList,
+        nfcSeriesList,
+        barcodesList,
+        gameEntriesList,
+        platformEntriesList,
+        controllerEntriesList,
+        accessoryEntriesList,
+        emulationConsoleEntriesList,
+        nfcFigureEntriesList,
+        steelbookEntriesList,
+        guideEntriesList,
+        artbookEntriesList,
+        playlogsList,
+        wantedGamesList,
+        hallOfFameList,
+      ] = await Promise.all([
+        db.select().from(schema.games),
+        db.select().from(schema.userGameOverrides).where(eq(schema.userGameOverrides.userId, jwtUser.id)),
+        db.select().from(schema.platforms),
+        db.select().from(schema.genres),
+        db.select().from(schema.conditions),
+        db.select().from(schema.markets),
+        db.select().from(schema.stores),
+        db.select().from(schema.series),
+        db.select().from(schema.companies),
+        db.select().from(schema.developers),
+        db.select().from(schema.nfcFigureTypes),
+        db.select().from(schema.nfcFigureSeries),
+        db.select().from(schema.catalogBarcodes),
+        db.select().from(schema.gameEntries).where(eq(schema.gameEntries.userId, jwtUser.id)),
+        db.select().from(schema.platformEntries).where(eq(schema.platformEntries.userId, jwtUser.id)),
+        db.select().from(schema.controllerEntries).where(eq(schema.controllerEntries.userId, jwtUser.id)),
+        db.select().from(schema.accessoryEntries).where(eq(schema.accessoryEntries.userId, jwtUser.id)),
+        db.select().from(schema.emulationConsoleEntries).where(eq(schema.emulationConsoleEntries.userId, jwtUser.id)),
+        db.select().from(schema.nfcFigureEntries).where(eq(schema.nfcFigureEntries.userId, jwtUser.id)),
+        db.select().from(schema.steelbookEntries).where(eq(schema.steelbookEntries.userId, jwtUser.id)),
+        db.select().from(schema.guideEntries).where(eq(schema.guideEntries.userId, jwtUser.id)),
+        db.select().from(schema.artbookEntries).where(eq(schema.artbookEntries.userId, jwtUser.id)),
+        db.select().from(schema.gamePlaylogs).where(eq(schema.gamePlaylogs.userId, jwtUser.id)),
+        db.select().from(schema.wantedGames).where(eq(schema.wantedGames.userId, jwtUser.id)),
+        db.select().from(schema.hallOfFame).where(eq(schema.hallOfFame.userId, jwtUser.id)),
+      ]);
+
+      const overrideMap = new Map(userOverrides.map((o) => [o.gameId, o]));
+      const catalogGames = allGames
+        .filter((g) => !g.isPrivate || g.createdByUserId === jwtUser.id)
+        .map((g) => resolveEffectiveGame(g, overrideMap.get(g.id), locale));
+
+      const payload = {
+        syncedAt: new Date().toISOString(),
+        catalogGames,
+        lookups: {
+          platforms: platformsList,
+          genres: genresList,
+          conditions: conditionsList,
+          markets: marketsList,
+          stores: storesList,
+          series: seriesList,
+          companies: companiesList,
+          developers: developersList,
+          nfcFigureTypes: nfcTypesList,
+          nfcFigureSeries: nfcSeriesList,
+          barcodes: barcodesList,
+        },
+        collection: {
+          games: gameEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          platforms: platformEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          controllers: controllerEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          accessories: accessoryEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          emulationConsoles: emulationConsoleEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          nfcFigures: nfcFigureEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          steelbooks: steelbookEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          guides: guideEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          artbooks: artbookEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
+          playlogs: playlogsList.map((p) => ({
+            ...p,
+            hoursPlayed: p.hoursPlayed !== null ? Number(p.hoursPlayed) : null,
+            score: p.score !== null ? Number(p.score) : null,
+          })),
+          wantedGames: wantedGamesList.map((w) => ({
+            ...w,
+            maxPrice: w.maxPrice !== null ? Number(w.maxPrice) : null,
+          })),
+          hallOfFame: hallOfFameList.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
+        },
+      };
+
+      const jsonBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+      const gzipBuf = zlib.gzipSync(jsonBuf);
+      cached = { version: currentVersion, etag, json: jsonBuf, gzip: gzipBuf };
+      snapshotCache.set(cacheKey, cached);
+    }
+
+    reply.header('ETag', cached.etag);
     reply.header('Cache-Control', 'no-cache');
-    return {
-      syncedAt: new Date().toISOString(),
-      catalogGames,
-      lookups: {
-        platforms: platformsList,
-        genres: genresList,
-        conditions: conditionsList,
-        markets: marketsList,
-        stores: storesList,
-        series: seriesList,
-        companies: companiesList,
-        developers: developersList,
-        nfcFigureTypes: nfcTypesList,
-        nfcFigureSeries: nfcSeriesList,
-        barcodes: barcodesList,
-      },
-      collection: {
-        games: gameEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        platforms: platformEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        controllers: controllerEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        accessories: accessoryEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        emulationConsoles: emulationConsoleEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        nfcFigures: nfcFigureEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        steelbooks: steelbookEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        guides: guideEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        artbooks: artbookEntriesList.map((e) => ({ ...e, price: e.price ? Number(e.price) : null })),
-        playlogs: playlogsList.map((p) => ({
-          ...p,
-          hoursPlayed: p.hoursPlayed !== null ? Number(p.hoursPlayed) : null,
-          score: p.score !== null ? Number(p.score) : null,
-        })),
-        wantedGames: wantedGamesList.map((w) => ({
-          ...w,
-          maxPrice: w.maxPrice !== null ? Number(w.maxPrice) : null,
-        })),
-        hallOfFame: hallOfFameList.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
-      },
-    };
+    reply.header('Vary', 'Accept-Encoding');
+    reply.header('Content-Type', 'application/json; charset=utf-8');
+    if (supportsGzip) {
+      reply.header('Content-Encoding', 'gzip');
+      return reply.send(cached.gzip);
+    }
+    return reply.send(cached.json);
   });
 
   // Push offline queued mutations with clientMutationId idempotency

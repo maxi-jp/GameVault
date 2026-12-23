@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { getDb } from '../db/client.js';
+import { getDb, bumpDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import { authenticateOrDefault } from './auth.js';
 
@@ -1058,6 +1058,9 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     const resolved = batchResults.filter(
       (r): r is { gameId: number; coverUrl: string; source: string } => r !== null
     );
+    if (resolved.length > 0) {
+      bumpDataVersion();
+    }
 
     return {
       processed: parsed.data.gameIds.length,
