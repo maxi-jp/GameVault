@@ -134,6 +134,15 @@ export class GameVaultOfflineDB extends Dexie {
 
 export const offlineDb = new GameVaultOfflineDB();
 
+export class SyncHttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'SyncHttpError';
+    this.status = status;
+  }
+}
+
 export async function syncSnapshotFromServer(
   locale: 'es' | 'en' = 'es',
   opts?: { force?: boolean }
@@ -168,7 +177,7 @@ export async function syncSnapshotFromServer(
     };
   }
   if (!res.ok) {
-    throw new Error(`Snapshot sync failed with status ${res.status}`);
+    throw new SyncHttpError(res.status, `Snapshot sync failed with status ${res.status}`);
   }
   const newEtag = res.headers.get('etag');
   const data = await res.json();
@@ -600,7 +609,7 @@ export async function flushOfflineMutationQueue(): Promise<number> {
     });
 
     if (!res.ok) {
-      throw new Error('Failed to push offline mutations');
+      throw new SyncHttpError(res.status, `Failed to push offline mutations (HTTP ${res.status})`);
     }
     const result = (await res.json()) as SyncPushResponse;
     if (result.appliedIds?.length) {

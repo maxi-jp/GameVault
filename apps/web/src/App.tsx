@@ -9,6 +9,7 @@ import {
   Gamepad2,
   Wifi,
   WifiOff,
+  AlertTriangle,
   RefreshCw,
   Eye,
   EyeOff,
@@ -75,6 +76,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     locale,
     isOnline,
     syncing,
+    syncError,
     hidePrices,
     setHidePrices,
     includeFamily,
@@ -329,15 +331,28 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
               type="button"
               disabled={syncing}
               onClick={() => void handleSync(true)}
+              title={isOnline && syncError ? syncError : undefined}
               className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-60 ${
-                isOnline
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                !isOnline
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  : syncError
+                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                    : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
               }`}
             >
-              {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+              {!isOnline ? (
+                <WifiOff className="h-3.5 w-3.5" />
+              ) : syncError ? (
+                <AlertTriangle className="h-3.5 w-3.5" />
+              ) : (
+                <Wifi className="h-3.5 w-3.5" />
+              )}
               <span className="hidden md:inline">
-                {isOnline ? t('toggles.online') : t('toggles.offline')}
+                {!isOnline
+                  ? t('toggles.offline')
+                  : syncError
+                    ? t('toggles.syncError')
+                    : t('toggles.online')}
               </span>
               <RefreshCw className={`h-3 w-3 ${syncing ? 'animate-spin' : ''}`} />
               {pendingMutationsCount > 0 && (

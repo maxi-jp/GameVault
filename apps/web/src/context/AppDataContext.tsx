@@ -13,6 +13,7 @@ import type { ActiveTab } from '../hooks/useHashRoute.js';
 import {
   offlineDb,
   syncSnapshotFromServer,
+  SyncHttpError,
   type CachedCatalogGame,
   type CachedGameEntry,
   type CachedLookupBundle,
@@ -188,6 +189,7 @@ export interface AppDataContextValue {
   collator: Intl.Collator;
   isOnline: boolean;
   syncing: boolean;
+  syncError: string | null;
   hidePrices: boolean;
   setHidePrices: React.Dispatch<React.SetStateAction<boolean>>;
   includeFamily: boolean;
@@ -352,6 +354,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('physical');
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState(50);
 
   const [catalogGames, setCatalogGames] = useState<CachedCatalogGame[]>([]);
@@ -412,14 +415,22 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     try {
       const result = await syncSnapshotFromServer(locale, { force });
       setIsOnline(true);
+      setSyncError(null);
       if (!result.unchanged) {
         await loadFromIndexedDb();
       } else {
         const queueCount = await offlineDb.mutationQueue.count();
         setPendingMutationsCount(queueCount);
       }
-    } catch {
-      setIsOnline(false);
+    } catch (err) {
+      if (err instanceof SyncHttpError) {
+        setIsOnline(true);
+        setSyncError(err.message);
+        console.error('Sync HTTP error:', err);
+      } else {
+        setIsOnline(false);
+        setSyncError(null);
+      }
       await loadFromIndexedDb();
     } finally {
       setSyncing(false);
@@ -644,6 +655,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     collator,
     isOnline,
     syncing,
+    syncError,
     hidePrices,
     setHidePrices,
     includeFamily,
