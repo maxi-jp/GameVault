@@ -241,3 +241,22 @@ export const GENRE_EN_TRANSLATIONS: Record<string, string> = {
   'Simulación': 'Simulation',
   'Minijuegos': 'Minigames / Party',
 };
+
+export interface ResolveCoversBatchResponse {
+  processed: number;
+  resolvedCount: number;
+  resolved: Array<{ gameId: number; coverUrl: string; source: string }>;
+}
+
+export interface SyncPushFailure {
+  clientMutationId: string;
+  action: string;
+  error: string;
+}
+
+export interface SyncPushResponse {
+  processedCount: number;
+  appliedIds: string[];
+  failedCount: number;
+  failed: SyncPushFailure[];
+}

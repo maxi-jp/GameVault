@@ -1,5 +1,11 @@
 import Dexie, { type Table } from 'dexie';
-import type { LocalizedTitles, OfflineMutation, PlaylogStatus, OwnershipType } from '@videogames-db/shared';
+import type {
+  LocalizedTitles,
+  OfflineMutation,
+  PlaylogStatus,
+  OwnershipType,
+  SyncPushResponse,
+} from '@videogames-db/shared';
 
 export interface CachedCatalogGame {
   id: number;
@@ -113,7 +119,7 @@ export class GameVaultOfflineDB extends Dexie {
   catalogGames!: Table<CachedCatalogGame, number>;
   gameEntries!: Table<CachedGameEntry, number>;
   lookupBundles!: Table<CachedLookupBundle, string>;
-  mutationQueue!: Table<OfflineMutation, string>;
+  mutationQueue!: Table<OfflineMutation & { lastError?: string }, string>;
 
   constructor() {
     super('GameVaultOfflineDB');
@@ -596,9 +602,15 @@ export async function flushOfflineMutationQueue(): Promise<number> {
     if (!res.ok) {
       throw new Error('Failed to push offline mutations');
     }
-    const result = (await res.json()) as { appliedIds: string[] };
+    const result = (await res.json()) as SyncPushResponse;
     if (result.appliedIds?.length) {
       await offlineDb.mutationQueue.bulkDelete(result.appliedIds);
+    }
+    if (result.failed?.length) {
+      console.error('Offline sync push reported failed mutations:', result.failed);
+      for (const f of result.failed) {
+        await offlineDb.mutationQueue.update(f.clientMutationId, { lastError: f.error });
+      }
     }
     return result.appliedIds?.length ?? 0;
   })();

@@ -6,6 +6,7 @@ import {
   COLLECTION_CATEGORIES,
   OWNERSHIP_TYPES,
   type OwnershipType,
+  type ResolveCoversBatchResponse,
 } from '@videogames-db/shared';
 import { useAppData, type DateFormatOption } from '../context/AppDataContext.js';
 import type { ActiveTab } from '../hooks/useHashRoute.js';
@@ -223,11 +224,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
           body: JSON.stringify({ gameIds: batch }),
         });
         if (res.ok) {
-          const data = (await res.json()) as {
-            results?: Array<{ gameId: number; coverUrl: string | null }>;
-          };
-          const resolved = (data.results ?? [])
-            .filter((r): r is { gameId: number; coverUrl: string } => Boolean(r.coverUrl))
+          const data = (await res.json()) as ResolveCoversBatchResponse;
+          const resolved = (data.resolved ?? [])
+            .filter((r): r is { gameId: number; coverUrl: string; source: string } => Boolean(r.coverUrl))
             .map((r) => ({ gameId: r.gameId, coverUrl: r.coverUrl }));
           if (resolved.length > 0) {
             foundTotal += resolved.length;

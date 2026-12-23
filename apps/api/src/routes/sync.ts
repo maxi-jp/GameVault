@@ -148,6 +148,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
 
     const db = await getDb();
     const appliedIds: string[] = [];
+    const failed: Array<{ clientMutationId: string; action: string; error: string }> = [];
     const tempGameIdMap = new Map<number, number>();
     const tempEntryIdMap = new Map<number, number>();
     const tempHofIdMap = new Map<number, number>();
@@ -181,22 +182,22 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     };
 
     for (const mutation of parsed.data.mutations) {
-      const [claimed] = await db
-        .insert(schema.processedMutations)
-        .values({
-          clientMutationId: mutation.clientMutationId,
-          userId: jwtUser.id,
-          action: mutation.action,
-        })
-        .onConflictDoNothing()
-        .returning();
-      if (!claimed) {
-        appliedIds.push(mutation.clientMutationId);
-        continue;
-      }
-
       try {
-        if (mutation.action === 'CREATE_CATALOG_GAME') {
+        await db.transaction(async (db) => {
+          const [claimed] = await db
+            .insert(schema.processedMutations)
+            .values({
+              clientMutationId: mutation.clientMutationId,
+              userId: jwtUser.id,
+              action: mutation.action,
+            })
+            .onConflictDoNothing()
+            .returning();
+          if (!claimed) {
+            return;
+          }
+
+          if (mutation.action === 'CREATE_CATALOG_GAME') {
           const catParsed = CreateCatalogGameSchema.safeParse(mutation.payload);
           if (catParsed.success) {
             const d = catParsed.data;
@@ -871,21 +872,29 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             );
         }
       }
+        });
+        appliedIds.push(mutation.clientMutationId);
       } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
         console.error(
-          'Offline sync mutation skipped due to error:',
+          'Offline sync mutation failed (rolled back):',
           mutation.clientMutationId,
           mutation.action,
           err
         );
+        failed.push({
+          clientMutationId: mutation.clientMutationId,
+          action: mutation.action,
+          error: message,
+        });
       }
-
-      appliedIds.push(mutation.clientMutationId);
     }
 
     return {
       processedCount: appliedIds.length,
       appliedIds,
+      failedCount: failed.length,
+      failed,
     };
   });
 
