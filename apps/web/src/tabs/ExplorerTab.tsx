@@ -17,9 +17,11 @@ import {
   Disc3,
   BookOpen,
   Palette,
+  ChevronDown,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
-import type { CachedHallOfFameItem } from '../db/offline-db.js';
+import type { CachedGamePlaylog, CachedHallOfFameItem } from '../db/offline-db.js';
 import {
   useAppData,
   matchesOwnershipFilter,
@@ -107,6 +109,119 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
   const [explorerQuery, setExplorerQuery] = useState('');
   const [explorerPlatformId, setExplorerPlatformId] = useState<number | ''>('');
   const [onlyCollectorsEdition, setOnlyCollectorsEdition] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showOtherFilters, setShowOtherFilters] = useState(false);
+  const [explorerGenreId, setExplorerGenreId] = useState<number | ''>('');
+  const [explorerSeriesId, setExplorerSeriesId] = useState<number | ''>('');
+  const [explorerDeveloperId, setExplorerDeveloperId] = useState<number | ''>('');
+  const [explorerCompanyId, setExplorerCompanyId] = useState<number | ''>('');
+  const [explorerMarketId, setExplorerMarketId] = useState<number | ''>('');
+  const [explorerReleaseFilter, setExplorerReleaseFilter] = useState('');
+  const [explorerBacklogStatus, setExplorerBacklogStatus] = useState('');
+  const [explorerExtraFilter, setExplorerExtraFilter] = useState<
+    '' | 'any_extra' | 'steelbook' | 'guide' | 'artbook' | 'nfc'
+  >('');
+
+  const sortedGenres = useMemo(
+    () =>
+      [...(lookups?.genres ?? [])].sort((a, b) =>
+        collator.compare(
+          locale === 'en' ? a.nameEn : a.nameEs,
+          locale === 'en' ? b.nameEn : b.nameEs
+        )
+      ),
+    [lookups?.genres, locale, collator]
+  );
+  const sortedSeries = useMemo(
+    () => [...(lookups?.series ?? [])].sort((a, b) => collator.compare(a.name, b.name)),
+    [lookups?.series, collator]
+  );
+  const sortedDevelopers = useMemo(
+    () => [...(lookups?.developers ?? [])].sort((a, b) => collator.compare(a.name, b.name)),
+    [lookups?.developers, collator]
+  );
+  const sortedCompanies = useMemo(
+    () => [...(lookups?.companies ?? [])].sort((a, b) => collator.compare(a.name, b.name)),
+    [lookups?.companies, collator]
+  );
+  const sortedMarkets = useMemo(
+    () =>
+      [...(lookups?.markets ?? [])].sort((a, b) =>
+        collator.compare(
+          locale === 'en' ? a.nameEn : a.nameEs,
+          locale === 'en' ? b.nameEn : b.nameEs
+        )
+      ),
+    [lookups?.markets, locale, collator]
+  );
+
+  const releaseYearOptions = useMemo(() => {
+    const years = new Set<number>();
+    const decades = new Set<number>();
+    for (const e of gameEntries) {
+      const g = lookupMaps.gameMap.get(e.gameId);
+      const raw = g?.releaseDateEu || g?.releaseDateUs || g?.releaseDateJp || '';
+      const m = /^(\d{4})/.exec(raw);
+      if (m) {
+        const yr = Number(m[1]);
+        if (yr >= 1970 && yr <= 2035) {
+          years.add(yr);
+          decades.add(Math.floor(yr / 10) * 10);
+        }
+      }
+    }
+    return {
+      decades: [...decades].sort((a, b) => b - a),
+      years: [...years].sort((a, b) => b - a),
+    };
+  }, [gameEntries, lookupMaps.gameMap]);
+
+  const playlogByGameId = useMemo(() => {
+    const priority: Record<string, number> = {
+      dropped: 0,
+      to_play: 1,
+      on_hold: 2,
+      playing: 3,
+      completed: 4,
+      mastered: 5,
+    };
+    const map = new Map<number, CachedGamePlaylog>();
+    for (const p of lookups?.playlogs ?? []) {
+      const rank = priority[p.status] ?? 0;
+      const prev = map.get(p.gameId);
+      if (!prev || rank > (priority[prev.status] ?? 0)) {
+        map.set(p.gameId, p);
+      }
+    }
+    return map;
+  }, [lookups?.playlogs]);
+
+  const otherFiltersCount =
+    (explorerGenreId ? 1 : 0) +
+    (explorerSeriesId ? 1 : 0) +
+    (explorerDeveloperId ? 1 : 0) +
+    (explorerCompanyId ? 1 : 0) +
+    (explorerMarketId ? 1 : 0) +
+    (explorerReleaseFilter ? 1 : 0) +
+    (explorerBacklogStatus ? 1 : 0) +
+    (explorerExtraFilter ? 1 : 0);
+
+  const activeFiltersCount =
+    (explorerPlatformId ? 1 : 0) +
+    (ownershipFilter !== 'physical' ? 1 : 0) +
+    (onlyCollectorsEdition ? 1 : 0) +
+    otherFiltersCount;
+
+  const clearOtherFilters = () => {
+    setExplorerGenreId('');
+    setExplorerSeriesId('');
+    setExplorerDeveloperId('');
+    setExplorerCompanyId('');
+    setExplorerMarketId('');
+    setExplorerReleaseFilter('');
+    setExplorerBacklogStatus('');
+    setExplorerExtraFilter('');
+  };
 
   const hallOfFameByEntryId = useMemo(() => {
     const map = new Map<number, CachedHallOfFameItem>();
@@ -271,6 +386,14 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     explorerQuery,
     explorerPlatformId,
     onlyCollectorsEdition,
+    explorerGenreId,
+    explorerSeriesId,
+    explorerDeveloperId,
+    explorerCompanyId,
+    explorerMarketId,
+    explorerReleaseFilter,
+    explorerBacklogStatus,
+    explorerExtraFilter,
     includeFamily,
     ownershipFilter,
     sortBy,
@@ -388,6 +511,72 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
       if (onlyCollectorsEdition) {
         filtered = filtered.filter((item) => Boolean(item.isSpecialEdition));
       }
+      if (explorerGenreId) {
+        const target = Number(explorerGenreId);
+        filtered = filtered.filter((item) => item.game?.genreId === target);
+      }
+      if (explorerSeriesId) {
+        const target = Number(explorerSeriesId);
+        filtered = filtered.filter((item) => item.game?.seriesId === target);
+      }
+      if (explorerDeveloperId) {
+        const target = Number(explorerDeveloperId);
+        filtered = filtered.filter((item) => item.game?.developerId === target);
+      }
+      if (explorerCompanyId) {
+        const target = Number(explorerCompanyId);
+        filtered = filtered.filter((item) => item.game?.companyId === target);
+      }
+      if (explorerMarketId) {
+        const target = Number(explorerMarketId);
+        filtered = filtered.filter((item) => item.marketId === target);
+      }
+      if (explorerReleaseFilter) {
+        if (explorerReleaseFilter.startsWith('decade:')) {
+          const dec = Number(explorerReleaseFilter.slice(7));
+          filtered = filtered.filter((item) => {
+            const raw =
+              item.game?.releaseDateEu ||
+              item.game?.releaseDateUs ||
+              item.game?.releaseDateJp ||
+              '';
+            const m = /^(\d{4})/.exec(raw);
+            if (!m) return false;
+            const yr = Number(m[1]);
+            return yr >= dec && yr < dec + 10;
+          });
+        } else if (explorerReleaseFilter.startsWith('year:')) {
+          const yrPrefix = explorerReleaseFilter.slice(5);
+          filtered = filtered.filter((item) => {
+            const raw =
+              item.game?.releaseDateEu ||
+              item.game?.releaseDateUs ||
+              item.game?.releaseDateJp ||
+              '';
+            return raw.startsWith(yrPrefix);
+          });
+        }
+      }
+      if (explorerBacklogStatus) {
+        if (explorerBacklogStatus === 'none') {
+          filtered = filtered.filter((item) => !playlogByGameId.has(item.gameId));
+        } else {
+          filtered = filtered.filter(
+            (item) => playlogByGameId.get(item.gameId)?.status === explorerBacklogStatus
+          );
+        }
+      }
+      if (explorerExtraFilter) {
+        filtered = filtered.filter((item) => {
+          const anc = lookups?.ancillaryCountsByGame?.[item.gameId];
+          if (!anc) return false;
+          if (explorerExtraFilter === 'steelbook') return anc.steelbooks > 0;
+          if (explorerExtraFilter === 'guide') return anc.guides > 0;
+          if (explorerExtraFilter === 'artbook') return anc.artbooks > 0;
+          if (explorerExtraFilter === 'nfc') return anc.nfcFigures > 0;
+          return anc.steelbooks + anc.guides + anc.artbooks + anc.nfcFigures > 0;
+        });
+      }
     }
     return sortItemsClientSide(filtered, sortBy, sortDir);
   }, [
@@ -395,6 +584,16 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
     selectedCategory,
     ownershipFilter,
     onlyCollectorsEdition,
+    explorerGenreId,
+    explorerSeriesId,
+    explorerDeveloperId,
+    explorerCompanyId,
+    explorerMarketId,
+    explorerReleaseFilter,
+    explorerBacklogStatus,
+    explorerExtraFilter,
+    playlogByGameId,
+    lookups?.ancillaryCountsByGame,
     sortItemsClientSide,
     sortBy,
     sortDir,
@@ -495,63 +694,9 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
       </div>
 
       {/* Filter & Action Toolbar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <SearchInput
-            value={explorerQuery}
-            onChange={setExplorerQuery}
-            placeholder={t('storeMode.searchPlaceholder')}
-            className="relative min-w-[200px] flex-1"
-          />
-          {['games', 'platforms', 'controllers', 'accessories', 'steelbooks'].includes(
-            selectedCategory
-          ) && (
-            <select
-              value={explorerPlatformId}
-              onChange={(e) =>
-                setExplorerPlatformId(e.target.value ? Number(e.target.value) : '')
-              }
-              className="min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-            >
-              <option value="">{t('storeMode.allPlatforms')}</option>
-              {lookups?.platforms.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.abbreviation} — {p.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {selectedCategory === 'games' && (
-            <>
-              <button
-                type="button"
-                onClick={() => setOnlyCollectorsEdition((v) => !v)}
-                className={`whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  onlyCollectorsEdition
-                    ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
-                    : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
-                }`}
-              >
-                ★ {onlyCollectorsEdition ? t('fields.onlyCollectors') : t('fields.allEditions')}
-              </button>
-              <select
-                value={ownershipFilter}
-                onChange={(e) => {
-                  setOwnershipFilter(e.target.value as OwnershipFilter);
-                  setExplorerPage(1);
-                }}
-                className="min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="physical">{t('toggles.ownershipFilter.physical')}</option>
-                <option value="owned">{t('toggles.ownershipFilter.owned')}</option>
-                <option value="all">{t('toggles.ownershipFilter.all')}</option>
-                <option value="digital_and_sub">{t('toggles.ownershipFilter.digital_and_sub')}</option>
-                <option value="digital">{t('toggles.ownershipFilter.digital')}</option>
-              </select>
-            </>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center justify-between gap-3">
+      <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        {/* Row 1: Count & Primary Action */}
+        <div className="flex items-center justify-between gap-3">
           <span className="whitespace-nowrap text-xs font-medium text-slate-400">
             Total: <strong className="text-white">{allSortedCategoryItems.length}</strong>
           </span>
@@ -569,6 +714,262 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
             {t('forms.addCollectionItem')}
           </button>
         </div>
+
+        {/* Row 2: Search + Filters Toggle (Games) or Platform Select (Other Categories) */}
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <SearchInput
+            value={explorerQuery}
+            onChange={setExplorerQuery}
+            placeholder={t('storeMode.searchPlaceholder')}
+            className="relative min-w-0 flex-1"
+            inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+          />
+          {selectedCategory === 'games' ? (
+            <button
+              type="button"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((prev) => !prev)}
+              className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+                showFilters || activeFiltersCount > 0
+                  ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                  : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
+              <span>{t('storeMode.filtersBtn')}</span>
+              {activeFiltersCount > 0 && (
+                <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
+          ) : (
+            ['platforms', 'controllers', 'accessories', 'steelbooks'].includes(
+              selectedCategory
+            ) && (
+              <select
+                value={explorerPlatformId}
+                onChange={(e) =>
+                  setExplorerPlatformId(e.target.value ? Number(e.target.value) : '')
+                }
+                className="min-w-0 max-w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none sm:w-56"
+              >
+                <option value="">{t('storeMode.allPlatforms')}</option>
+                {lookups?.platforms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.abbreviation} — {p.name}
+                  </option>
+                ))}
+              </select>
+            )
+          )}
+        </div>
+
+        {/* Collapsible Filter Panel (Games) */}
+        {selectedCategory === 'games' && showFilters && (
+          <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3">
+            {/* Level 1: Primary Filters (symmetric 2x2 grid on mobile, 4-col on lg) */}
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <select
+                value={explorerPlatformId}
+                onChange={(e) =>
+                  setExplorerPlatformId(e.target.value ? Number(e.target.value) : '')
+                }
+                className="min-w-0 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="">{t('storeMode.allPlatforms')}</option>
+                {lookups?.platforms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.abbreviation} — {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={ownershipFilter}
+                onChange={(e) => {
+                  setOwnershipFilter(e.target.value as OwnershipFilter);
+                  setExplorerPage(1);
+                }}
+                className="min-w-0 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="physical">{t('toggles.ownershipFilter.physical')}</option>
+                <option value="owned">{t('toggles.ownershipFilter.owned')}</option>
+                <option value="all">{t('toggles.ownershipFilter.all')}</option>
+                <option value="digital_and_sub">{t('toggles.ownershipFilter.digital_and_sub')}</option>
+                <option value="digital">{t('toggles.ownershipFilter.digital')}</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setOnlyCollectorsEdition((v) => !v)}
+                className={`w-full truncate rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                  onlyCollectorsEdition
+                    ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                    : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                ★ {onlyCollectorsEdition ? t('fields.onlyCollectors') : t('fields.allEditions')}
+              </button>
+              <button
+                type="button"
+                aria-expanded={showOtherFilters}
+                onClick={() => setShowOtherFilters((prev) => !prev)}
+                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                  showOtherFilters || otherFiltersCount > 0
+                    ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                    : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <span className="truncate">{t('storeMode.otherFiltersBtn')}</span>
+                {otherFiltersCount > 0 && (
+                  <span className="shrink-0 rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {otherFiltersCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 transition-transform ${showOtherFilters ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+
+            {/* Level 2: Other Filters */}
+            {showOtherFilters && (
+              <div className="space-y-2.5 border-t border-slate-800/80 pt-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <select
+                  value={explorerGenreId}
+                  onChange={(e) => setExplorerGenreId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allGenres')}</option>
+                  {sortedGenres.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {locale === 'en' ? g.nameEn : g.nameEs}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={explorerSeriesId}
+                  onChange={(e) => setExplorerSeriesId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allSeries')}</option>
+                  {sortedSeries.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={explorerBacklogStatus}
+                  onChange={(e) => setExplorerBacklogStatus(e.target.value)}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.backlogStatusAll')}</option>
+                  <option value="to_play">{t('backlog.statuses.to_play')}</option>
+                  <option value="playing">{t('backlog.statuses.playing')}</option>
+                  <option value="completed">{t('backlog.statuses.completed')}</option>
+                  <option value="mastered">{t('backlog.statuses.mastered')}</option>
+                  <option value="on_hold">{t('backlog.statuses.on_hold')}</option>
+                  <option value="dropped">{t('backlog.statuses.dropped')}</option>
+                  <option value="none">{t('storeMode.backlogStatusNone')}</option>
+                </select>
+                <select
+                  value={explorerDeveloperId}
+                  onChange={(e) =>
+                    setExplorerDeveloperId(e.target.value ? Number(e.target.value) : '')
+                  }
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allDevelopers')}</option>
+                  {sortedDevelopers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={explorerCompanyId}
+                  onChange={(e) => setExplorerCompanyId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allPublishers')}</option>
+                  {sortedCompanies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={explorerReleaseFilter}
+                  onChange={(e) => setExplorerReleaseFilter(e.target.value)}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allYears')}</option>
+                  <optgroup label={t('storeMode.decadesLabel')}>
+                    {releaseYearOptions.decades.map((dec) => (
+                      <option key={dec} value={`decade:${dec}`}>
+                        {t('storeMode.decadeOption', { decade: dec })}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t('storeMode.yearsLabel')}>
+                    {releaseYearOptions.years.map((yr) => (
+                      <option key={yr} value={`year:${yr}`}>
+                        {yr}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+                <select
+                  value={explorerMarketId}
+                  onChange={(e) => setExplorerMarketId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allMarkets')}</option>
+                  {sortedMarkets.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.code} — {locale === 'en' ? m.nameEn : m.nameEs}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={explorerExtraFilter}
+                  onChange={(e) =>
+                    setExplorerExtraFilter(
+                      e.target.value as
+                        | ''
+                        | 'any_extra'
+                        | 'steelbook'
+                        | 'guide'
+                        | 'artbook'
+                        | 'nfc'
+                    )
+                  }
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.extrasAll')}</option>
+                  <option value="any_extra">{t('storeMode.extrasAny')}</option>
+                  <option value="steelbook">{t('storeMode.extrasSteelbook')}</option>
+                  <option value="guide">{t('storeMode.extrasGuide')}</option>
+                  <option value="artbook">{t('storeMode.extrasArtbook')}</option>
+                  <option value="nfc">{t('storeMode.extrasNfc')}</option>
+                </select>
+                </div>
+                {otherFiltersCount > 0 && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={clearOtherFilters}
+                      className="text-xs font-medium text-indigo-300 hover:text-indigo-200 hover:underline"
+                    >
+                      {t('storeMode.clearFilters')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Top Pagination Bar */}
