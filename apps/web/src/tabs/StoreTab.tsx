@@ -14,6 +14,8 @@ import {
   Check,
   Star,
   Bookmark,
+  SlidersHorizontal,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   CachedGameEntry,
@@ -63,6 +65,21 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
 
   const [storeQuery, setStoreQuery] = useState(externalQuery ?? '');
   const [storePlatformId, setStorePlatformId] = useState<number | ''>('');
+  const [storeGenreId, setStoreGenreId] = useState<number | ''>('');
+  const [storeSeriesId, setStoreSeriesId] = useState<number | ''>('');
+  const [storeDeveloperId, setStoreDeveloperId] = useState<number | ''>('');
+  const [storeCompanyId, setStoreCompanyId] = useState<number | ''>('');
+  const [storeMarketId, setStoreMarketId] = useState<number | ''>('');
+  const [storeReleaseFilter, setStoreReleaseFilter] = useState('');
+  const [storeCollectionStatus, setStoreCollectionStatus] = useState<
+    '' | 'owned' | 'not_owned' | 'wanted'
+  >('');
+  const [storeBacklogStatus, setStoreBacklogStatus] = useState('');
+  const [storeExtraFilter, setStoreExtraFilter] = useState<
+    '' | 'special' | 'any_extra' | 'steelbook' | 'guide' | 'artbook' | 'nfc'
+  >('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [showOtherFilters, setShowOtherFilters] = useState(false);
   const [storeSortBy, setStoreSortBy] = useState<'title' | 'launchDate' | 'lastBought'>('lastBought');
   const BATCH_SIZE = 24;
   const [storeSortDir, setStoreSortDir] = useState<'asc' | 'desc'>('desc');
@@ -81,6 +98,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
   }, [
     storeQuery,
     storePlatformId,
+    storeGenreId,
+    storeSeriesId,
+    storeDeveloperId,
+    storeCompanyId,
+    storeMarketId,
+    storeReleaseFilter,
+    storeCollectionStatus,
+    storeBacklogStatus,
+    storeExtraFilter,
     storeSortBy,
     storeSortDir,
     includeFamily,
@@ -98,6 +124,114 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
       collator.compare(a.abbreviation, b.abbreviation)
     );
   }, [lookups?.platforms, collator]);
+
+  const sortedGenres = useMemo(() => {
+    return [...(lookups?.genres ?? [])].sort((a, b) =>
+      collator.compare(
+        locale === 'en' ? a.nameEn : a.nameEs,
+        locale === 'en' ? b.nameEn : b.nameEs
+      )
+    );
+  }, [lookups?.genres, locale, collator]);
+
+  const sortedSeries = useMemo(() => {
+    return [...(lookups?.series ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.series, collator]);
+
+  const sortedDevelopers = useMemo(() => {
+    return [...(lookups?.developers ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.developers, collator]);
+
+  const sortedCompanies = useMemo(() => {
+    return [...(lookups?.companies ?? [])].sort((a, b) => collator.compare(a.name, b.name));
+  }, [lookups?.companies, collator]);
+
+  const sortedMarkets = useMemo(() => {
+    return [...(lookups?.markets ?? [])].sort((a, b) =>
+      collator.compare(
+        locale === 'en' ? a.nameEn : a.nameEs,
+        locale === 'en' ? b.nameEn : b.nameEs
+      )
+    );
+  }, [lookups?.markets, locale, collator]);
+
+  const releaseYearOptions = useMemo(() => {
+    const years = new Set<number>();
+    const decades = new Set<number>();
+    for (const g of catalogGames) {
+      const raw = g.releaseDateEu || g.releaseDateUs || g.releaseDateJp || '';
+      const m = /^(\d{4})/.exec(raw);
+      if (m) {
+        const yr = Number(m[1]);
+        if (yr >= 1970 && yr <= 2035) {
+          years.add(yr);
+          decades.add(Math.floor(yr / 10) * 10);
+        }
+      }
+    }
+    return {
+      decades: [...decades].sort((a, b) => b - a),
+      years: [...years].sort((a, b) => b - a),
+    };
+  }, [catalogGames]);
+
+  const playlogByGameId = useMemo(() => {
+    const priority: Record<string, number> = {
+      dropped: 0,
+      to_play: 1,
+      on_hold: 2,
+      playing: 3,
+      completed: 4,
+      mastered: 5,
+    };
+    const map = new Map<number, CachedGamePlaylog>();
+    for (const p of lookups?.playlogs ?? []) {
+      const rank = priority[p.status] ?? 0;
+      const prev = map.get(p.gameId);
+      if (!prev || rank > (priority[prev.status] ?? 0)) {
+        map.set(p.gameId, p);
+      }
+    }
+    return map;
+  }, [lookups?.playlogs]);
+
+  const activeWantedGameIds = useMemo(() => {
+    const set = new Set<number>();
+    for (const w of lookups?.wantedGames ?? []) {
+      if (w.gameId && !w.purchasedGameEntryId) set.add(w.gameId);
+    }
+    return set;
+  }, [lookups?.wantedGames]);
+
+  const otherFiltersCount =
+    (storeGenreId ? 1 : 0) +
+    (storeSeriesId ? 1 : 0) +
+    (storeDeveloperId ? 1 : 0) +
+    (storeCompanyId ? 1 : 0) +
+    (storeMarketId ? 1 : 0) +
+    (storeReleaseFilter ? 1 : 0) +
+    (storeCollectionStatus ? 1 : 0) +
+    (storeBacklogStatus ? 1 : 0) +
+    (storeExtraFilter ? 1 : 0);
+
+  const activeFiltersCount =
+    (storePlatformId ? 1 : 0) +
+    (ownershipFilter !== 'physical' ? 1 : 0) +
+    otherFiltersCount;
+
+  const clearAllFilters = () => {
+    setStorePlatformId('');
+    setOwnershipFilter('physical');
+    setStoreGenreId('');
+    setStoreSeriesId('');
+    setStoreDeveloperId('');
+    setStoreCompanyId('');
+    setStoreMarketId('');
+    setStoreReleaseFilter('');
+    setStoreCollectionStatus('');
+    setStoreBacklogStatus('');
+    setStoreExtraFilter('');
+  };
 
   const entriesAndDates = useMemo(() => {
     const entriesByGame = new Map<number, CachedGameEntry[]>();
@@ -180,6 +314,76 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
         return g.originalPlatformId === targetId || copies.some((c) => c.platformId === targetId);
       });
     }
+    if (storeGenreId) {
+      const targetGenreId = Number(storeGenreId);
+      candidateGames = candidateGames.filter((g) => g.genreId === targetGenreId);
+    }
+    if (storeSeriesId) {
+      const targetSeriesId = Number(storeSeriesId);
+      candidateGames = candidateGames.filter((g) => g.seriesId === targetSeriesId);
+    }
+    if (storeDeveloperId) {
+      const targetDevId = Number(storeDeveloperId);
+      candidateGames = candidateGames.filter((g) => g.developerId === targetDevId);
+    }
+    if (storeCompanyId) {
+      const targetCompId = Number(storeCompanyId);
+      candidateGames = candidateGames.filter((g) => g.companyId === targetCompId);
+    }
+    if (storeMarketId) {
+      const targetMarketId = Number(storeMarketId);
+      candidateGames = candidateGames.filter((g) =>
+        (entriesByGame.get(g.id) ?? []).some((c) => c.marketId === targetMarketId)
+      );
+    }
+    if (storeReleaseFilter) {
+      if (storeReleaseFilter.startsWith('decade:')) {
+        const dec = Number(storeReleaseFilter.slice(7));
+        candidateGames = candidateGames.filter((g) => {
+          const raw = g.releaseDateEu || g.releaseDateUs || g.releaseDateJp || '';
+          const m = /^(\d{4})/.exec(raw);
+          if (!m) return false;
+          const yr = Number(m[1]);
+          return yr >= dec && yr < dec + 10;
+        });
+      } else if (storeReleaseFilter.startsWith('year:')) {
+        const yrPrefix = storeReleaseFilter.slice(5);
+        candidateGames = candidateGames.filter((g) => {
+          const raw = g.releaseDateEu || g.releaseDateUs || g.releaseDateJp || '';
+          return raw.startsWith(yrPrefix);
+        });
+      }
+    }
+    if (storeCollectionStatus === 'owned') {
+      candidateGames = candidateGames.filter((g) => (entriesByGame.get(g.id)?.length ?? 0) > 0);
+    } else if (storeCollectionStatus === 'not_owned') {
+      candidateGames = candidateGames.filter((g) => (entriesByGame.get(g.id)?.length ?? 0) === 0);
+    } else if (storeCollectionStatus === 'wanted') {
+      candidateGames = candidateGames.filter((g) => activeWantedGameIds.has(g.id));
+    }
+    if (storeBacklogStatus) {
+      if (storeBacklogStatus === 'none') {
+        candidateGames = candidateGames.filter((g) => !playlogByGameId.has(g.id));
+      } else {
+        candidateGames = candidateGames.filter(
+          (g) => playlogByGameId.get(g.id)?.status === storeBacklogStatus
+        );
+      }
+    }
+    if (storeExtraFilter) {
+      candidateGames = candidateGames.filter((g) => {
+        if (storeExtraFilter === 'special') {
+          return (entriesByGame.get(g.id) ?? []).some((c) => c.isSpecialEdition);
+        }
+        const anc = lookups?.ancillaryCountsByGame?.[g.id];
+        if (!anc) return false;
+        if (storeExtraFilter === 'steelbook') return anc.steelbooks > 0;
+        if (storeExtraFilter === 'guide') return anc.guides > 0;
+        if (storeExtraFilter === 'artbook') return anc.artbooks > 0;
+        if (storeExtraFilter === 'nfc') return anc.nfcFigures > 0;
+        return anc.steelbooks + anc.guides + anc.artbooks + anc.nfcFigures > 0;
+      });
+    }
     return candidateGames;
   }, [
     sortedCatalogGames,
@@ -187,6 +391,18 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     searchKeyByGameId,
     storeQuery,
     storePlatformId,
+    storeGenreId,
+    storeSeriesId,
+    storeDeveloperId,
+    storeCompanyId,
+    storeMarketId,
+    storeReleaseFilter,
+    storeCollectionStatus,
+    storeBacklogStatus,
+    storeExtraFilter,
+    activeWantedGameIds,
+    playlogByGameId,
+    lookups?.ancillaryCountsByGame,
     ownershipFilter,
   ]);
 
@@ -271,26 +487,6 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     locale,
   ]);
 
-  const playlogByGameId = useMemo(() => {
-    const priority: Record<string, number> = {
-      dropped: 0,
-      to_play: 1,
-      on_hold: 2,
-      playing: 3,
-      completed: 4,
-      mastered: 5,
-    };
-    const map = new Map<number, CachedGamePlaylog>();
-    for (const p of lookups?.playlogs ?? []) {
-      const rank = priority[p.status] ?? 0;
-      const prev = map.get(p.gameId);
-      if (!prev || rank > (priority[prev.status] ?? 0)) {
-        map.set(p.gameId, p);
-      }
-    }
-    return map;
-  }, [lookups?.playlogs]);
-
   const hallOfFameByGameId = useMemo(() => {
     const entryToGame = new Map(gameEntries.map((e) => [e.id, e.gameId]));
     const map = new Map<number, CachedHallOfFameItem>();
@@ -351,7 +547,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
           </div>
         </div>
 
-        {/* Search & Platform Filter Bar */}
+        {/* Search, Sort & Filters Toggle Bar */}
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
           <SearchInput
             value={storeQuery}
@@ -359,18 +555,6 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
             placeholder={t('storeMode.searchPlaceholder')}
             inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
           />
-          <select
-            value={storePlatformId}
-            onChange={(e) => setStorePlatformId(e.target.value ? Number(e.target.value) : '')}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none sm:w-52"
-          >
-            <option value="">{t('storeMode.allPlatforms')}</option>
-            {sortedPlatforms.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.abbreviation} — {p.name}
-              </option>
-            ))}
-          </select>
           <div className="flex items-center gap-1.5">
             <select
               value={storeSortBy}
@@ -398,18 +582,228 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
               )}
             </button>
           </div>
-          <select
-            value={ownershipFilter}
-            onChange={(e) => setOwnershipFilter(e.target.value as OwnershipFilter)}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
+          <button
+            type="button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters((prev) => !prev)}
+            className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+              showFilters || activeFiltersCount > 0
+                ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+            }`}
           >
-            <option value="physical">{t('toggles.ownershipFilter.physical')}</option>
-            <option value="owned">{t('toggles.ownershipFilter.owned')}</option>
-            <option value="all">{t('toggles.ownershipFilter.all')}</option>
-            <option value="digital_and_sub">{t('toggles.ownershipFilter.digital_and_sub')}</option>
-            <option value="digital">{t('toggles.ownershipFilter.digital')}</option>
-          </select>
+            <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
+            <span>{t('storeMode.filtersBtn')}</span>
+            {activeFiltersCount > 0 && (
+              <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                {activeFiltersCount}
+              </span>
+            )}
+          </button>
         </div>
+
+        {/* Collapsible Filter Panel */}
+        {showFilters && (
+          <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3">
+            {/* Level 1: Primary Filters */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <select
+                value={storePlatformId}
+                onChange={(e) => setStorePlatformId(e.target.value ? Number(e.target.value) : '')}
+                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="">{t('storeMode.allPlatforms')}</option>
+                {sortedPlatforms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.abbreviation} — {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={ownershipFilter}
+                onChange={(e) => setOwnershipFilter(e.target.value as OwnershipFilter)}
+                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="physical">{t('toggles.ownershipFilter.physical')}</option>
+                <option value="owned">{t('toggles.ownershipFilter.owned')}</option>
+                <option value="all">{t('toggles.ownershipFilter.all')}</option>
+                <option value="digital_and_sub">{t('toggles.ownershipFilter.digital_and_sub')}</option>
+                <option value="digital">{t('toggles.ownershipFilter.digital')}</option>
+              </select>
+              <button
+                type="button"
+                aria-expanded={showOtherFilters}
+                onClick={() => setShowOtherFilters((prev) => !prev)}
+                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                  showOtherFilters || otherFiltersCount > 0
+                    ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                    : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <span>{t('storeMode.otherFiltersBtn')}</span>
+                {otherFiltersCount > 0 && (
+                  <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {otherFiltersCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform ${showOtherFilters ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+
+            {/* Level 2: Other Filters */}
+            {showOtherFilters && (
+              <div className="grid grid-cols-1 gap-2.5 border-t border-slate-800/80 pt-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                <select
+                  value={storeGenreId}
+                  onChange={(e) => setStoreGenreId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allGenres')}</option>
+                  {sortedGenres.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {locale === 'en' ? g.nameEn : g.nameEs}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={storeSeriesId}
+                  onChange={(e) => setStoreSeriesId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allSeries')}</option>
+                  {sortedSeries.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={storeCollectionStatus}
+                  onChange={(e) =>
+                    setStoreCollectionStatus(
+                      e.target.value as '' | 'owned' | 'not_owned' | 'wanted'
+                    )
+                  }
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.collectionStatusAll')}</option>
+                  <option value="owned">{t('storeMode.collectionStatusOwned')}</option>
+                  <option value="not_owned">{t('storeMode.collectionStatusNotOwned')}</option>
+                  <option value="wanted">{t('storeMode.collectionStatusWanted')}</option>
+                </select>
+                <select
+                  value={storeBacklogStatus}
+                  onChange={(e) => setStoreBacklogStatus(e.target.value)}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.backlogStatusAll')}</option>
+                  <option value="to_play">{t('backlog.statuses.to_play')}</option>
+                  <option value="playing">{t('backlog.statuses.playing')}</option>
+                  <option value="completed">{t('backlog.statuses.completed')}</option>
+                  <option value="mastered">{t('backlog.statuses.mastered')}</option>
+                  <option value="on_hold">{t('backlog.statuses.on_hold')}</option>
+                  <option value="dropped">{t('backlog.statuses.dropped')}</option>
+                  <option value="none">{t('storeMode.backlogStatusNone')}</option>
+                </select>
+                <select
+                  value={storeDeveloperId}
+                  onChange={(e) => setStoreDeveloperId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allDevelopers')}</option>
+                  {sortedDevelopers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={storeCompanyId}
+                  onChange={(e) => setStoreCompanyId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allPublishers')}</option>
+                  {sortedCompanies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={storeReleaseFilter}
+                  onChange={(e) => setStoreReleaseFilter(e.target.value)}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allYears')}</option>
+                  <optgroup label={t('storeMode.decadesLabel')}>
+                    {releaseYearOptions.decades.map((dec) => (
+                      <option key={dec} value={`decade:${dec}`}>
+                        {t('storeMode.decadeOption', { decade: dec })}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t('storeMode.yearsLabel')}>
+                    {releaseYearOptions.years.map((yr) => (
+                      <option key={yr} value={`year:${yr}`}>
+                        {yr}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+                <select
+                  value={storeMarketId}
+                  onChange={(e) => setStoreMarketId(e.target.value ? Number(e.target.value) : '')}
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allMarkets')}</option>
+                  {sortedMarkets.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.code} — {locale === 'en' ? m.nameEn : m.nameEs}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={storeExtraFilter}
+                  onChange={(e) =>
+                    setStoreExtraFilter(
+                      e.target.value as
+                        | ''
+                        | 'special'
+                        | 'any_extra'
+                        | 'steelbook'
+                        | 'guide'
+                        | 'artbook'
+                        | 'nfc'
+                    )
+                  }
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.extrasAll')}</option>
+                  <option value="special">{t('storeMode.extrasSpecial')}</option>
+                  <option value="any_extra">{t('storeMode.extrasAny')}</option>
+                  <option value="steelbook">{t('storeMode.extrasSteelbook')}</option>
+                  <option value="guide">{t('storeMode.extrasGuide')}</option>
+                  <option value="artbook">{t('storeMode.extrasArtbook')}</option>
+                  <option value="nfc">{t('storeMode.extrasNfc')}</option>
+                </select>
+              </div>
+            )}
+
+            {activeFiltersCount > 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="text-xs font-medium text-indigo-300 hover:text-indigo-200 hover:underline"
+                >
+                  {t('storeMode.clearFilters')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-between px-1 text-xs text-slate-400">
