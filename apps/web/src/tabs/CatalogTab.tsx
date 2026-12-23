@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ArrowUpDown, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react';
 import { SearchInput } from '../components/SearchInput.js';
 import { useAppData } from '../context/AppDataContext.js';
 import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
@@ -51,6 +51,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     locale,
     collator,
     catalogGames,
+    gameEntries,
     lookups,
     setLookups,
     lookupMaps,
@@ -74,6 +75,27 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
   const [catalogSortBy, setCatalogSortBy] = useState<string>('name');
   const [catalogSortDir, setCatalogSortDir] = useState<'asc' | 'desc'>('asc');
   const [catalogPage, setCatalogPage] = useState<number>(1);
+  const [showFilters, setShowFilters] = useState<boolean>(false);
+  const [showOtherFilters, setShowOtherFilters] = useState<boolean>(false);
+  const [catalogPlatformId, setCatalogPlatformId] = useState<number | ''>('');
+  const [catalogGenreId, setCatalogGenreId] = useState<number | ''>('');
+  const [catalogMissingData, setCatalogMissingData] = useState<
+    | ''
+    | 'cover'
+    | 'release_date'
+    | 'genre'
+    | 'developer'
+    | 'publisher'
+    | 'short_code'
+    | 'ean'
+  >('');
+  const [catalogSeriesId, setCatalogSeriesId] = useState<number | ''>('');
+  const [catalogDeveloperId, setCatalogDeveloperId] = useState<number | ''>('');
+  const [catalogCompanyId, setCatalogCompanyId] = useState<number | ''>('');
+  const [catalogReleaseFilter, setCatalogReleaseFilter] = useState<string>('');
+  const [catalogCollectionStatus, setCatalogCollectionStatus] = useState<
+    '' | 'owned' | 'not_owned'
+  >('');
 
   // Quick-add catalog entity state
   const [newCatalogName, setNewCatalogName] = useState<string>('');
@@ -92,7 +114,19 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
 
   useEffect(() => {
     setCatalogPage(1);
-  }, [deferredCatalogQuery, catalogSubTab, pageSize]);
+  }, [
+    deferredCatalogQuery,
+    catalogSubTab,
+    pageSize,
+    catalogPlatformId,
+    catalogGenreId,
+    catalogMissingData,
+    catalogSeriesId,
+    catalogDeveloperId,
+    catalogCompanyId,
+    catalogReleaseFilter,
+    catalogCollectionStatus,
+  ]);
 
   const selectSubTab = (sub: CatalogSubTab) => {
     setCatalogSubTab(sub);
@@ -184,13 +218,169 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     compMap,
   ]);
 
+  const sortedPlatforms = useMemo(
+    () =>
+      [...(lookups?.platforms ?? [])].sort((a, b) =>
+        collator.compare(a.abbreviation || a.name, b.abbreviation || b.name)
+      ),
+    [lookups?.platforms, collator]
+  );
+  const sortedGenres = useMemo(
+    () =>
+      [...(lookups?.genres ?? [])].sort((a, b) =>
+        collator.compare(
+          locale === 'en' ? a.nameEn : a.nameEs,
+          locale === 'en' ? b.nameEn : b.nameEs
+        )
+      ),
+    [lookups?.genres, locale, collator]
+  );
+  const sortedSeries = useMemo(
+    () => [...(lookups?.series ?? [])].sort((a, b) => collator.compare(a.name, b.name)),
+    [lookups?.series, collator]
+  );
+  const sortedDevelopers = useMemo(
+    () => [...(lookups?.developers ?? [])].sort((a, b) => collator.compare(a.name, b.name)),
+    [lookups?.developers, collator]
+  );
+  const sortedCompanies = useMemo(
+    () => [...(lookups?.companies ?? [])].sort((a, b) => collator.compare(a.name, b.name)),
+    [lookups?.companies, collator]
+  );
+  const releaseYearOptions = useMemo(() => {
+    const years = new Set<number>();
+    const decades = new Set<number>();
+    for (const g of catalogGames) {
+      const raw = g.releaseDateEu || g.releaseDateUs || g.releaseDateJp || '';
+      const m = /^(\d{4})/.exec(raw);
+      if (m) {
+        const yr = Number(m[1]);
+        if (yr >= 1970 && yr <= 2035) {
+          years.add(yr);
+          decades.add(Math.floor(yr / 10) * 10);
+        }
+      }
+    }
+    return {
+      decades: [...decades].sort((a, b) => b - a),
+      years: [...years].sort((a, b) => b - a),
+    };
+  }, [catalogGames]);
+
+  const ownedGameIds = useMemo(
+    () => new Set(gameEntries.map((e) => e.gameId)),
+    [gameEntries]
+  );
+  const gameIdsWithBarcode = useMemo(
+    () => new Set((lookups?.barcodes ?? []).map((b) => b.gameId)),
+    [lookups?.barcodes]
+  );
+
+  const otherFiltersCount =
+    (catalogSeriesId ? 1 : 0) +
+    (catalogDeveloperId ? 1 : 0) +
+    (catalogCompanyId ? 1 : 0) +
+    (catalogReleaseFilter ? 1 : 0) +
+    (catalogCollectionStatus ? 1 : 0);
+
+  const activeFiltersCount =
+    (catalogPlatformId ? 1 : 0) +
+    (catalogGenreId ? 1 : 0) +
+    (catalogMissingData ? 1 : 0) +
+    otherFiltersCount;
+
+  const clearAllFilters = () => {
+    setCatalogPlatformId('');
+    setCatalogGenreId('');
+    setCatalogMissingData('');
+    setCatalogSeriesId('');
+    setCatalogDeveloperId('');
+    setCatalogCompanyId('');
+    setCatalogReleaseFilter('');
+    setCatalogCollectionStatus('');
+  };
+
   const catalogFilteredGames = useMemo(() => {
-    if (!qNorm) return catalogSortedGames;
-    return catalogSortedGames.filter((g) => {
-      const key = searchKeyByGameId.get(g.id) ?? '';
-      return key.includes(qNorm);
-    });
-  }, [catalogSortedGames, qNorm, searchKeyByGameId]);
+    let list = catalogSortedGames;
+    if (qNorm) {
+      list = list.filter((g) => {
+        const key = searchKeyByGameId.get(g.id) ?? '';
+        return key.includes(qNorm);
+      });
+    }
+    if (catalogPlatformId) {
+      const target = Number(catalogPlatformId);
+      list = list.filter((g) => g.originalPlatformId === target);
+    }
+    if (catalogGenreId) {
+      const target = Number(catalogGenreId);
+      list = list.filter((g) => g.genreId === target);
+    }
+    if (catalogSeriesId) {
+      const target = Number(catalogSeriesId);
+      list = list.filter((g) => g.seriesId === target);
+    }
+    if (catalogDeveloperId) {
+      const target = Number(catalogDeveloperId);
+      list = list.filter((g) => g.developerId === target);
+    }
+    if (catalogCompanyId) {
+      const target = Number(catalogCompanyId);
+      list = list.filter((g) => g.companyId === target);
+    }
+    if (catalogReleaseFilter) {
+      if (catalogReleaseFilter.startsWith('decade:')) {
+        const dec = Number(catalogReleaseFilter.slice(7));
+        list = list.filter((g) => {
+          const raw = g.releaseDateEu || g.releaseDateUs || g.releaseDateJp || '';
+          const m = /^(\d{4})/.exec(raw);
+          if (!m) return false;
+          const yr = Number(m[1]);
+          return yr >= dec && yr < dec + 10;
+        });
+      } else if (catalogReleaseFilter.startsWith('year:')) {
+        const yrPrefix = catalogReleaseFilter.slice(5);
+        list = list.filter((g) => {
+          const raw = g.releaseDateEu || g.releaseDateUs || g.releaseDateJp || '';
+          return raw.startsWith(yrPrefix);
+        });
+      }
+    }
+    if (catalogCollectionStatus === 'owned') {
+      list = list.filter((g) => ownedGameIds.has(g.id));
+    } else if (catalogCollectionStatus === 'not_owned') {
+      list = list.filter((g) => !ownedGameIds.has(g.id));
+    }
+    if (catalogMissingData) {
+      list = list.filter((g) => {
+        if (catalogMissingData === 'cover') return !g.coverUrl;
+        if (catalogMissingData === 'release_date') {
+          return !g.releaseDateEu && !g.releaseDateUs && !g.releaseDateJp;
+        }
+        if (catalogMissingData === 'genre') return !g.genreId;
+        if (catalogMissingData === 'developer') return !g.developerId;
+        if (catalogMissingData === 'publisher') return !g.companyId;
+        if (catalogMissingData === 'short_code') return !g.shortCode?.trim();
+        if (catalogMissingData === 'ean') return !gameIdsWithBarcode.has(g.id);
+        return true;
+      });
+    }
+    return list;
+  }, [
+    catalogSortedGames,
+    qNorm,
+    searchKeyByGameId,
+    catalogPlatformId,
+    catalogGenreId,
+    catalogSeriesId,
+    catalogDeveloperId,
+    catalogCompanyId,
+    catalogReleaseFilter,
+    catalogCollectionStatus,
+    catalogMissingData,
+    ownedGameIds,
+    gameIdsWithBarcode,
+  ]);
 
   // Visible cover auto-resolution for current page of DB games
   useEffect(() => {
@@ -381,6 +571,236 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       </div>
 
       {/* Filter & Action Toolbar */}
+      {catalogSubTab === 'games' ? (
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          {/* Row 1: Count & Primary Action */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="whitespace-nowrap text-xs font-medium text-slate-400">
+              Total: <strong className="text-white">{catalogFilteredGames.length}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                openCollectionModal({
+                  mode: 'catalog-game',
+                  preselectedGame: null,
+                  editingItem: catalogQuery.trim() ? { title: catalogQuery.trim() } : null,
+                })
+              }
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            >
+              <Plus className="h-4 w-4" />
+              {t('forms.addCatalogGame')}
+            </button>
+          </div>
+
+          {/* Row 2: Search + Filters Toggle */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <SearchInput
+              value={catalogQuery}
+              onChange={setCatalogQuery}
+              placeholder={t('placeholders.searchCatalog')}
+              className="relative min-w-0 flex-1"
+              inputClassName="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((prev) => !prev)}
+              className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+                showFilters || activeFiltersCount > 0
+                  ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                  : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
+              <span>{t('storeMode.filtersBtn')}</span>
+              {activeFiltersCount > 0 && (
+                <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Collapsible Two-Level Filter Panel */}
+          {showFilters && (
+            <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3">
+              {/* Level 1: Core Filters (symmetric 2x2 grid on mobile, 4-col on lg) */}
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <select
+                  value={catalogPlatformId}
+                  onChange={(e) =>
+                    setCatalogPlatformId(e.target.value ? Number(e.target.value) : '')
+                  }
+                  className="min-w-0 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allPlatforms')}</option>
+                  {sortedPlatforms.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.abbreviation} — {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={catalogGenreId}
+                  onChange={(e) =>
+                    setCatalogGenreId(e.target.value ? Number(e.target.value) : '')
+                  }
+                  className="min-w-0 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('storeMode.allGenres')}</option>
+                  {sortedGenres.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {locale === 'en' ? g.nameEn : g.nameEs}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={catalogMissingData}
+                  onChange={(e) =>
+                    setCatalogMissingData(
+                      e.target.value as
+                        | ''
+                        | 'cover'
+                        | 'release_date'
+                        | 'genre'
+                        | 'developer'
+                        | 'publisher'
+                        | 'short_code'
+                        | 'ean'
+                    )
+                  }
+                  className="min-w-0 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">{t('catalogTabs.missingDataAll')}</option>
+                  <option value="cover">{t('catalogTabs.missingDataCover')}</option>
+                  <option value="release_date">{t('catalogTabs.missingDataReleaseDate')}</option>
+                  <option value="genre">{t('catalogTabs.missingDataGenre')}</option>
+                  <option value="developer">{t('catalogTabs.missingDataDeveloper')}</option>
+                  <option value="publisher">{t('catalogTabs.missingDataPublisher')}</option>
+                  <option value="short_code">{t('catalogTabs.missingDataShortCode')}</option>
+                  <option value="ean">{t('catalogTabs.missingDataEan')}</option>
+                </select>
+                <button
+                  type="button"
+                  aria-expanded={showOtherFilters}
+                  onClick={() => setShowOtherFilters((prev) => !prev)}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                    showOtherFilters || otherFiltersCount > 0
+                      ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+                      : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <span className="truncate">{t('storeMode.otherFiltersBtn')}</span>
+                  {otherFiltersCount > 0 && (
+                    <span className="shrink-0 rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                      {otherFiltersCount}
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 transition-transform ${showOtherFilters ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+
+              {/* Level 2: Other Filters */}
+              {showOtherFilters && (
+                <div className="space-y-2.5 border-t border-slate-800/80 pt-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    <select
+                      value={catalogSeriesId}
+                      onChange={(e) =>
+                        setCatalogSeriesId(e.target.value ? Number(e.target.value) : '')
+                      }
+                      className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="">{t('storeMode.allSeries')}</option>
+                      {sortedSeries.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={catalogDeveloperId}
+                      onChange={(e) =>
+                        setCatalogDeveloperId(e.target.value ? Number(e.target.value) : '')
+                      }
+                      className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="">{t('storeMode.allDevelopers')}</option>
+                      {sortedDevelopers.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={catalogCompanyId}
+                      onChange={(e) =>
+                        setCatalogCompanyId(e.target.value ? Number(e.target.value) : '')
+                      }
+                      className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="">{t('storeMode.allPublishers')}</option>
+                      {sortedCompanies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={catalogReleaseFilter}
+                      onChange={(e) => setCatalogReleaseFilter(e.target.value)}
+                      className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="">{t('storeMode.allYears')}</option>
+                      <optgroup label={t('storeMode.decadesLabel')}>
+                        {releaseYearOptions.decades.map((dec) => (
+                          <option key={dec} value={`decade:${dec}`}>
+                            {t('storeMode.decadeOption', { decade: dec })}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label={t('storeMode.yearsLabel')}>
+                        {releaseYearOptions.years.map((yr) => (
+                          <option key={yr} value={`year:${yr}`}>
+                            {yr}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                    <select
+                      value={catalogCollectionStatus}
+                      onChange={(e) =>
+                        setCatalogCollectionStatus(e.target.value as '' | 'owned' | 'not_owned')
+                      }
+                      className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="">{t('storeMode.collectionStatusAll')}</option>
+                      <option value="owned">{t('storeMode.collectionStatusOwned')}</option>
+                      <option value="not_owned">{t('storeMode.collectionStatusNotOwned')}</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {activeFiltersCount > 0 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="text-xs font-medium text-indigo-300 hover:text-indigo-200 hover:underline"
+                  >
+                    {t('storeMode.clearFilters')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
         <SearchInput
           value={catalogQuery}
@@ -388,23 +808,6 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
           placeholder={t('placeholders.searchCatalog')}
           className="relative flex-1 min-w-[220px]"
         />
-
-        {catalogSubTab === 'games' && (
-          <button
-            type="button"
-            onClick={() =>
-              openCollectionModal({
-                mode: 'catalog-game',
-                preselectedGame: null,
-                editingItem: catalogQuery.trim() ? { title: catalogQuery.trim() } : null,
-              })
-            }
-            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-          >
-            <Plus className="h-4 w-4" />
-            {t('forms.addCatalogGame')}
-          </button>
-        )}
 
         {catalogSubTab === 'platforms' && (
           <button
@@ -557,6 +960,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
           </form>
         )}
       </div>
+      )}
 
       {/* 1. GAMES CATALOG TABLE */}
       {catalogSubTab === 'games' ? (
