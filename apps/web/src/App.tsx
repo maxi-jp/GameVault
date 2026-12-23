@@ -309,8 +309,8 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 shadow-lg shadow-indigo-600/30">
-              <Gamepad2 className="h-6 w-6 text-white" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-500/40 bg-indigo-500/15 shadow-lg shadow-indigo-500/10">
+              <Gamepad2 className="h-6 w-6 text-indigo-400" />
             </div>
             <div>
               <div className="flex items-center gap-2">
