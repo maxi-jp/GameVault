@@ -808,12 +808,13 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                 type="button"
                 aria-expanded={showOtherFilters}
                 onClick={() => setShowOtherFilters((prev) => !prev)}
-                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-semibold shadow-sm transition ${
                   showOtherFilters || otherFiltersCount > 0
-                    ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
-                    : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 hover:text-white'
+                    ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/30'
+                    : 'border-indigo-500/30 bg-slate-800/80 text-slate-100 hover:border-indigo-500/50 hover:bg-slate-800'
                 }`}
               >
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
                 <span className="truncate">{t('storeMode.otherFiltersBtn')}</span>
                 {otherFiltersCount > 0 && (
                   <span className="shrink-0 rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
@@ -821,7 +822,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                   </span>
                 )}
                 <ChevronDown
-                  className={`h-4 w-4 shrink-0 transition-transform ${showOtherFilters ? 'rotate-180' : ''}`}
+                  className={`h-4 w-4 shrink-0 text-indigo-300 transition-transform ${showOtherFilters ? 'rotate-180' : ''}`}
                 />
               </button>
             </div>
