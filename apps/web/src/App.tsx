@@ -86,6 +86,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     lookups,
     setLookups,
     pendingMutationsCount,
+    failedMutations,
     handleSync,
     loadFromIndexedDb,
     openCollectionModal,
@@ -396,10 +397,15 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
               type="button"
               onClick={() => setOptionsOpen(true)}
               title={t('options.title')}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              className="relative flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
             >
               <Settings className="h-3.5 w-3.5 text-indigo-400" />
               <span className="hidden sm:inline">{t('options.button')}</span>
+              {failedMutations.length > 0 && (
+                <span className="ml-0.5 rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {failedMutations.length}
+                </span>
+              )}
             </button>
 
             <button

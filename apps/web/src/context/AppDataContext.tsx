@@ -8,7 +8,7 @@ import React, {
   useRef,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CollectionCategory, OwnershipType } from '@videogames-db/shared';
+import type { CollectionCategory, OfflineMutation, OwnershipType } from '@videogames-db/shared';
 import type { ActiveTab } from '../hooks/useHashRoute.js';
 import {
   offlineDb,
@@ -205,6 +205,9 @@ export interface AppDataContextValue {
   lookups: CachedLookupBundle | null;
   setLookups: React.Dispatch<React.SetStateAction<CachedLookupBundle | null>>;
   pendingMutationsCount: number;
+  failedMutations: Array<OfflineMutation & { lastError?: string }>;
+  retryFailedMutations: () => Promise<void>;
+  discardFailedMutation: (clientMutationId: string) => Promise<void>;
   lookupMaps: LookupMaps;
   searchKeyByGameId: Map<number, string>;
   handleSync: (force?: boolean) => Promise<void>;
@@ -361,6 +364,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const [gameEntries, setGameEntries] = useState<CachedGameEntry[]>([]);
   const [lookups, setLookups] = useState<CachedLookupBundle | null>(null);
   const [pendingMutationsCount, setPendingMutationsCount] = useState(0);
+  const [failedMutations, setFailedMutations] = useState<Array<OfflineMutation & { lastError?: string }>>([]);
 
   // Modal states
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -398,16 +402,23 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const coverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadFromIndexedDb = useCallback(async () => {
-    const [games, entries, bundle, queueCount] = await Promise.all([
+    const [games, entries, bundle, allQueued] = await Promise.all([
       offlineDb.catalogGames.toArray(),
       offlineDb.gameEntries.toArray(),
       offlineDb.lookupBundles.get('current'),
-      offlineDb.mutationQueue.count(),
+      offlineDb.mutationQueue.toArray(),
     ]);
     setCatalogGames(games);
     setGameEntries(entries);
     if (bundle) setLookups(bundle);
-    setPendingMutationsCount(queueCount);
+    setPendingMutationsCount(allQueued.length);
+    setFailedMutations(allQueued.filter((m) => Boolean(m.lastError)));
+  }, []);
+
+  const refreshQueueState = useCallback(async () => {
+    const allQueued = await offlineDb.mutationQueue.toArray();
+    setPendingMutationsCount(allQueued.length);
+    setFailedMutations(allQueued.filter((m) => Boolean(m.lastError)));
   }, []);
 
   const handleSync = useCallback(async (force = false) => {
@@ -419,8 +430,7 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
       if (!result.unchanged) {
         await loadFromIndexedDb();
       } else {
-        const queueCount = await offlineDb.mutationQueue.count();
-        setPendingMutationsCount(queueCount);
+        await refreshQueueState();
       }
     } catch (err) {
       if (err instanceof SyncHttpError) {
@@ -435,7 +445,26 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     } finally {
       setSyncing(false);
     }
-  }, [locale, loadFromIndexedDb]);
+  }, [locale, loadFromIndexedDb, refreshQueueState]);
+
+  const retryFailedMutations = useCallback(async () => {
+    const queued = await offlineDb.mutationQueue.toArray();
+    for (const m of queued) {
+      if (m.lastError) {
+        await offlineDb.mutationQueue.update(m.clientMutationId, { lastError: undefined });
+      }
+    }
+    await refreshQueueState();
+    await handleSync(true);
+  }, [handleSync, refreshQueueState]);
+
+  const discardFailedMutation = useCallback(
+    async (clientMutationId: string) => {
+      await offlineDb.mutationQueue.delete(clientMutationId);
+      await refreshQueueState();
+    },
+    [refreshQueueState]
+  );
 
   useEffect(() => {
     loadFromIndexedDb().then(() => {
@@ -671,6 +700,9 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
     lookups,
     setLookups,
     pendingMutationsCount,
+    failedMutations,
+    retryFailedMutations,
+    discardFailedMutation,
     lookupMaps,
     searchKeyByGameId,
     handleSync,

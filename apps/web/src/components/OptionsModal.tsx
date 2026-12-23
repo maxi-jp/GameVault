@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud, AlertTriangle } from 'lucide-react';
 import {
   APP_VERSION,
   COLLECTION_CATEGORIES,
@@ -43,6 +43,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     syncing,
     handleSync,
     applyResolvedCovers,
+    formatDate,
+    failedMutations,
+    retryFailedMutations,
+    discardFailedMutation,
     appOptions,
     updateAppOptions,
     resetAppOptions,
@@ -358,6 +362,54 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4 text-sm">
+          {/* Sync Conflicts (failed offline mutations) */}
+          {failedMutations.length > 0 && (
+            <section className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-950/25 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-rose-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{t('options.syncConflictsTitle', { count: failedMutations.length })}</span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => void retryFailedMutations()}
+                  disabled={syncing}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${syncing ? 'animate-spin' : ''}`} />
+                  {t('options.syncConflictsRetryAll')}
+                </button>
+              </div>
+              <div className="space-y-2">
+                {failedMutations.map((m) => (
+                  <div
+                    key={m.clientMutationId}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-rose-500/25 bg-slate-950/70 p-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-semibold text-rose-200">{m.action}</span>
+                        <span className="text-[10px] text-slate-500">{formatDate(m.createdAt)}</span>
+                      </div>
+                      <p className="break-words text-[11px] text-rose-300/90">{m.lastError}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(t('options.syncConflictsDiscardConfirm'))) {
+                          void discardFailedMutation(m.clientMutationId);
+                        }
+                      }}
+                      className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-rose-500/50 hover:text-rose-200"
+                    >
+                      {t('options.syncConflictsDiscard')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* General & Language */}
           <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
