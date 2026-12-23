@@ -8,6 +8,8 @@ import {
   CreateWantedGameSchema,
   CreateCatalogGameSchema,
   CreateHallOfFameSchema,
+  CatalogEntitySchemas,
+  type CatalogEntityType,
 } from '@videogames-db/shared';
 import { getDb, getDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
@@ -638,16 +640,14 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           }
         }
       } else if (mutation.action === 'UPSERT_CATALOG_ENTITY') {
-        const entityType = String(mutation.payload.entityType ?? '');
+        const entityType = String(mutation.payload.entityType ?? '') as CatalogEntityType;
         const rawEntityId = mutation.payload.id ? Number(mutation.payload.id) : 0;
         const entityId =
           rawEntityId > 0
             ? rawEntityId
             : (resolveEntityId(entityType, rawEntityId) ?? 0);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const p = (mutation.payload.data ?? {}) as Record<string, any>;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const catTableMap: Record<string, any> = {
+        const catTableMap: Record<CatalogEntityType, any> = {
           platforms: schema.platforms,
           stores: schema.stores,
           nfcTypes: schema.nfcFigureTypes,
@@ -658,33 +658,58 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           genres: schema.genres,
         };
         const tbl = catTableMap[entityType];
-        if (tbl) {
-          const resolvedData = { ...p };
-          if ('companyId' in resolvedData) {
-            resolvedData.companyId = resolveEntityId('companies', resolvedData.companyId);
-          }
-          if ('developerId' in resolvedData) {
-            resolvedData.developerId = resolveEntityId('developers', resolvedData.developerId);
-          }
-          if ('typeId' in resolvedData) {
-            resolvedData.typeId = resolveEntityId('nfcTypes', resolvedData.typeId);
-          }
-          assertNoNegativeIds(mutation.action, resolvedData);
-          if (entityId > 0) {
+        const entitySchema = CatalogEntitySchemas[entityType];
+        if (!tbl || !entitySchema) {
+          throw new Error(`Unsupported catalog entityType "${entityType}"`);
+        }
+
+        const rawPayload = (mutation.payload.data ?? {}) as Record<string, unknown>;
+        const validator = entityId > 0 ? entitySchema.partial() : entitySchema;
+        const parsedEntity = validator.safeParse(rawPayload);
+        if (!parsedEntity.success) {
+          throw new Error(
+            `Invalid ${entityType} payload: ${parsedEntity.error.issues
+              .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
+              .join('; ')}`
+          );
+        }
+
+        const resolvedData: Record<string, unknown> = { ...parsedEntity.data };
+        if ('companyId' in resolvedData) {
+          resolvedData.companyId = resolveEntityId(
+            'companies',
+            resolvedData.companyId as number | null | undefined
+          );
+        }
+        if ('developerId' in resolvedData) {
+          resolvedData.developerId = resolveEntityId(
+            'developers',
+            resolvedData.developerId as number | null | undefined
+          );
+        }
+        if ('typeId' in resolvedData) {
+          resolvedData.typeId = resolveEntityId(
+            'nfcTypes',
+            resolvedData.typeId as number | null | undefined
+          );
+        }
+        assertNoNegativeIds(mutation.action, resolvedData);
+        if (entityId > 0) {
+          if (Object.keys(resolvedData).length > 0) {
             await db.update(tbl).set(resolvedData).where(eq(tbl.id, entityId));
-          } else {
-            const [inserted] = await db
-              .insert(tbl)
-              .values(resolvedData)
-              .returning({ id: tbl.id });
-            const tempKey = mutation.payload.tempId
-              ? Number(mutation.payload.tempId)
-              : rawEntityId < 0
-                ? rawEntityId
-                : 0;
-            if (inserted && tempKey < 0) {
-              tempEntityIdMap.set(`${entityType}:${tempKey}`, inserted.id);
-            }
+          }
+        } else {
+          const [inserted] = await db
+            .insert(tbl)
+            .values(resolvedData)
+            .returning({ id: tbl.id });
+          const tempKey = mutation.payload.tempId
+            ? Number(mutation.payload.tempId)
+            : rawEntityId < 0
+              ? rawEntityId
+              : 0;
+          if (inserted && tempKey < 0) {
+            tempEntityIdMap.set(`${entityType}:${tempKey}`, inserted.id);
           }
         }
       } else if (mutation.action === 'DELETE_WANTED_GAME') {

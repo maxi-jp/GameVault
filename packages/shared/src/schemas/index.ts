@@ -260,3 +260,50 @@ export interface SyncPushResponse {
   failedCount: number;
   failed: SyncPushFailure[];
 }
+
+export const CatalogEntitySchemas = {
+  platforms: z.object({
+    abbreviation: z.string().trim().min(1),
+    name: z.string().trim().min(1),
+    companyId: z.coerce.number().int().nullable().optional(),
+    releaseDateJp: z.string().trim().nullable().optional(),
+    releaseDateUs: z.string().trim().nullable().optional(),
+    releaseDateEu: z.string().trim().nullable().optional(),
+    generation: z.coerce.number().int().nullable().optional(),
+  }),
+  stores: z.object({
+    name: z.string().trim().min(1),
+    websiteUrl: z.string().trim().nullable().optional(),
+    isDigital: z.boolean().optional(),
+  }),
+  nfcTypes: z.object({
+    name: z.string().trim().min(1),
+    companyId: z.coerce.number().int().nullable().optional(),
+  }),
+  nfcSeries: z.object({
+    name: z.string().trim().min(1),
+    typeId: z.coerce.number().int().nullable().optional(),
+    companyId: z.coerce.number().int().nullable().optional(),
+  }),
+  series: z.object({
+    name: z.string().trim().min(1),
+    localizedNames: LocalizedTitlesSchema.nullable().optional(),
+    companyId: z.coerce.number().int().nullable().optional(),
+    developerId: z.coerce.number().int().nullable().optional(),
+  }),
+  companies: z.object({
+    name: z.string().trim().min(1),
+    websiteUrl: z.string().trim().nullable().optional(),
+  }),
+  developers: z.object({
+    name: z.string().trim().min(1),
+    websiteUrl: z.string().trim().nullable().optional(),
+  }),
+  genres: z.object({
+    code: z.string().trim().min(1),
+    nameEs: z.string().trim().min(1),
+    nameEn: z.string().trim().min(1),
+  }),
+} as const;
+
+export type CatalogEntityType = keyof typeof CatalogEntitySchemas;
