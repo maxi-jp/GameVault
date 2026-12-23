@@ -795,12 +795,6 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
             </div>
           )}
 
-          {/* Footer: Total count */}
-          <div className="flex items-center justify-end text-xs font-medium text-slate-400">
-            <span>
-              Total: <strong className="text-white">{catalogFilteredGames.length}</strong>
-            </span>
-          </div>
         </div>
       ) : (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">

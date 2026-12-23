@@ -966,12 +966,6 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
           </div>
         )}
 
-        {/* Footer: Total count */}
-        <div className="flex items-center justify-end text-xs font-medium text-slate-400">
-          <span>
-            Total: <strong className="text-white">{allSortedCategoryItems.length}</strong>
-          </span>
-        </div>
       </div>
 
       {/* Top Pagination Bar */}
