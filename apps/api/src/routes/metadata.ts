@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -501,6 +502,57 @@ async function resizeAndCompressCoverBuffer(inputBuffer: Buffer): Promise<Buffer
     .toBuffer();
 }
 
+function isPrivateOrReservedIp(ip: string): boolean {
+  const version = net.isIP(ip);
+  if (version === 4) {
+    const parts = ip.split('.').map(Number);
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // Carrier-grade NAT (Tailscale uses this!)
+    if (a === 169 && b === 254) return true; // Link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a >= 224) return true; // Multicast / reserved
+    return false;
+  }
+  if (version === 6) {
+    const lower = ip.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // Unique local
+    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
+      return true; // Link-local
+    }
+    const v4Mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
+    if (v4Mapped) return isPrivateOrReservedIp(v4Mapped[1]);
+    return false;
+  }
+  return false;
+}
+
+export function isSafeRemoteImageUrl(rawUrl: string): boolean {
+  if (!rawUrl || rawUrl.startsWith('/api/') || rawUrl.startsWith('data:')) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return false;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.ts.net')
+  ) {
+    return false;
+  }
+  if (net.isIP(host) && isPrivateOrReservedIp(host)) return false;
+  return true;
+}
+
 /**
  * Downloads a remote image URL (max 5 MB), converts it to WebP, and writes it to imgPath.
  */
@@ -511,6 +563,7 @@ async function cacheRemoteImageToDisk(
 ): Promise<string | null> {
   if (!remoteUrl || remoteUrl.startsWith('/api/') || remoteUrl.startsWith('data:')) return null;
   const cleanUrl = remoteUrl.trim();
+  if (!isSafeRemoteImageUrl(cleanUrl)) return null;
 
   if (fs.existsSync(imgPath)) {
     return imgPath;
@@ -606,15 +659,35 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     const { gameId } = request.params as { gameId: string };
     const query = request.query as { u?: string };
     const id = Number(gameId);
-    let remoteUrl = query.u?.trim() ?? null;
+    if (!Number.isFinite(id) || id <= 0) {
+      return reply.status(400).send({ error: 'Invalid game id' });
+    }
+    const requestedUrl = query.u?.trim() || null;
 
-    if (!remoteUrl) {
-      const db = await getDb();
-      const [game] = await db.select().from(schema.games).where(eq(schema.games.id, id));
-      remoteUrl = game?.coverUrl ?? null;
+    const db = await getDb();
+    const [gameRows, overrideRows] = await Promise.all([
+      db.select({ coverUrl: schema.games.coverUrl }).from(schema.games).where(eq(schema.games.id, id)),
+      db
+        .select({ coverUrl: schema.userGameOverrides.coverUrl })
+        .from(schema.userGameOverrides)
+        .where(eq(schema.userGameOverrides.gameId, id)),
+    ]);
+    const allowedUrls = new Set(
+      [...gameRows, ...overrideRows]
+        .map((r) => r.coverUrl?.trim())
+        .filter((u): u is string => Boolean(u))
+    );
+
+    if (requestedUrl && !allowedUrls.has(requestedUrl)) {
+      return reply.status(403).send({ error: 'Cover URL does not match stored record' });
     }
 
+    const remoteUrl = requestedUrl ?? (gameRows[0]?.coverUrl?.trim() || overrideRows[0]?.coverUrl?.trim() || null);
+
     if (remoteUrl) {
+      if (!isSafeRemoteImageUrl(remoteUrl)) {
+        return reply.status(400).send({ error: 'Disallowed remote cover URL' });
+      }
       const urlHash = getUrlHash(remoteUrl);
       const etag = `"cover-${id}-${urlHash}"`;
       if (request.headers['if-none-match'] === etag) {
@@ -656,29 +729,37 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Invalid item id' });
     }
 
-    let remoteUrl = query.u?.trim() ?? null;
-    if (!remoteUrl) {
-      const db = await getDb();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const tableMap: Record<string, any> = {
-        games: schema.gameEntries,
-        platforms: schema.platformEntries,
-        controllers: schema.controllerEntries,
-        accessories: schema.accessoryEntries,
-        'emulation-consoles': schema.emulationConsoleEntries,
-        'nfc-figures': schema.nfcFigureEntries,
-        steelbooks: schema.steelbookEntries,
-        guides: schema.guideEntries,
-        artbooks: schema.artbookEntries,
-      };
-      const tbl = tableMap[category];
-      if (tbl) {
-        const [row] = await db.select().from(tbl).where(eq(tbl.id, itemId));
-        remoteUrl = row?.imageUrl ?? null;
-      }
+    const requestedUrl = query.u?.trim() || null;
+    const db = await getDb();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tableMap: Record<string, any> = {
+      games: schema.gameEntries,
+      platforms: schema.platformEntries,
+      controllers: schema.controllerEntries,
+      accessories: schema.accessoryEntries,
+      'emulation-consoles': schema.emulationConsoleEntries,
+      'nfc-figures': schema.nfcFigureEntries,
+      steelbooks: schema.steelbookEntries,
+      guides: schema.guideEntries,
+      artbooks: schema.artbookEntries,
+    };
+    const tbl = tableMap[category];
+    if (!tbl) {
+      return reply.status(400).send({ error: `Unsupported category: ${category}` });
+    }
+    const [row] = await db.select({ imageUrl: tbl.imageUrl }).from(tbl).where(eq(tbl.id, itemId));
+    const storedUrl = row?.imageUrl?.trim() || null;
+
+    if (requestedUrl && requestedUrl !== storedUrl) {
+      return reply.status(403).send({ error: 'Image URL does not match stored record' });
     }
 
+    const remoteUrl = requestedUrl ?? storedUrl;
+
     if (remoteUrl) {
+      if (!isSafeRemoteImageUrl(remoteUrl)) {
+        return reply.status(400).send({ error: 'Disallowed remote image URL' });
+      }
       const urlHash = getUrlHash(remoteUrl);
       const etag = `"item-${category}-${itemId}-${urlHash}"`;
       if (request.headers['if-none-match'] === etag) {
