@@ -581,52 +581,64 @@ export async function queueOrExecuteMutation(
 
   await offlineDb.mutationQueue.put(mutation);
 
-  if (navigator.onLine) {
-    try {
-      await flushOfflineMutationQueue();
-      return { queuedOffline: false, tempId: assignedTempId };
-    } catch {
-      return { queuedOffline: true, tempId: assignedTempId };
-    }
+  // Always attempt an immediate flush instead of trusting navigator.onLine
+  // (mobile browsers over Tailscale/VPN can report navigator.onLine === false while the API is reachable).
+  try {
+    await flushOfflineMutationQueue();
+    return { queuedOffline: false, tempId: assignedTempId };
+  } catch {
+    return { queuedOffline: true, tempId: assignedTempId };
   }
-  return { queuedOffline: true, tempId: assignedTempId };
 }
 
 let flushInFlight: Promise<number> | null = null;
+let flushNeedsRerun = false;
 
 export async function flushOfflineMutationQueue(): Promise<number> {
-  if (flushInFlight) return flushInFlight;
+  if (flushInFlight) {
+    flushNeedsRerun = true;
+    return flushInFlight;
+  }
 
   flushInFlight = (async () => {
-    const pending = await offlineDb.mutationQueue.toArray();
-    if (pending.length === 0) return 0;
+    let totalApplied = 0;
 
-    const res = await fetch('/api/v1/sync/push', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mutations: pending }),
-      signal: AbortSignal.timeout(20000),
-    });
+    do {
+      flushNeedsRerun = false;
+      const allPending = await offlineDb.mutationQueue.toArray();
+      const pending = allPending.filter((m) => !m.lastError);
+      if (pending.length === 0) break;
 
-    if (!res.ok) {
-      throw new SyncHttpError(res.status, `Failed to push offline mutations (HTTP ${res.status})`);
-    }
-    const result = (await res.json()) as SyncPushResponse;
-    if (result.appliedIds?.length) {
-      await offlineDb.mutationQueue.bulkDelete(result.appliedIds);
-    }
-    if (result.failed?.length) {
-      console.error('Offline sync push reported failed mutations:', result.failed);
-      for (const f of result.failed) {
-        await offlineDb.mutationQueue.update(f.clientMutationId, { lastError: f.error });
+      const res = await fetch('/api/v1/sync/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mutations: pending }),
+        signal: AbortSignal.timeout(20000),
+      });
+
+      if (!res.ok) {
+        throw new SyncHttpError(res.status, `Failed to push offline mutations (HTTP ${res.status})`);
       }
-    }
-    return result.appliedIds?.length ?? 0;
+      const result = (await res.json()) as SyncPushResponse;
+      if (result.appliedIds?.length) {
+        await offlineDb.mutationQueue.bulkDelete(result.appliedIds);
+        totalApplied += result.appliedIds.length;
+      }
+      if (result.failed?.length) {
+        console.error('Offline sync push reported failed mutations:', result.failed);
+        for (const f of result.failed) {
+          await offlineDb.mutationQueue.update(f.clientMutationId, { lastError: f.error });
+        }
+      }
+    } while (flushNeedsRerun);
+
+    return totalApplied;
   })();
 
   try {
     return await flushInFlight;
   } finally {
     flushInFlight = null;
+    flushNeedsRerun = false;
   }
 }

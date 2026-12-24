@@ -368,26 +368,19 @@ export const CatalogGameFormModal: React.FC<CatalogGameFormModalProps> = ({
           coverUrl: cleanCover,
           hasUserOverride: true,
         });
-        if (!navigator.onLine) {
+        try {
+          const res = await fetch(`/api/v1/catalog/games/${preselectedGame.id}/override`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(overridePayload),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!res.ok) throw new Error('Override failed');
+        } catch {
           await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
             gameId: preselectedGame.id,
             ...overridePayload,
           });
-        } else {
-          try {
-            const res = await fetch(`/api/v1/catalog/games/${preselectedGame.id}/override`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(overridePayload),
-              signal: AbortSignal.timeout(5000),
-            });
-            if (!res.ok) throw new Error('Override failed');
-          } catch {
-            await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
-              gameId: preselectedGame.id,
-              ...overridePayload,
-            });
-          }
         }
       }
 

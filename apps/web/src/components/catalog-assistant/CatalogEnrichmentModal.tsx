@@ -368,26 +368,27 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
         hasUserOverride: true,
       });
 
-      if (!navigator.onLine) {
+      try {
+        const res = await fetch(`/api/v1/catalog/games/${currentGame.id}/override`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(overridePayload),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          console.warn(
+            `Override PUT failed (HTTP ${res.status}) for game #${currentGame.id}:`,
+            errText
+          );
+          throw new Error(`HTTP ${res.status}`);
+        }
+      } catch (err) {
+        console.warn(`Falling back to offline queue for game #${currentGame.id}:`, err);
         await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
           gameId: currentGame.id,
           ...overridePayload,
         });
-      } else {
-        try {
-          const res = await fetch(`/api/v1/catalog/games/${currentGame.id}/override`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(overridePayload),
-            signal: AbortSignal.timeout(15000),
-          });
-          if (!res.ok) throw new Error('Override failed');
-        } catch {
-          await queueOrExecuteMutation('UPDATE_GAME_OVERRIDE', {
-            gameId: currentGame.id,
-            ...overridePayload,
-          });
-        }
       }
 
       await loadFromIndexedDb();
