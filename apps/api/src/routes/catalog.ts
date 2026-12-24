@@ -263,13 +263,13 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
       savedOverride = inserted;
     }
 
-    if (parsed.data.coverUrl !== undefined) {
+    if (parsed.data.coverUrl !== undefined && parsed.data.coverUrl !== game.coverUrl) {
       await db
         .update(schema.games)
         .set({ coverUrl: parsed.data.coverUrl })
         .where(eq(schema.games.id, gameId));
       if (parsed.data.coverUrl) {
-        await cacheCoverImageToDisk(gameId, parsed.data.coverUrl);
+        void cacheCoverImageToDisk(gameId, parsed.data.coverUrl).catch(() => {});
       } else {
         await deleteCachedCoverFromDisk(gameId);
       }

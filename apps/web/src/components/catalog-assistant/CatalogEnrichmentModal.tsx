@@ -47,17 +47,27 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
   onClose,
 }) => {
   const { t, i18n } = useTranslation();
-  const { lookups, formatDate, loadFromIndexedDb } = useAppData();
+  const { catalogGames, lookups, formatDate, loadFromIndexedDb } = useAppData();
   const locale = i18n.language === 'en' ? 'en' : 'es';
   const collator = useMemo(() => new Intl.Collator(locale, { sensitivity: 'base' }), [locale]);
 
-  const initialIdx = useMemo(() => {
-    const idx = games.findIndex((g) => g.id === initialGameId);
-    return idx >= 0 ? idx : 0;
-  }, [games, initialGameId]);
+  // Snapshot the game list on mount so editing fields (e.g. assigning a genre while
+  // filtered by missing genre) never shifts indices or skips items on Save & Next.
+  const [sessionGames] = useState<CachedCatalogGame[]>(() => games);
+  const liveGameById = useMemo(
+    () => new Map(catalogGames.map((g) => [g.id, g])),
+    [catalogGames]
+  );
+  const modalGames = useMemo(
+    () => sessionGames.map((g) => liveGameById.get(g.id) ?? g),
+    [sessionGames, liveGameById]
+  );
 
-  const [currentIndex, setCurrentIndex] = useState(initialIdx);
-  const currentGame = games[currentIndex] ?? null;
+  const [currentIndex, setCurrentIndex] = useState(() => {
+    const idx = sessionGames.findIndex((g) => g.id === initialGameId);
+    return idx >= 0 ? idx : 0;
+  });
+  const currentGame = modalGames[currentIndex] ?? null;
 
   // Column 1 (DB editable state)
   const [title, setTitle] = useState('');
@@ -369,7 +379,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(overridePayload),
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(15000),
           });
           if (!res.ok) throw new Error('Override failed');
         } catch {
@@ -487,7 +497,7 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
                 {t('catalogAssistant.title')} — {currentGame.localizedTitles?.[locale] ?? currentGame.title}
               </h3>
               <p className="text-[11px] text-slate-400">
-                #{currentGame.id} · {currentIndex + 1} / {games.length}
+                #{currentGame.id} · {currentIndex + 1} / {modalGames.length}
               </p>
             </div>
           </div>
@@ -512,8 +522,8 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={currentIndex >= games.length - 1}
-              onClick={() => setCurrentIndex((i) => Math.min(games.length - 1, i + 1))}
+              disabled={currentIndex >= modalGames.length - 1}
+              onClick={() => setCurrentIndex((i) => Math.min(modalGames.length - 1, i + 1))}
               className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
             >
               {t('catalogAssistant.next')}
@@ -969,10 +979,10 @@ export const CatalogEnrichmentModal: React.FC<CatalogEnrichmentModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={saving || currentIndex >= games.length - 1}
+              disabled={saving || currentIndex >= modalGames.length - 1}
               onClick={async () => {
                 const ok = await saveCurrentGame();
-                if (ok && currentIndex < games.length - 1) {
+                if (ok && currentIndex < modalGames.length - 1) {
                   setCurrentIndex((i) => i + 1);
                 }
               }}
