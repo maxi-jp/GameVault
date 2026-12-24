@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Barcode, ChevronDown, ChevronRight, Copy, Edit3, Plus, Sparkles } from 'lucide-react';
+import { Barcode, ChevronDown, ChevronRight, Cloud, Copy, Edit3, Plus, Sparkles } from 'lucide-react';
 import { CatalogEnrichmentModal } from '../../components/catalog-assistant/CatalogEnrichmentModal.js';
 import { GameBarcodesDialog } from '../../components/BarcodeEditModal.js';
 import { GameCoverThumbnail } from '../../components/GameCoverThumbnail.js';
@@ -315,7 +315,10 @@ export const CatalogGamesTable: React.FC<CatalogGamesTableProps> = ({
                                   )}
                                   {renderPlatformBadge(copyPlat?.abbreviation, copyPlat?.name)}
                                   {copy.ownershipType !== 'physical' && (
-                                    <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                                    <span className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                                      {copy.ownershipType === 'digital' && (
+                                        <Cloud className="h-3 w-3 shrink-0" />
+                                      )}
                                       {t(`fields.ownershipTypes.${copy.ownershipType}`)}
                                     </span>
                                   )}

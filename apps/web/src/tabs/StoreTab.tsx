@@ -16,6 +16,7 @@ import {
   Bookmark,
   SlidersHorizontal,
   ChevronDown,
+  Cloud,
 } from 'lucide-react';
 import type {
   CachedGameEntry,
@@ -1026,12 +1027,15 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                           )}
                           {copy.ownershipType && copy.ownershipType !== 'physical' && (
                             <span
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                                 copy.ownershipType === 'subscription'
                                   ? 'bg-sky-500/20 text-sky-300'
                                   : 'bg-cyan-500/20 text-cyan-300'
                               }`}
                             >
+                              {copy.ownershipType === 'digital' && (
+                                <Cloud className="h-3 w-3 shrink-0" />
+                              )}
                               {t(`fields.ownershipTypes.${copy.ownershipType}`)}
                               {copy.store?.name ? ` | ${copy.store.name}` : ''}
                             </span>

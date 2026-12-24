@@ -23,6 +23,7 @@ import {
 } from '../db/offline-db.js';
 import type { EditableCatalogEntityType } from '../components/CatalogEntityEditModal.js';
 import { PlatformLogo } from '../components/PlatformLogo.js';
+import { getConditionIcon } from '../utils/conditionIcons.js';
 import {
   getPlatformBadgeStyle,
   getPlatformDotColor,
@@ -593,15 +594,23 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
   const renderConditionBadge = useCallback(
     (conditionId?: number | null, label?: string | null) => {
       if (!label) return <span className="text-slate-500">—</span>;
+      const ConditionIcon = getConditionIcon(conditionId, label);
       return (
         <span
           style={getConditionBadgeStyle(conditionId)}
-          className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-xs"
+          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-xs"
         >
-          <span
-            style={{ backgroundColor: getConditionDotColor(conditionId) }}
-            className="h-1.5 w-1.5 rounded-full"
-          />
+          {ConditionIcon ? (
+            <ConditionIcon
+              style={{ color: getConditionDotColor(conditionId) }}
+              className="h-3 w-3 shrink-0"
+            />
+          ) : (
+            <span
+              style={{ backgroundColor: getConditionDotColor(conditionId) }}
+              className="h-1.5 w-1.5 rounded-full"
+            />
+          )}
           {label}
         </span>
       );

@@ -19,6 +19,7 @@ import {
   Palette,
   ChevronDown,
   SlidersHorizontal,
+  Cloud,
 } from 'lucide-react';
 import { COLLECTION_CATEGORIES, type CollectionCategory } from '@videogames-db/shared';
 import type { CachedGamePlaylog, CachedHallOfFameItem } from '../db/offline-db.js';
@@ -1299,7 +1300,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                       {ownershipFilter !== 'physical' && (
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                               (item.ownershipType ?? 'physical') === 'subscription'
                                 ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
                                 : (item.ownershipType ?? 'physical') === 'digital'
@@ -1307,6 +1308,9 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
                                 : 'border-slate-700 bg-slate-800/70 text-slate-300'
                             }`}
                           >
+                            {item.ownershipType === 'digital' && (
+                              <Cloud className="h-3 w-3 shrink-0" />
+                            )}
                             {t(`fields.ownershipTypes.${item.ownershipType ?? 'physical'}`)}
                           </span>
                         </td>
