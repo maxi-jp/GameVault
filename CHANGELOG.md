@@ -4,6 +4,13 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.1] - 2026-12-26
+
+### Added
+- Replaced line-based Steam purchase history parsing with a multi-line transaction block parser (`steamImport.ts`) that uses the final paid price and skips refunds, discounts, and payment metadata.
+- Added support for **N-Packs** (divides paid price by pack count `2–12` and strips the `N-Pack` suffix), **DLC/add-on bundles** (keeps full price on base game and appends `includes <dlc>` to `notes` without misclassifying sequels like `II`/`III`/`2`), and **multi-game bundles** (splits paid price evenly across base games).
+- Added preview and safe appending of bundle notes on Steam copy create/update in `SteamImportModal`.
+
 ## [1.15.0] - 2026-12-26
 
 ### Added

@@ -328,6 +328,8 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
 
           // 2. Add or update Steam digital copy (never overwrite existing non-null values)
           if (!row.existingSteamEntry) {
+            const notesParts = [`Steam AppID: ${row.steamGame.appId}`];
+            if (row.proposedNotes) notesParts.push(row.proposedNotes);
             const entryRes = await fetch('/api/v1/collection/games', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -340,16 +342,22 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                 marketId: null,
                 purchaseDate: row.proposedDate ?? null,
                 price: row.proposedPrice ?? null,
-                notes: `Steam AppID: ${row.steamGame.appId}`,
+                notes: notesParts.join(' | '),
               }),
               signal: AbortSignal.timeout(15000),
             });
             if (!entryRes.ok) throw new Error('Create Steam copy failed');
             addedCopies += 1;
-          } else if (row.needsDate || row.needsPrice) {
+          } else if (row.needsDate || row.needsPrice || row.needsNotes) {
             const patchBody: Record<string, unknown> = {};
             if (row.needsDate && row.proposedDate) patchBody.purchaseDate = row.proposedDate;
             if (row.needsPrice && row.proposedPrice !== null) patchBody.price = row.proposedPrice;
+            if (row.needsNotes && row.proposedNotes) {
+              const existingNotes = (row.existingSteamEntry.notes ?? '').trim();
+              patchBody.notes = existingNotes
+                ? `${existingNotes} | ${row.proposedNotes}`
+                : row.proposedNotes;
+            }
             const patchRes = await fetch(`/api/v1/collection/games/${row.existingSteamEntry.id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
@@ -664,6 +672,9 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                     if (row.needsDate && row.proposedDate) changes.push(`+ ${row.proposedDate}`);
                     if (row.needsPrice && row.proposedPrice !== null) {
                       changes.push(`+ ${formatPrice(row.proposedPrice)}`);
+                    }
+                    if (row.needsNotes && row.proposedNotes) {
+                      changes.push(`+ ${row.proposedNotes}`);
                     }
                     if (row.needsCover && row.bucket !== 'new') {
                       changes.push(`+ ${t('steamImport.changeCover')}`);

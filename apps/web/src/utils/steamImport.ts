@@ -17,6 +17,7 @@ export interface SteamPurchaseEntry {
   normalizedTitle: string;
   purchaseDate: string | null;
   price: number | null;
+  notes?: string | null;
 }
 
 export type SteamMatchBucket = 'complete' | 'update' | 'add_copy' | 'new';
@@ -33,10 +34,12 @@ export interface SteamMatchedRow {
   proposedPrice: number | null;
   proposedCoverUrl: string | null;
   proposedHours: number | null;
+  proposedNotes: string | null;
   needsDate: boolean;
   needsPrice: boolean;
   needsCover: boolean;
   needsHours: boolean;
+  needsNotes: boolean;
 }
 
 export function normalizeSteamTitle(raw: string): string {
@@ -95,19 +98,6 @@ function parseSteamDate(line: string): string | null {
   return null;
 }
 
-function parseSteamPrice(line: string): number | null {
-  if (/\b(free|gratis|complimentary|regalo|gift)\b/i.test(line)) return 0;
-  // Matches "19,99€", "€19.99", "$19.99", "19.99 EUR", "£9.99"
-  const match =
-    /(?:€|\$|£|eur|usd|gbp)\s*(\d{1,4}(?:[.,]\d{2})?)|(\d{1,4}(?:[.,]\d{2})?)\s*(?:€|\$|£|eur|usd|gbp)/i.exec(
-      line
-    );
-  const raw = match?.[1] ?? match?.[2];
-  if (!raw) return null;
-  const parsed = Number(raw.replace(',', '.'));
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
 function stripPurchaseNoise(line: string): string {
   return line
     .replace(/\b(purchase|compra|steam store|retail|clave|key|wallet|cartera|paypal|visa|mastercard|gift|refund|reembolso|credit|crédito|subtotal|total|tax|iva|discount|descuento|complimentary)\b/gi, ' ')
@@ -120,10 +110,122 @@ function stripPurchaseNoise(line: string): string {
     .trim();
 }
 
+function extractAllPrices(line: string): number[] {
+  const prices: number[] = [];
+  const regex =
+    /(?:€|\$|£|eur|usd|gbp)\s*(\d{1,4}(?:[.,]\d{2})?)|(\d{1,4}(?:[.,]\d{2})?)\s*(?:€|\$|£|eur|usd|gbp)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(line)) !== null) {
+    const raw = m[1] ?? m[2];
+    if (!raw) continue;
+    const parsed = Number(raw.replace(',', '.'));
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      prices.push(parsed);
+    }
+  }
+  return prices;
+}
+
+function isDiscountOnlyLine(line: string): boolean {
+  return /^-\s*\d{1,3}\s*%$/.test(line.trim());
+}
+
+function isTransactionMetaLine(line: string): boolean {
+  return /^(compra|purchase|in-game purchase|compra en el juego|regalo|gift|paypal|visa|mastercard|american express|cartera de steam|steam wallet|paysafecard|reembolso|refund|clave|key|retail|complimentary|gratis|free|crédito|credit|subtotal|total|tax|iva|descuento|discount)$/i.test(
+    line.trim()
+  );
+}
+
+function isLikelyDlcForBase(candidate: string, base: string): boolean {
+  const cLower = candidate.trim().toLowerCase();
+  const bLower = base.trim().toLowerCase();
+  if (!cLower || !bLower || cLower === bLower) return false;
+  if (!cLower.startsWith(bLower)) return false;
+
+  const rest = cLower.slice(bLower.length).trim();
+  // Pure sequel numbers (II, III, IV, 2, 3, 4...) are separate games, NOT DLC
+  if (/^(ii|iii|iv|v|vi|vii|viii|ix|x|[2-9]|\d{2})(\b|\s|:|-|$)/i.test(rest)) {
+    return false;
+  }
+
+  // Starts with dash/colon separator (e.g. "Tony Hawk's Pro Skater HD - Revert Pack")
+  if (/^[-–—:]\s+/.test(rest)) return true;
+
+  // Contains common DLC / add-on keywords
+  return /\b(dlc|pack|pass|soundtrack|ost|expansion|add-on|addon|upgrade|skin|costume|map|content|bonus|character|bundle|kit|set|epilogue|chapter)\b/i.test(
+    rest
+  );
+}
+
+function round2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+function expandTransactionBlock(
+  date: string | null,
+  rawItems: string[],
+  paidPrice: number | null,
+  isRefund: boolean
+): SteamPurchaseEntry[] {
+  if (isRefund || rawItems.length === 0) return [];
+
+  // Single item: check for N-Pack (e.g. "Age of Empires II 4-Pack")
+  if (rawItems.length === 1) {
+    const rawTitle = rawItems[0].trim();
+    const packMatch = /\b(\d{1,2})\s*[- ]?\s*pack\b/i.exec(rawTitle);
+    const packCount = packMatch ? Number(packMatch[1]) : 1;
+    const isMultiPack = packCount >= 2 && packCount <= 12;
+    const cleanTitle = isMultiPack
+      ? rawTitle.replace(/\b\d{1,2}\s*[- ]?\s*pack\b/i, '').replace(/\s+/g, ' ').trim()
+      : rawTitle;
+    const unitPrice =
+      paidPrice !== null && isMultiPack ? round2(paidPrice / packCount) : paidPrice;
+    const notes = isMultiPack ? `${packCount}-Pack (${paidPrice?.toFixed(2)}€)` : null;
+
+    return [
+      {
+        title: cleanTitle,
+        normalizedTitle: normalizeSteamTitle(cleanTitle),
+        purchaseDate: date,
+        price: unitPrice,
+        notes,
+      },
+    ];
+  }
+
+  // Multi-item transaction: separate base games from DLC/add-ons belonging to a base game in the same block
+  const baseGames: Array<{ title: string; dlcs: string[] }> = [];
+  for (const item of rawItems) {
+    const trimmedItem = item.trim();
+    if (!trimmedItem) continue;
+    const matchingBase = baseGames.find((bg) => isLikelyDlcForBase(trimmedItem, bg.title));
+    if (matchingBase) {
+      matchingBase.dlcs.push(trimmedItem);
+    } else {
+      baseGames.push({ title: trimmedItem, dlcs: [] });
+    }
+  }
+
+  if (baseGames.length === 0) return [];
+
+  const splitPrice =
+    paidPrice !== null ? round2(paidPrice / baseGames.length) : null;
+
+  return baseGames.map((bg) => ({
+    title: bg.title,
+    normalizedTitle: normalizeSteamTitle(bg.title),
+    purchaseDate: date,
+    price: splitPrice,
+    notes: bg.dlcs.length > 0 ? `includes ${bg.dlcs.join(', ')}` : null,
+  }));
+}
+
 /**
  * Parses Steam Purchase History from:
  * 1. JSON array ([{ title/name, date/purchaseDate, price/total }])
- * 2. Copy-pasted text or CSV/TSV from store.steampowered.com/account/history/ (ES or EN)
+ * 2. Copy-pasted plain text or CSV/TSV from store.steampowered.com/account/history/ (ES or EN)
+ *    Handles N-Packs (price / N), DLC bundles (keeps full price + "includes ..." note),
+ *    and multi-game bundles (divides paid price across base games).
  */
 export function parseSteamPurchaseHistory(rawInput: string): SteamPurchaseEntry[] {
   const trimmed = rawInput.trim();
@@ -134,11 +236,13 @@ export function parseSteamPurchaseHistory(rawInput: string): SteamPurchaseEntry[
       const arr = JSON.parse(trimmed) as Array<Record<string, unknown>>;
       if (Array.isArray(arr)) {
         return arr
-          .map((item) => {
+          .map((item): SteamPurchaseEntry | null => {
             const title = String(item.title ?? item.name ?? item.game ?? '').trim();
             if (!title) return null;
             const dateRaw = item.purchaseDate ?? item.date ?? '';
-            const purchaseDate = dateRaw ? parseSteamDate(String(dateRaw)) ?? String(dateRaw).slice(0, 10) : null;
+            const purchaseDate = dateRaw
+              ? parseSteamDate(String(dateRaw)) ?? String(dateRaw).slice(0, 10)
+              : null;
             const priceVal =
               item.price !== undefined && item.price !== null && item.price !== ''
                 ? Number(String(item.price).replace(',', '.').replace(/[^\d.]/g, ''))
@@ -148,14 +252,16 @@ export function parseSteamPurchaseHistory(rawInput: string): SteamPurchaseEntry[
             return {
               title,
               normalizedTitle: normalizeSteamTitle(title),
-              purchaseDate: purchaseDate && /^\d{4}-\d{2}-\d{2}$/.test(purchaseDate) ? purchaseDate : null,
+              purchaseDate:
+                purchaseDate && /^\d{4}-\d{2}-\d{2}$/.test(purchaseDate) ? purchaseDate : null,
               price: priceVal !== null && Number.isFinite(priceVal) ? priceVal : null,
+              notes: item.notes ? String(item.notes).trim() : null,
             };
           })
           .filter((x): x is SteamPurchaseEntry => Boolean(x && x.normalizedTitle));
       }
     } catch {
-      // Fall through to line-by-line parser
+      // Fall through to block parser
     }
   }
 
@@ -165,45 +271,90 @@ export function parseSteamPurchaseHistory(rawInput: string): SteamPurchaseEntry[
     .filter(Boolean);
 
   const results: SteamPurchaseEntry[] = [];
-  let currentDate: string | null = null;
-  let currentPrice: number | null = null;
+
+  let blockDate: string | null = null;
+  let blockItems: string[] = [];
+  let blockPaidPrice: number | null = null;
+  let blockIsRefund = false;
+  let seenMetaInBlock = false;
+
+  const flushBlock = () => {
+    if (blockDate || blockItems.length > 0) {
+      results.push(
+        ...expandTransactionBlock(blockDate, blockItems, blockPaidPrice, blockIsRefund)
+      );
+    }
+    blockDate = null;
+    blockItems = [];
+    blockPaidPrice = null;
+    blockIsRefund = false;
+    seenMetaInBlock = false;
+  };
 
   for (const line of lines) {
-    // Skip table header lines
     if (/^(date|fecha)\s+.*(items|artículos|total)/i.test(line)) continue;
-    // Skip refund lines to avoid recording negative/refunded prices
-    if (/\b(refund|reembolso)\b/i.test(line)) continue;
 
     const lineDate = parseSteamDate(line);
-    const linePrice = parseSteamPrice(line);
+    const linePrices = extractAllPrices(line);
     const cleanedTitle = stripPurchaseNoise(line);
 
-    // Tab/CSV single-line format: date \t title \t type \t price
-    if (lineDate && linePrice !== null && cleanedTitle.length >= 2) {
-      results.push({
-        title: cleanedTitle,
-        normalizedTitle: normalizeSteamTitle(cleanedTitle),
-        purchaseDate: lineDate,
-        price: linePrice,
-      });
-      currentDate = null;
-      currentPrice = null;
+    // Single-line TSV/CSV row: date \t title \t type \t price
+    if (lineDate && linePrices.length > 0 && cleanedTitle.length >= 2) {
+      flushBlock();
+      const isRefundLine = /\b(refund|reembolso)\b/i.test(line);
+      results.push(
+        ...expandTransactionBlock(
+          lineDate,
+          [cleanedTitle],
+          linePrices[linePrices.length - 1],
+          isRefundLine
+        )
+      );
       continue;
     }
 
-    if (lineDate) currentDate = lineDate;
-    if (linePrice !== null) currentPrice = linePrice;
+    // New transaction block starts on a date line
+    if (lineDate) {
+      flushBlock();
+      blockDate = lineDate;
+      if (cleanedTitle.length >= 2) blockItems.push(cleanedTitle);
+      if (linePrices.length > 0) blockPaidPrice = linePrices[linePrices.length - 1];
+      continue;
+    }
 
-    if (cleanedTitle.length >= 2 && !/^[\d\s.,\-+/€$£]+$/.test(cleanedTitle)) {
-      results.push({
-        title: cleanedTitle,
-        normalizedTitle: normalizeSteamTitle(cleanedTitle),
-        purchaseDate: lineDate ?? currentDate,
-        price: linePrice ?? currentPrice,
-      });
+    if (/\b(refund|reembolso)\b/i.test(line)) {
+      blockIsRefund = true;
+      seenMetaInBlock = true;
+      continue;
+    }
+
+    if (isDiscountOnlyLine(line)) {
+      seenMetaInBlock = true;
+      continue;
+    }
+
+    if (isTransactionMetaLine(line)) {
+      seenMetaInBlock = true;
+      if (/^(gratis|free|complimentary)$/i.test(line)) {
+        blockPaidPrice = 0;
+      }
+      continue;
+    }
+
+    if (linePrices.length > 0) {
+      // Last price on the line/block is always the actual amount paid (skips crossed-out original)
+      blockPaidPrice = linePrices[linePrices.length - 1];
+      seenMetaInBlock = true;
+      continue;
+    }
+
+    // Before Compra/Purchase/price lines, any non-numeric line is a purchased game/DLC title
+    if (!seenMetaInBlock && line.length >= 2 && !/^[\d\s.,\-+/€$£%]+$/.test(line)) {
+      blockItems.push(line);
     }
   }
 
+  flushBlock();
   return results.filter((r) => r.normalizedTitle.length >= 2);
 }
 
@@ -306,6 +457,7 @@ export function matchSteamLibrary(opts: {
 
     const proposedDate = matchedPurchase?.purchaseDate ?? null;
     const proposedPrice = matchedPurchase?.price ?? null;
+    const proposedNotes = matchedPurchase?.notes ?? null;
     const proposedCoverUrl = steamGame.coverUrl;
     const proposedHours = steamGame.playtimeHours > 0 ? steamGame.playtimeHours : null;
 
@@ -321,10 +473,12 @@ export function matchSteamLibrary(opts: {
         proposedPrice,
         proposedCoverUrl,
         proposedHours,
+        proposedNotes,
         needsDate: Boolean(proposedDate),
         needsPrice: proposedPrice !== null,
         needsCover: true,
         needsHours: proposedHours !== null,
+        needsNotes: Boolean(proposedNotes),
       };
     }
 
@@ -347,10 +501,12 @@ export function matchSteamLibrary(opts: {
         proposedPrice,
         proposedCoverUrl,
         proposedHours,
+        proposedNotes,
         needsDate: Boolean(proposedDate),
         needsPrice: proposedPrice !== null,
         needsCover,
         needsHours,
+        needsNotes: Boolean(proposedNotes),
       };
     }
 
@@ -358,9 +514,12 @@ export function matchSteamLibrary(opts: {
     const needsPrice =
       (existingSteamEntry.price === null || existingSteamEntry.price === undefined) &&
       proposedPrice !== null;
+    const needsNotes =
+      Boolean(proposedNotes) &&
+      !(existingSteamEntry.notes ?? '').toLowerCase().includes(proposedNotes!.toLowerCase());
 
     const bucket: SteamMatchBucket =
-      needsDate || needsPrice || needsCover || needsHours ? 'update' : 'complete';
+      needsDate || needsPrice || needsCover || needsHours || needsNotes ? 'update' : 'complete';
 
     return {
       steamGame,
@@ -373,10 +532,12 @@ export function matchSteamLibrary(opts: {
       proposedPrice,
       proposedCoverUrl,
       proposedHours,
+      proposedNotes,
       needsDate,
       needsPrice,
       needsCover,
       needsHours,
+      needsNotes,
     };
   });
 }
