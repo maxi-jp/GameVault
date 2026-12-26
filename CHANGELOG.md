@@ -4,6 +4,17 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.3] - 2026-12-27
+
+### Added
+- Added a per-game **Finished** checkbox (unchecked by default) in `SteamImportModal` so checking it marks the game as `completed` in the backlog and populates `finishedDate` from `lastPlayedDate` (or the latest unlocked achievement when `lastPlayedDate` is missing/invalid).
+- Added stateless `POST /api/v1/metadata/steam/achievements` proxy endpoint (`metadata.ts`) returning `earliestDate`, `latestDate`, `unlockedCount`, and `totalCount` (API key is never persisted; excluded from `dataVersion` bumping).
+- Added optional **Estimate start date (earliest achievement)** toggle and a per-game **Achievements** (`Trophy`) lookup button in `SteamImportModal` that displays the unlocked achievement date range and progress (`YYYY-MM-DD → YYYY-MM-DD (x/y)`) directly on each row.
+- Made `store.steampowered.com/account/history/` clickable in the Steam purchase history hint to open in a new tab.
+
+### Fixed
+- Filtered bogus Steam `rtime_last_played` epoch timestamps (e.g. `1970-01-02`) before `2000-01-01` UTC in both API and UI, falling back to the latest unlocked achievement date when marking a game as finished.
+
 ## [1.15.2] - 2026-12-26
 
 ### Changed

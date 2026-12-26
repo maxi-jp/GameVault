@@ -1148,6 +1148,8 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       };
     }
 
+    // Ignore bogus epoch timestamps (e.g. 1970-01-02 / 86400) before 2000-01-01 UTC
+    const MIN_VALID_STEAM_RTIME = 946684800;
     const games = rawGames
       .filter((g) => Boolean(g.appid && g.name?.trim()))
       .map((g) => ({
@@ -1155,7 +1157,7 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
         name: g.name!.trim(),
         playtimeHours: Math.round(((g.playtime_forever ?? 0) / 60) * 10) / 10,
         lastPlayedDate:
-          g.rtime_last_played && g.rtime_last_played > 0
+          g.rtime_last_played && g.rtime_last_played >= MIN_VALID_STEAM_RTIME
             ? new Date(g.rtime_last_played * 1000).toISOString().slice(0, 10)
             : null,
         coverUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/library_600x900_2x.jpg`,
@@ -1167,6 +1169,67 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
       gameCount: games.length,
       games,
     };
+  });
+
+  // 4c. Fetch earliest & latest unlocked achievement dates for a Steam game (stateless; API key never persisted)
+  app.post('/api/v1/metadata/steam/achievements', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const parsed = z
+      .object({
+        apiKey: z.string().trim().min(1),
+        steamId: z.string().trim().regex(/^\d{17}$/),
+        appId: z.number().int().positive(),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Valid apiKey, 17-digit steamId, and appId are required' });
+    }
+
+    const { apiKey, steamId, appId } = parsed.data;
+    try {
+      const url = `https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v0001/?key=${encodeURIComponent(
+        apiKey
+      )}&steamid=${encodeURIComponent(steamId)}&appid=${appId}&format=json`;
+      const res = await fetchWithTimeout(url, {}, 8000);
+      if (!res.ok) {
+        return { appId, earliestDate: null, latestDate: null, unlockedCount: 0, totalCount: 0 };
+      }
+      const data = (await res.json()) as {
+        playerstats?: {
+          success?: boolean;
+          achievements?: Array<{ achieved?: number; unlocktime?: number }>;
+        };
+      };
+      if (!data.playerstats?.success || !Array.isArray(data.playerstats.achievements)) {
+        return { appId, earliestDate: null, latestDate: null, unlockedCount: 0, totalCount: 0 };
+      }
+      let minUnlock = Infinity;
+      let maxUnlock = -Infinity;
+      let unlockedCount = 0;
+      const totalCount = data.playerstats.achievements.length;
+      for (const a of data.playerstats.achievements) {
+        if (a.achieved === 1) {
+          unlockedCount += 1;
+          if (typeof a.unlocktime === 'number' && a.unlocktime > 0) {
+            if (a.unlocktime < minUnlock) minUnlock = a.unlocktime;
+            if (a.unlocktime > maxUnlock) maxUnlock = a.unlocktime;
+          }
+        }
+      }
+      return {
+        appId,
+        earliestDate: Number.isFinite(minUnlock)
+          ? new Date(minUnlock * 1000).toISOString().slice(0, 10)
+          : null,
+        latestDate: Number.isFinite(maxUnlock)
+          ? new Date(maxUnlock * 1000).toISOString().slice(0, 10)
+          : null,
+        unlockedCount,
+        totalCount,
+      };
+    } catch {
+      return { appId, earliestDate: null, latestDate: null, unlockedCount: 0, totalCount: 0 };
+    }
   });
 
   // 5. Lookup barcode in Shared Barcode Registry + user's game entries

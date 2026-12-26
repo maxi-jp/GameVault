@@ -234,6 +234,8 @@ GameVault includes a selective **Steam Library Import** wizard (`Options → Imp
 5. **Triage before importing**:
    - Use the bucket pills, **search box**, **Only played (> 0h)** checkbox, and **Sort (Playtime / Title)** to focus on the games you actually want.
    - Toggle **Sync hours to backlog** if you want Steam's `playtime_forever` written into `game_playlogs.hoursPlayed` (only when blank or higher than the existing value).
+   - Toggle **Estimate start date (earliest achievement)** to populate blank `startedDate` fields using the game's first unlocked achievement (via stateless `POST /api/v1/metadata/steam/achievements`). You can also click the **Achievements** trophy button on any row to preview its earliest/latest achievement dates and progress immediately.
+   - Check the per-game **Finished** checkbox (unchecked by default) only for games you have completed; it marks the backlog entry as `completed` and sets `finishedDate` from Steam's `lastPlayedDate` (ignoring bogus epoch dates before `2000-01-01` and falling back to the latest unlocked achievement date).
    - **Fix false matches**: click the **Link** button on any row (even **Complete** rows) to:
      - **Search & select** a different existing game in your DB.
      - Click **Treat as new** to unlink a wrong auto-match (e.g. `Age of Empires: Definitive Edition` matching `Age of Empires Complete`) and create it as its own catalog entry.
