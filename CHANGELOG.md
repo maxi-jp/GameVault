@@ -4,6 +4,15 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.0] - 2026-12-26
+
+### Added
+- Added **Options → Import from Steam** triage wizard (`SteamImportModal.tsx`) with smart 4-bucket matching (**Complete**, **Update**, **In DB (no Steam)**, **New**) so existing entries are skipped/updated safely and unwanted games stay unchecked by default.
+- Added `POST /api/v1/metadata/steam/library` backend proxy (`metadata.ts`) supporting SteamID64, full Steam profile URLs, or vanity names via `ResolveVanityURL` (API key is never persisted on the server).
+- Added client-side Steam Purchase History parser (`steamImport.ts`) supporting copy-pasted text from `store.steampowered.com/account/history/` (ES and EN dates/currencies, skipping refunds) or JSON arrays, filling only missing `purchaseDate` and `price` fields.
+- Added optional backlog playtime syncing (`hoursPlayed`) and per-row manual link override picker (**Link** / **Treat as new** / **Auto**) to fix false title matches.
+- Added bilingual `ES`/`EN` `steamImport.*` i18n labels.
+
 ## [1.14.4] - 2026-12-26
 
 ### Changed

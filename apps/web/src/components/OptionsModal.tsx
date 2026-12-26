@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud, AlertTriangle } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud, AlertTriangle, Gamepad2 } from 'lucide-react';
 import {
   APP_VERSION,
   COLLECTION_CATEGORIES,
@@ -25,6 +25,7 @@ import {
   downloadGoogleDriveBackup,
   type DriveBackupFile,
 } from '../utils/google-drive.js';
+import { SteamImportModal } from './SteamImportModal.js';
 
 interface OptionsModalProps {
   isOpen: boolean;
@@ -57,6 +58,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
   const [coverStatusMsg, setCoverStatusMsg] = useState<string | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [showRestoreButtons, setShowRestoreButtons] = useState(false);
+  const [steamImportOpen, setSteamImportOpen] = useState(false);
   const [gdriveClientId, setGdriveClientId] = useState<string>(() => {
     try {
       const envClientId = (import.meta as unknown as { env?: Record<string, string | undefined> })
@@ -833,6 +835,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
               </button>
               <button
                 type="button"
+                onClick={() => setSteamImportOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25"
+              >
+                <Gamepad2 className="h-3.5 w-3.5" />
+                {t('steamImport.openBtn')}
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowRestoreButtons((prev) => !prev)}
                 aria-expanded={showRestoreButtons}
                 className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
@@ -1007,6 +1017,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
           </button>
         </div>
       </div>
+      <SteamImportModal
+        isOpen={steamImportOpen}
+        onClose={() => setSteamImportOpen(false)}
+      />
     </div>
   );
 };

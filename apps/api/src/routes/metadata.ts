@@ -1069,6 +1069,106 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
     };
   });
 
+  // 4b. Fetch owned Steam games library via Steam Web API (API key is never persisted)
+  app.post('/api/v1/metadata/steam/library', async (request, reply) => {
+    await authenticateOrDefault(request, reply);
+    const parsed = z
+      .object({
+        apiKey: z.string().trim().min(1),
+        steamId: z.string().trim().min(1),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Steam API key and SteamID64/vanity name are required' });
+    }
+
+    const { apiKey } = parsed.data;
+    let resolvedSteamId = parsed.data.steamId;
+
+    // Resolve profile URL or vanity name if not already a 17-digit SteamID64
+    const urlMatch = /steamcommunity\.com\/(?:profiles\/(\d{17})|id\/([^/?#]+))/i.exec(resolvedSteamId);
+    if (urlMatch) {
+      resolvedSteamId = urlMatch[1] ?? urlMatch[2];
+    }
+
+    if (!/^\d{17}$/.test(resolvedSteamId)) {
+      const vanityRes = await fetchWithTimeout(
+        `https://api.steampowered.com/ISteamUser/ResolveVanityURL/v0001/?key=${encodeURIComponent(
+          apiKey
+        )}&vanityurl=${encodeURIComponent(resolvedSteamId)}`,
+        {},
+        10000
+      );
+      if (!vanityRes.ok) {
+        return reply.status(502).send({ error: `Steam Vanity URL lookup failed (HTTP ${vanityRes.status})` });
+      }
+      const vanityData = (await vanityRes.json()) as {
+        response?: { success?: number; steamid?: string; message?: string };
+      };
+      if (vanityData.response?.success !== 1 || !vanityData.response.steamid) {
+        return reply.status(404).send({
+          error: vanityData.response?.message ?? 'Could not resolve Steam profile name to SteamID64',
+        });
+      }
+      resolvedSteamId = vanityData.response.steamid;
+    }
+
+    const ownedUrl = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?key=${encodeURIComponent(
+      apiKey
+    )}&steamid=${encodeURIComponent(resolvedSteamId)}&include_appinfo=1&include_played_free_games=1&format=json`;
+    const steamRes = await fetchWithTimeout(ownedUrl, {}, 15000);
+    if (!steamRes.ok) {
+      return reply.status(502).send({
+        error:
+          steamRes.status === 401 || steamRes.status === 403
+            ? 'Invalid Steam API key or unauthorized request'
+            : `Steam API error (HTTP ${steamRes.status})`,
+      });
+    }
+
+    const steamData = (await steamRes.json()) as {
+      response?: {
+        game_count?: number;
+        games?: Array<{
+          appid: number;
+          name?: string;
+          playtime_forever?: number;
+          rtime_last_played?: number;
+        }>;
+      };
+    };
+
+    const rawGames = steamData.response?.games ?? [];
+    if (rawGames.length === 0) {
+      return {
+        steamId: resolvedSteamId,
+        gameCount: 0,
+        games: [],
+        warning: 'Steam returned 0 games. Ensure your Steam profile Game details privacy is set to Public.',
+      };
+    }
+
+    const games = rawGames
+      .filter((g) => Boolean(g.appid && g.name?.trim()))
+      .map((g) => ({
+        appId: g.appid,
+        name: g.name!.trim(),
+        playtimeHours: Math.round(((g.playtime_forever ?? 0) / 60) * 10) / 10,
+        lastPlayedDate:
+          g.rtime_last_played && g.rtime_last_played > 0
+            ? new Date(g.rtime_last_played * 1000).toISOString().slice(0, 10)
+            : null,
+        coverUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.appid}/library_600x900_2x.jpg`,
+      }))
+      .sort((a, b) => b.playtimeHours - a.playtimeHours || a.name.localeCompare(b.name));
+
+    return {
+      steamId: resolvedSteamId,
+      gameCount: games.length,
+      games,
+    };
+  });
+
   // 5. Lookup barcode in Shared Barcode Registry + user's game entries
   app.get('/api/v1/metadata/barcode/:code', async (request, reply) => {
     const jwtUser = await authenticateOrDefault(request, reply);
