@@ -4,6 +4,12 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.2] - 2026-12-26
+
+### Changed
+- Compacted `PlaylogFormModal` (Backlog new & edit) into 2-column paired rows on mobile and desktop: `Platform | Date added`, `Started date | Ended date`, and `Hours | Score` (with `Status` full width above).
+- Changed the `hoursPlayed` input from `step="0.5"` to `step="any"` so any decimal value (e.g. `28.7`) is accepted without validation errors.
+
 ## [1.15.1] - 2026-12-26
 
 ### Added

@@ -308,39 +308,40 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
             </div>
           </div>
 
-          {/* Status & Platform Played On */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-400">
-                {t('backlog.status')} *
-              </label>
-              <select
-                value={status}
-                onChange={(e) => {
-                  const nextStatus = e.target.value as PlaylogStatus;
-                  setStatus(nextStatus);
-                  if (nextStatus === 'to_play') {
-                    setStartedDate('');
-                  } else if (nextStatus === 'playing' && !startedDate) {
-                    setStartedDate(new Date().toISOString().slice(0, 10));
-                  }
-                  if (
-                    (nextStatus === 'completed' || nextStatus === 'mastered') &&
-                    !finishedDate
-                  ) {
-                    setFinishedDate(new Date().toISOString().slice(0, 10));
-                  }
-                }}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-              >
-                {PLAYLOG_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {t(`backlog.statuses.${st}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Status */}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-400">
+              {t('backlog.status')} *
+            </label>
+            <select
+              value={status}
+              onChange={(e) => {
+                const nextStatus = e.target.value as PlaylogStatus;
+                setStatus(nextStatus);
+                if (nextStatus === 'to_play') {
+                  setStartedDate('');
+                } else if (nextStatus === 'playing' && !startedDate) {
+                  setStartedDate(new Date().toISOString().slice(0, 10));
+                }
+                if (
+                  (nextStatus === 'completed' || nextStatus === 'mastered') &&
+                  !finishedDate
+                ) {
+                  setFinishedDate(new Date().toISOString().slice(0, 10));
+                }
+              }}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            >
+              {PLAYLOG_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {t(`backlog.statuses.${st}`)}
+                </option>
+              ))}
+            </select>
+          </div>
 
+          {/* Platform & Added On */}
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
                 {t('fields.platform')}
@@ -358,10 +359,7 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
                 ))}
               </select>
             </div>
-          </div>
 
-          {/* Added On, Started On & Finished On Dates */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
                 {t('backlog.addedOn')}
@@ -373,7 +371,10 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
               />
             </div>
+          </div>
 
+          {/* Started On & Finished On Dates */}
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
                 {t('backlog.startedOn')}
@@ -400,14 +401,14 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
           </div>
 
           {/* Hours Played & Score (0 to 10 with 0.5 step) */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
                 {t('backlog.hoursPlayed')}
               </label>
               <input
                 type="number"
-                step="0.5"
+                step="any"
                 min="0"
                 value={hoursPlayed}
                 onChange={(e) => setHoursPlayed(e.target.value)}
