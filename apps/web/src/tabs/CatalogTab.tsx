@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react';
 import { SearchInput } from '../components/SearchInput.js';
 import { useAppData } from '../context/AppDataContext.js';
-import { offlineDb, queueOrExecuteMutation } from '../db/offline-db.js';
+import { hasNegativeRefs, queueOrExecuteMutation } from '../db/offline-db.js';
 import { CatalogGamesTable } from './catalog/CatalogGamesTable.js';
 import { CatalogEntityTables } from './catalog/CatalogEntityTables.js';
 
@@ -53,11 +53,11 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     catalogGames,
     gameEntries,
     lookups,
-    setLookups,
     lookupMaps,
     searchKeyByGameId,
     pageSize,
     handleSync,
+    loadFromIndexedDb,
     scheduleVisibleCoverResolution,
     appOptions,
     openCollectionModal,
@@ -394,34 +394,6 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
   const handleQuickAddCatalogEntity = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const applyLocalQuickAdd = async (
-      subTab: CatalogSubTab,
-      data: Record<string, unknown>
-    ): Promise<number> => {
-      const tempId = -Math.floor(Math.random() * 1_000_000);
-      const bundle = await offlineDb.lookupBundles.get('current');
-      if (!bundle) return tempId;
-      const nextBundle = { ...bundle };
-      if (subTab === 'genres') {
-        nextBundle.genres = [...bundle.genres, { id: tempId, ...(data as { code: string; nameEs: string; nameEn: string }) }];
-      } else if (subTab === 'stores') {
-        nextBundle.stores = [...bundle.stores, { id: tempId, name: String(data.name), websiteUrl: (data.websiteUrl as string | null) ?? null }];
-      } else if (subTab === 'nfcTypes') {
-        nextBundle.nfcFigureTypes = [...bundle.nfcFigureTypes, { id: tempId, name: String(data.name), companyId: (data.companyId as number | null) ?? null }];
-      } else if (subTab === 'nfcSeries') {
-        nextBundle.nfcFigureSeries = [...bundle.nfcFigureSeries, { id: tempId, name: String(data.name), typeId: (data.typeId as number | null) ?? null, companyId: (data.companyId as number | null) ?? null }];
-      } else if (subTab === 'series') {
-        nextBundle.series = [...bundle.series, { id: tempId, name: String(data.name), companyId: (data.companyId as number | null) ?? null, developerId: (data.developerId as number | null) ?? null }];
-      } else if (subTab === 'companies') {
-        nextBundle.companies = [...bundle.companies, { id: tempId, name: String(data.name), websiteUrl: (data.websiteUrl as string | null) ?? null }];
-      } else if (subTab === 'developers') {
-        nextBundle.developers = [...bundle.developers, { id: tempId, name: String(data.name), websiteUrl: (data.websiteUrl as string | null) ?? null }];
-      }
-      await offlineDb.lookupBundles.put(nextBundle);
-      setLookups(nextBundle);
-      return tempId;
-    };
-
     if (catalogSubTab === 'genres') {
       if (!newCatalogCode.trim() && !newCatalogName.trim() && !newCatalogNameEn.trim()) {
         return;
@@ -431,32 +403,22 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         nameEs: newCatalogName.trim(),
         nameEn: newCatalogNameEn.trim(),
       };
-      const tempId = await applyLocalQuickAdd('genres', genrePayload);
-      if (!navigator.onLine) {
+      try {
+        const res = await fetch('/api/v1/catalog/genres', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(genrePayload),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) throw new Error('Genre create failed');
+        await handleSync();
+      } catch {
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType: 'genres',
           id: null,
-          tempId,
           data: genrePayload,
         });
-      } else {
-        try {
-          const res = await fetch('/api/v1/catalog/genres', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(genrePayload),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (!res.ok) throw new Error('Genre create failed');
-          await handleSync();
-        } catch {
-          await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
-            entityType: 'genres',
-            id: null,
-            tempId,
-            data: genrePayload,
-          });
-        }
+        await loadFromIndexedDb();
       }
       setNewCatalogCode('');
       setNewCatalogName('');
@@ -483,21 +445,20 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
       developerId: newCatalogDeveloperId ? Number(newCatalogDeveloperId) : null,
       typeId: newCatalogNfcTypeId ? Number(newCatalogNfcTypeId) : null,
     };
-    const tempId = await applyLocalQuickAdd(catalogSubTab, entityPayload);
-    if (!navigator.onLine) {
+    if (hasNegativeRefs(null, entityPayload)) {
       await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
         entityType: catalogSubTab,
         id: null,
-        tempId,
         data: entityPayload,
       });
+      await loadFromIndexedDb();
     } else {
       try {
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(entityPayload),
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(15000),
         });
         if (!res.ok) throw new Error('Catalog entity create failed');
         await handleSync();
@@ -505,9 +466,9 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType: catalogSubTab,
           id: null,
-          tempId,
           data: entityPayload,
         });
+        await loadFromIndexedDb();
       }
     }
     setNewCatalogName('');

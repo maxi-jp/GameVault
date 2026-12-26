@@ -134,6 +134,19 @@ export class GameVaultOfflineDB extends Dexie {
 
 export const offlineDb = new GameVaultOfflineDB();
 
+export function nextTempId(): number {
+  return -(Math.floor(Math.random() * 1_000_000) + 1);
+}
+
+export function hasNegativeRefs(
+  recordId?: number | null,
+  payload?: Record<string, unknown>
+): boolean {
+  if (typeof recordId === 'number' && recordId < 0) return true;
+  if (!payload) return false;
+  return Object.values(payload).some((v) => typeof v === 'number' && v < 0);
+}
+
 export class SyncHttpError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -504,6 +517,86 @@ export async function queueOrExecuteMutation(
     const gameId = Number(payload.id);
     if (gameId) {
       await offlineDb.catalogGames.delete(gameId);
+    }
+  } else if (action === 'UPSERT_CATALOG_ENTITY') {
+    const entityType = String(payload.entityType ?? '');
+    const rawId = payload.id ? Number(payload.id) : 0;
+    const hasExistingId = rawId !== 0;
+    const entityId = hasExistingId
+      ? rawId
+      : payload.tempId && Number(payload.tempId) < 0
+        ? Number(payload.tempId)
+        : nextTempId();
+    if (!hasExistingId) {
+      payload.tempId = entityId;
+      assignedTempId = entityId;
+    }
+    const data = (payload.data ?? {}) as Record<string, unknown>;
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle) {
+      const next = { ...bundle };
+      const upsertById = <T extends { id: number }>(list: T[], item: T): T[] =>
+        hasExistingId ? list.map((x) => (x.id === entityId ? item : x)) : [...list, item];
+
+      if (entityType === 'platforms') {
+        next.platforms = upsertById(bundle.platforms, {
+          id: entityId,
+          abbreviation: String(data.abbreviation ?? ''),
+          name: String(data.name ?? ''),
+          companyId: data.companyId ? Number(data.companyId) : null,
+          generation: data.generation !== null && data.generation !== undefined && data.generation !== '' ? Number(data.generation) : null,
+          releaseDateJp: data.releaseDateJp ? String(data.releaseDateJp) : null,
+          releaseDateUs: data.releaseDateUs ? String(data.releaseDateUs) : null,
+          releaseDateEu: data.releaseDateEu ? String(data.releaseDateEu) : null,
+        });
+      } else if (entityType === 'stores') {
+        next.stores = upsertById(bundle.stores, {
+          id: entityId,
+          name: String(data.name ?? ''),
+          websiteUrl: data.websiteUrl ? String(data.websiteUrl) : null,
+          isDigital: Boolean(data.isDigital),
+        });
+      } else if (entityType === 'companies') {
+        next.companies = upsertById(bundle.companies, {
+          id: entityId,
+          name: String(data.name ?? ''),
+          websiteUrl: data.websiteUrl ? String(data.websiteUrl) : null,
+        });
+      } else if (entityType === 'developers') {
+        next.developers = upsertById(bundle.developers, {
+          id: entityId,
+          name: String(data.name ?? ''),
+          websiteUrl: data.websiteUrl ? String(data.websiteUrl) : null,
+        });
+      } else if (entityType === 'nfcTypes') {
+        next.nfcFigureTypes = upsertById(bundle.nfcFigureTypes, {
+          id: entityId,
+          name: String(data.name ?? ''),
+          companyId: data.companyId ? Number(data.companyId) : null,
+        });
+      } else if (entityType === 'nfcSeries') {
+        next.nfcFigureSeries = upsertById(bundle.nfcFigureSeries, {
+          id: entityId,
+          name: String(data.name ?? ''),
+          typeId: data.typeId ? Number(data.typeId) : null,
+          companyId: data.companyId ? Number(data.companyId) : null,
+        });
+      } else if (entityType === 'series') {
+        next.series = upsertById(bundle.series, {
+          id: entityId,
+          name: String(data.name ?? ''),
+          companyId: data.companyId ? Number(data.companyId) : null,
+          developerId: data.developerId ? Number(data.developerId) : null,
+        });
+      } else if (entityType === 'genres') {
+        next.genres = upsertById(bundle.genres, {
+          id: entityId,
+          code: String(data.code ?? ''),
+          nameEs: String(data.nameEs ?? ''),
+          nameEn: String(data.nameEn ?? ''),
+        });
+      }
+      await offlineDb.lookupBundles.put(next);
     }
   } else if (action === 'DELETE_CATALOG_ENTITY') {
     const entityType = String(payload.entityType ?? '');

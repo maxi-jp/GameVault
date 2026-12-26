@@ -12,7 +12,7 @@ import {
   CatalogEntitySchemas,
   type CatalogEntityType,
 } from '@videogames-db/shared';
-import { getDb, getDataVersion } from '../db/client.js';
+import { getDb, getDataVersion, bumpDataVersion } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import { authenticateOrDefault } from './auth.js';
 import { resolveEffectiveGame } from './catalog.js';
@@ -406,6 +406,9 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       } else if (mutation.action === 'UPSERT_PLAYLOG') {
         const rawPlaylogId = mutation.payload.id ? Number(mutation.payload.id) : 0;
         const playlogId = rawPlaylogId !== 0 ? resolvePlaylogId(rawPlaylogId) : 0;
+        if (rawPlaylogId < 0 && !mutation.payload.tempId && playlogId <= 0) {
+          throw new Error(`Unresolved negative playlog id=${rawPlaylogId} in UPSERT_PLAYLOG`);
+        }
         const playlogParsed = CreateGamePlaylogSchema.safeParse(mutation.payload);
         if (playlogParsed.success) {
           const d = playlogParsed.data;
@@ -470,6 +473,9 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       } else if (mutation.action === 'UPSERT_WANTED_GAME') {
         const rawWantedId = mutation.payload.id ? Number(mutation.payload.id) : 0;
         const wantedId = rawWantedId !== 0 ? resolveWantedId(rawWantedId) : 0;
+        if (rawWantedId < 0 && !mutation.payload.tempId && wantedId <= 0) {
+          throw new Error(`Unresolved negative wantedGame id=${rawWantedId} in UPSERT_WANTED_GAME`);
+        }
         const wantedParsed = CreateWantedGameSchema.safeParse(mutation.payload);
         if (wantedParsed.success) {
           const d = wantedParsed.data;
@@ -536,6 +542,11 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         const category = String(mutation.payload.category ?? '');
         const rawItemId = mutation.payload.id ? Number(mutation.payload.id) : 0;
         const itemId = rawItemId !== 0 ? resolveCollectionItemId(category, rawItemId) : 0;
+        if (rawItemId < 0 && !mutation.payload.tempId && itemId <= 0) {
+          throw new Error(
+            `Unresolved negative collection item id=${rawItemId} for ${category} in UPSERT_COLLECTION_ITEM`
+          );
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const p = (mutation.payload.data ?? {}) as Record<string, any>;
         const priceStr =
@@ -674,6 +685,11 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           rawEntityId > 0
             ? rawEntityId
             : (resolveEntityId(entityType, rawEntityId) ?? 0);
+        if (rawEntityId < 0 && !mutation.payload.tempId && entityId <= 0) {
+          throw new Error(
+            `Unresolved negative catalog entity id=${rawEntityId} for ${entityType} in UPSERT_CATALOG_ENTITY`
+          );
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const catTableMap: Record<CatalogEntityType, any> = {
           platforms: schema.platforms,
@@ -840,6 +856,9 @@ export async function registerSyncRoutes(app: FastifyInstance) {
       } else if (mutation.action === 'UPSERT_HALL_OF_FAME') {
         const rawHofId = mutation.payload.id ? Number(mutation.payload.id) : 0;
         const hofId = rawHofId !== 0 ? resolveHofId(rawHofId) : 0;
+        if (rawHofId < 0 && !mutation.payload.tempId && hofId <= 0) {
+          throw new Error(`Unresolved negative hallOfFame id=${rawHofId} in UPSERT_HALL_OF_FAME`);
+        }
         const hofParsed = CreateHallOfFameSchema.safeParse(mutation.payload);
         if (hofParsed.success) {
           const d = hofParsed.data;
@@ -941,6 +960,10 @@ export async function registerSyncRoutes(app: FastifyInstance) {
           error: message,
         });
       }
+    }
+
+    if (appliedIds.length > 0) {
+      bumpDataVersion();
     }
 
     return {

@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Edit3, Plus, Calendar, Globe, Trash2 } from 'lucide-react';
-import { offlineDb, queueOrExecuteMutation, type CachedLookupBundle } from '../db/offline-db.js';
+import {
+  offlineDb,
+  queueOrExecuteMutation,
+  hasNegativeRefs,
+  type CachedLookupBundle,
+} from '../db/offline-db.js';
 import { useAppData } from '../context/AppDataContext.js';
 
 export type EditableCatalogEntityType =
@@ -102,91 +107,6 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
     genres: '/api/v1/catalog/genres',
   };
 
-  const applyOptimisticLocalUpdate = async (
-    type: EditableCatalogEntityType,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    payload: Record<string, any>,
-    existingId?: number
-  ): Promise<number> => {
-    const hasExistingId = existingId !== undefined && existingId !== 0;
-    const nextId = hasExistingId
-      ? existingId
-      : -Math.floor(Math.random() * 1_000_000);
-    const bundle = await offlineDb.lookupBundles.get('current');
-    if (!bundle) return nextId;
-
-    const upsertById = <T extends { id: number }>(
-      list: T[],
-      buildItem: (id: number) => T
-    ): T[] => {
-      const item = buildItem(nextId);
-      return hasExistingId
-        ? list.map((x) => (x.id === existingId ? item : x))
-        : [...list, item];
-    };
-
-    if (type === 'platforms') {
-      bundle.platforms = upsertById(bundle.platforms, (id) => ({
-        id,
-        abbreviation: payload.abbreviation,
-        name: payload.name,
-        companyId: payload.companyId ?? null,
-        generation: payload.generation ?? null,
-        releaseDateJp: payload.releaseDateJp ?? null,
-        releaseDateUs: payload.releaseDateUs ?? null,
-        releaseDateEu: payload.releaseDateEu ?? null,
-      }));
-    } else if (type === 'stores') {
-      bundle.stores = upsertById(bundle.stores, (id) => ({
-        id,
-        name: payload.name,
-        websiteUrl: payload.websiteUrl ?? null,
-        isDigital: Boolean(payload.isDigital),
-      }));
-    } else if (type === 'companies') {
-      bundle.companies = upsertById(bundle.companies, (id) => ({
-        id,
-        name: payload.name,
-        websiteUrl: payload.websiteUrl ?? null,
-      }));
-    } else if (type === 'developers') {
-      bundle.developers = upsertById(bundle.developers, (id) => ({
-        id,
-        name: payload.name,
-        websiteUrl: payload.websiteUrl ?? null,
-      }));
-    } else if (type === 'nfcTypes') {
-      bundle.nfcFigureTypes = upsertById(bundle.nfcFigureTypes, (id) => ({
-        id,
-        name: payload.name,
-        companyId: payload.companyId ?? null,
-      }));
-    } else if (type === 'nfcSeries') {
-      bundle.nfcFigureSeries = upsertById(bundle.nfcFigureSeries, (id) => ({
-        id,
-        name: payload.name,
-        typeId: payload.typeId ?? null,
-        companyId: payload.companyId ?? null,
-      }));
-    } else if (type === 'series') {
-      bundle.series = upsertById(bundle.series, (id) => ({
-        id,
-        name: payload.name,
-        companyId: payload.companyId ?? null,
-        developerId: payload.developerId ?? null,
-      }));
-    } else if (type === 'genres') {
-      bundle.genres = upsertById(bundle.genres, (id) => ({
-        id,
-        code: payload.code,
-        nameEs: payload.nameEs,
-        nameEn: payload.nameEn,
-      }));
-    }
-    await offlineDb.lookupBundles.put(bundle);
-    return nextId;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -230,17 +150,14 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         payload.nameEn = nameEn.trim();
       }
 
-      const localId = await applyOptimisticLocalUpdate(entityType, payload, entity?.id);
-
       const url = isCreateMode
         ? baseEndpoints[entityType]
         : `${baseEndpoints[entityType]}/${entity.id}`;
 
-      if (!isCreateMode && entity.id < 0) {
-        // Offline-created entity not yet on the server — queue update with its original temp ID
+      if (hasNegativeRefs(isCreateMode ? null : entity.id, payload)) {
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType,
-          id: entity.id,
+          id: isCreateMode ? null : entity.id,
           data: payload,
         });
       } else {
@@ -252,11 +169,30 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
             signal: AbortSignal.timeout(15000),
           });
           if (!res.ok) throw new Error('Catalog entity save failed');
+          const saved = await res.json();
+          const savedId = Number(saved?.id ?? (isCreateMode ? 0 : entity.id));
+          if (savedId > 0) {
+            const bundle = await offlineDb.lookupBundles.get('current');
+            if (bundle) {
+              const next = { ...bundle };
+              const upsertById = <T extends { id: number }>(list: T[], item: T): T[] =>
+                isCreateMode ? [...list, item] : list.map((x) => (x.id === savedId ? item : x));
+              const merged = { id: savedId, ...payload };
+              if (entityType === 'platforms') next.platforms = upsertById(bundle.platforms, merged as CachedLookupBundle['platforms'][number]);
+              else if (entityType === 'stores') next.stores = upsertById(bundle.stores, merged as CachedLookupBundle['stores'][number]);
+              else if (entityType === 'companies') next.companies = upsertById(bundle.companies, merged as CachedLookupBundle['companies'][number]);
+              else if (entityType === 'developers') next.developers = upsertById(bundle.developers, merged as CachedLookupBundle['developers'][number]);
+              else if (entityType === 'nfcTypes') next.nfcFigureTypes = upsertById(bundle.nfcFigureTypes, merged as CachedLookupBundle['nfcFigureTypes'][number]);
+              else if (entityType === 'nfcSeries') next.nfcFigureSeries = upsertById(bundle.nfcFigureSeries, merged as CachedLookupBundle['nfcFigureSeries'][number]);
+              else if (entityType === 'series') next.series = upsertById(bundle.series, merged as CachedLookupBundle['series'][number]);
+              else if (entityType === 'genres') next.genres = upsertById(bundle.genres, merged as CachedLookupBundle['genres'][number]);
+              await offlineDb.lookupBundles.put(next);
+            }
+          }
         } catch {
           await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
             entityType,
             id: isCreateMode ? null : entity.id,
-            ...(isCreateMode ? { tempId: localId } : {}),
             data: payload,
           });
         }

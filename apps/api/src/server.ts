@@ -44,6 +44,7 @@ export async function buildServer(): Promise<FastifyInstance> {
     '/api/v1/metadata/covers/refresh-disk-cache',
     '/api/v1/metadata/covers/clean-orphans',
     '/api/v1/metadata/covers/resolve-batch',
+    '/api/v1/sync/push',
     '/api/v1/auth/',
   ];
   app.addHook('onResponse', async (request, reply) => {

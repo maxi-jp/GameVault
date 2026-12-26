@@ -453,7 +453,7 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
             clientMutationId: `batch-playlog-create-${ts}`,
             action: 'UPSERT_PLAYLOG',
             payload: {
-              id: tempPlaylogId,
+              tempId: tempPlaylogId,
               gameId: tempGameId,
               platformId: tempPlatformId,
               status: 'playing',
@@ -476,7 +476,7 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
             clientMutationId: `batch-wanted-create-${ts}`,
             action: 'UPSERT_WANTED_GAME',
             payload: {
-              id: tempWantedId,
+              tempId: tempWantedId,
               name: 'Offline Wanted',
               platformId: tempPlatformId,
               gameId: tempGameId,
@@ -489,7 +489,7 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
             action: 'UPSERT_COLLECTION_ITEM',
             payload: {
               category: 'steelbooks',
-              id: tempSteelbookId,
+              tempId: tempSteelbookId,
               data: {
                 gameId: tempGameId,
                 platformId: tempPlatformId,
@@ -518,7 +518,7 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
             clientMutationId: `batch-hof-${ts}`,
             action: 'UPSERT_HALL_OF_FAME',
             payload: {
-              id: tempHofId,
+              tempId: tempHofId,
               gameEntryId: tempEntryId,
               reason: 'Offline HoF pick',
             },
@@ -568,5 +568,58 @@ describe('GameVault Migration & Backend API Integration Tests', () => {
         h.gameEntryId === createdEntry.id && h.reason === 'Offline HoF pick'
     );
     expect(createdHof).toBeDefined();
+  });
+
+  it('rejects unresolved negative IDs and invalid catalog entity payloads into failed[] instead of inserting duplicates', async () => {
+    const ts = Date.now();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/sync/push',
+      payload: {
+        mutations: [
+          {
+            clientMutationId: `orphan-wanted-${ts}`,
+            action: 'UPSERT_WANTED_GAME',
+            payload: {
+              id: -987654,
+              name: 'Should Not Insert Duplicate',
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `orphan-genre-${ts}`,
+            action: 'UPSERT_CATALOG_ENTITY',
+            payload: {
+              entityType: 'genres',
+              id: -987655,
+              data: { code: 'DUP', nameEs: 'DupEs', nameEn: 'DupEn' },
+            },
+            createdAt: new Date().toISOString(),
+          },
+          {
+            clientMutationId: `bad-genre-${ts}`,
+            action: 'UPSERT_CATALOG_ENTITY',
+            payload: {
+              entityType: 'genres',
+              data: { code: '' },
+            },
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      appliedIds: string[];
+      failedCount: number;
+      failed: Array<{ clientMutationId: string; error: string }>;
+    };
+    expect(body.appliedIds).toHaveLength(0);
+    expect(body.failedCount).toBe(3);
+    expect(body.failed.map((f) => f.clientMutationId)).toEqual([
+      `orphan-wanted-${ts}`,
+      `orphan-genre-${ts}`,
+      `bad-genre-${ts}`,
+    ]);
   });
 });
