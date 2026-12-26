@@ -335,6 +335,10 @@ export async function queueOrExecuteMutation(
         });
       } else {
         const playlogId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+        if (!payload.id) {
+          payload.tempId = playlogId;
+          assignedTempId = playlogId;
+        }
         const optimistic: CachedGamePlaylog = {
           id: playlogId,
           gameId: Number(payload.gameId),
@@ -369,6 +373,10 @@ export async function queueOrExecuteMutation(
         });
       } else {
         const wantedId = payload.id ? Number(payload.id) : -Math.floor(Math.random() * 1_000_000);
+        if (!payload.id) {
+          payload.tempId = wantedId;
+          assignedTempId = wantedId;
+        }
         const existingWanted = prevWanted.find((w) => w.id === wantedId);
         const optimistic: CachedWantedGame = {
           id: wantedId,
@@ -408,6 +416,10 @@ export async function queueOrExecuteMutation(
         const maxOrder = prevHof.reduce((m, h) => Math.max(m, h.sortOrder), -1);
         const entryId = Number(payload.gameEntryId);
         const existing = prevHof.find((h) => h.id === hofId || h.gameEntryId === entryId);
+        if (!payload.id && !existing) {
+          payload.tempId = hofId;
+          assignedTempId = hofId;
+        }
         const optimistic: CachedHallOfFameItem = {
           id: existing?.id ?? hofId,
           gameEntryId: entryId,

@@ -140,12 +140,12 @@ export const HallOfFameFormModal: React.FC<HallOfFameFormModalProps> = ({
       };
       const fullPayload = isEditing ? { id: editingHallOfFame!.id, ...payload } : payload;
 
-      if (!navigator.onLine) {
-        await queueOrExecuteMutation('UPSERT_HALL_OF_FAME', fullPayload);
+      if (isEditing && editingHallOfFame!.id < 0) {
+        const { tempId } = await queueOrExecuteMutation('UPSERT_HALL_OF_FAME', fullPayload);
         onSuccess({
           action: 'upsert',
           item: {
-            id: editingHallOfFame?.id ?? -Math.floor(Math.random() * 1_000_000),
+            id: editingHallOfFame!.id ?? tempId ?? 0,
             sortOrder: editingHallOfFame?.sortOrder ?? (lookups?.hallOfFame?.length ?? 0),
             ...payload,
           },
@@ -162,17 +162,17 @@ export const HallOfFameFormModal: React.FC<HallOfFameFormModalProps> = ({
           method: isEditing ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(15000),
         });
         if (!res.ok) throw new Error('Failed to save Hall of Fame entry');
         const saved = (await res.json()) as CachedHallOfFameItem;
         onSuccess({ action: 'upsert', item: saved });
       } catch {
-        await queueOrExecuteMutation('UPSERT_HALL_OF_FAME', fullPayload);
+        const { tempId } = await queueOrExecuteMutation('UPSERT_HALL_OF_FAME', fullPayload);
         onSuccess({
           action: 'upsert',
           item: {
-            id: editingHallOfFame?.id ?? -Math.floor(Math.random() * 1_000_000),
+            id: editingHallOfFame?.id ?? tempId ?? -Math.floor(Math.random() * 1_000_000),
             sortOrder: editingHallOfFame?.sortOrder ?? (lookups?.hallOfFame?.length ?? 0),
             ...payload,
           },

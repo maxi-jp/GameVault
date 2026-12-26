@@ -173,12 +173,12 @@ export const WantedGameFormModal: React.FC<WantedGameFormModalProps> = ({
       };
       const fullPayload = isEditing ? { id: editingWantedGame!.id, ...payload } : payload;
 
-      if (!navigator.onLine) {
-        await queueOrExecuteMutation('UPSERT_WANTED_GAME', fullPayload);
+      if (isEditing && editingWantedGame!.id < 0) {
+        const { tempId } = await queueOrExecuteMutation('UPSERT_WANTED_GAME', fullPayload);
         onSuccess({
           action: 'upsert',
           wantedGame: {
-            id: editingWantedGame?.id ?? -Math.floor(Math.random() * 1_000_000),
+            id: editingWantedGame!.id ?? tempId ?? 0,
             ...payload,
           },
         });
@@ -194,17 +194,17 @@ export const WantedGameFormModal: React.FC<WantedGameFormModalProps> = ({
           method: isEditing ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(15000),
         });
         if (!res.ok) throw new Error('Failed to save wanted game');
         const saved = (await res.json()) as CachedWantedGame;
         onSuccess({ action: 'upsert', wantedGame: saved });
       } catch {
-        await queueOrExecuteMutation('UPSERT_WANTED_GAME', fullPayload);
+        const { tempId } = await queueOrExecuteMutation('UPSERT_WANTED_GAME', fullPayload);
         onSuccess({
           action: 'upsert',
           wantedGame: {
-            id: editingWantedGame?.id ?? -Math.floor(Math.random() * 1_000_000),
+            id: editingWantedGame?.id ?? tempId ?? -Math.floor(Math.random() * 1_000_000),
             ...payload,
           },
         });

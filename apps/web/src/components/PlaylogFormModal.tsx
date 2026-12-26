@@ -165,12 +165,12 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
 
       const fullPayload = isEditing ? { id: editingPlaylog!.id, ...payload } : payload;
 
-      if (!navigator.onLine) {
-        await queueOrExecuteMutation('UPSERT_PLAYLOG', fullPayload);
+      if (isEditing && editingPlaylog!.id < 0) {
+        const { tempId } = await queueOrExecuteMutation('UPSERT_PLAYLOG', fullPayload);
         onSuccess({
           action: 'upsert',
           playlog: {
-            id: editingPlaylog?.id ?? -Math.floor(Math.random() * 1_000_000),
+            id: editingPlaylog!.id ?? tempId ?? 0,
             ...payload,
           },
         });
@@ -184,16 +184,17 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
           method: isEditing ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(15000),
         });
         if (!res.ok) throw new Error('Failed to save playlog');
         const saved = (await res.json()) as CachedGamePlaylog;
         onSuccess({ action: 'upsert', playlog: saved });
       } catch {
-        await queueOrExecuteMutation('UPSERT_PLAYLOG', fullPayload);
+        const { tempId } = await queueOrExecuteMutation('UPSERT_PLAYLOG', fullPayload);
         onSuccess({
           action: 'upsert',
           playlog: {
-            id: editingPlaylog?.id ?? -Math.floor(Math.random() * 1_000_000),
+            id: editingPlaylog?.id ?? tempId ?? -Math.floor(Math.random() * 1_000_000),
             ...payload,
           },
         });
