@@ -114,6 +114,24 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const marketTouchedRef = useRef(false);
+  const platformTouchedRef = useRef(false);
+
+  const isPcDigitalStore = (storeName: string): boolean => {
+    const n = storeName.trim().toLowerCase();
+    return (
+      n.includes('ea app') ||
+      n.includes('origin') ||
+      n.includes('epic games') ||
+      n === 'gog' ||
+      n.includes('gog.com') ||
+      n.includes('gog ') ||
+      n.includes('itch.io') ||
+      n.includes('prime gaming') ||
+      n.includes('steam') ||
+      n.includes('ubisoft connect')
+    );
+  };
 
   const isDigitalOwnership =
     category === 'games' &&
@@ -127,6 +145,8 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
 
   useEffect(() => {
     setCategory(initialCategory);
+    marketTouchedRef.current = false;
+    platformTouchedRef.current = false;
     if (editingItem && (editingItem.id || editingItem.__isDuplicate)) {
       setGameId(
         editingItem.gameId ??
@@ -621,15 +641,16 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {['games', 'platforms', 'controllers', 'accessories', 'steelbooks'].includes(
-              category
-            ) && (
+          {category === 'games' ? (
+            <>
               <div>
                 <label className="block text-xs font-medium text-slate-400">{t('fields.platform')}</label>
                 <select
                   value={platformId}
-                  onChange={(e) => setPlatformId(e.target.value ? Number(e.target.value) : '')}
+                  onChange={(e) => {
+                    platformTouchedRef.current = true;
+                    setPlatformId(e.target.value ? Number(e.target.value) : '');
+                  }}
                   className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
                 >
                   <option value="">--</option>
@@ -640,114 +661,215 @@ export const CollectionEntryFormModal: React.FC<CollectionEntryFormModalProps> =
                   ))}
                 </select>
               </div>
-            )}
-            <div>
-              <label className="block text-xs font-medium text-slate-400">{t('fields.purchaseDate')}</label>
-              <input
-                type="date"
-                value={purchaseDate}
-                onChange={(e) => setPurchaseDate(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-400">{t('fields.price')}</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-400">{t('fields.store')}</label>
-              <select
-                value={storeId}
-                onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : '')}
-                className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-              >
-                <option value="">--</option>
-                {visibleStores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {category === 'games' && (
-              <div>
-                <label className="block text-xs font-medium text-slate-400">{t('fields.market')}</label>
-                <select
-                  value={marketId}
-                  onChange={(e) => setMarketId(e.target.value ? Number(e.target.value) : '')}
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-                >
-                  <option value="">--</option>
-                  {lookups?.markets.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.code} ({locale === 'en' ? m.nameEn : m.nameEs})
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.purchaseDate')}</label>
+                  <input
+                    type="date"
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.price')}</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
               </div>
-            )}
-            {['games', 'platforms', 'controllers', 'accessories'].includes(category) && (
-              <div>
-                <label className="block text-xs font-medium text-slate-400">{t('fields.condition')}</label>
-                <select
-                  value={conditionId}
-                  onChange={(e) => setConditionId(e.target.value ? Number(e.target.value) : '')}
-                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-                >
-                  <option value="">--</option>
-                  {lookups?.conditions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {locale === 'en' ? c.nameEn : c.nameEs}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
 
-          {category === 'games' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-400">{t('fields.ownershipType')}</label>
-              <select
-                value={ownershipType}
-                onChange={(e) => {
-                  const next = e.target.value as OwnershipType;
-                  setOwnershipType(next);
-                  if (next === 'digital' || next === 'subscription') {
-                    setConditionId('');
-                    const digitalOnly = sortedStores.filter((s) => Boolean(s.isDigital));
-                    if (digitalOnly.length > 0 && !digitalOnly.some((s) => s.id === Number(storeId))) {
-                      setStoreId(digitalOnly[0].id);
-                    }
-                  } else {
-                    if (!conditionId && lookups?.conditions[0]?.id) {
-                      setConditionId(lookups.conditions[0].id);
-                    }
-                    const currentStore = sortedStores.find((s) => s.id === Number(storeId));
-                    if (currentStore?.isDigital && defaultStoreId) {
-                      setStoreId(defaultStoreId);
-                    }
-                  }
-                }}
-                className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-              >
-                {OWNERSHIP_TYPES.map((ot) => (
-                  <option key={ot} value={ot}>
-                    {t(`fields.ownershipTypes.${ot}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.ownershipType')}</label>
+                  <select
+                    value={ownershipType}
+                    onChange={(e) => {
+                      const next = e.target.value as OwnershipType;
+                      setOwnershipType(next);
+                      if (next === 'digital' || next === 'subscription') {
+                        setConditionId('');
+                        if (!marketTouchedRef.current) {
+                          setMarketId('');
+                        }
+                        const digitalOnly = sortedStores.filter((s) => Boolean(s.isDigital));
+                        if (digitalOnly.length > 0 && !digitalOnly.some((s) => s.id === Number(storeId))) {
+                          setStoreId(digitalOnly[0].id);
+                        }
+                      } else {
+                        if (!conditionId && lookups?.conditions[0]?.id) {
+                          setConditionId(lookups.conditions[0].id);
+                        }
+                        const currentStore = sortedStores.find((s) => s.id === Number(storeId));
+                        if (currentStore?.isDigital && defaultStoreId) {
+                          setStoreId(defaultStoreId);
+                        }
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    {OWNERSHIP_TYPES.map((ot) => (
+                      <option key={ot} value={ot}>
+                        {t(`fields.ownershipTypes.${ot}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.store')}</label>
+                  <select
+                    value={storeId}
+                    onChange={(e) => {
+                      const nextStoreId = e.target.value ? Number(e.target.value) : '';
+                      setStoreId(nextStoreId);
+                      if (nextStoreId && !platformTouchedRef.current) {
+                        const selectedStore = sortedStores.find((s) => s.id === nextStoreId);
+                        if (selectedStore && isPcDigitalStore(selectedStore.name)) {
+                          const pcPlatform = sortedPlatforms.find(
+                            (p) =>
+                              p.abbreviation.trim().toUpperCase() === 'PC' ||
+                              p.name.trim().toUpperCase() === 'PC'
+                          );
+                          if (pcPlatform) {
+                            setPlatformId(pcPlatform.id);
+                          }
+                        }
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {visibleStores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.market')}</label>
+                  <select
+                    value={marketId}
+                    onChange={(e) => {
+                      marketTouchedRef.current = true;
+                      setMarketId(e.target.value ? Number(e.target.value) : '');
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {lookups?.markets.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.code} ({locale === 'en' ? m.nameEn : m.nameEs})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.condition')}</label>
+                  <select
+                    value={conditionId}
+                    onChange={(e) => setConditionId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {lookups?.conditions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {locale === 'en' ? c.nameEn : c.nameEs}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {['platforms', 'controllers', 'accessories', 'steelbooks'].includes(category) && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">{t('fields.platform')}</label>
+                    <select
+                      value={platformId}
+                      onChange={(e) => {
+                        platformTouchedRef.current = true;
+                        setPlatformId(e.target.value ? Number(e.target.value) : '');
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {sortedPlatforms.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.abbreviation})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.purchaseDate')}</label>
+                  <input
+                    type="date"
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.price')}</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400">{t('fields.store')}</label>
+                  <select
+                    value={storeId}
+                    onChange={(e) => setStoreId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                  >
+                    <option value="">--</option>
+                    {visibleStores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {['platforms', 'controllers', 'accessories'].includes(category) && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400">{t('fields.condition')}</label>
+                    <select
+                      value={conditionId}
+                      onChange={(e) => setConditionId(e.target.value ? Number(e.target.value) : '')}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                    >
+                      <option value="">--</option>
+                      {lookups?.conditions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {locale === 'en' ? c.nameEn : c.nameEs}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </>
           )}
 
           {category === 'guides' && (
