@@ -54,8 +54,8 @@ Built specifically for collectors both **at home on desktop** and **on the go in
   - Per-user override layer (`user_game_overrides`) allowing any user to customize titles, localized names, short codes, cover art, or regional launch dates without mutating other users' catalog view.
 - **Full Bilingual Support (`ES` / `EN`)**:
   - Instant UI language switching (`react-i18next`), bilingual lookup tables (`Estado`, `Mercado`, `Generos`), localized game titles (`localizedTitles: { es, en, ja, aliases }`), and locale-aware form field ordering (`ES`: Spanish -> English -> Japanese & EU -> USA -> JP; `EN`: English -> Spanish -> Japanese & USA -> EU -> JP).
-- **Options, Backups & Spending Analytics**:
-  - **Options Modal**: Customize language, default landing tab, visible navigation tabs, visible Collection & DB sub-tabs, header button visibility, new-entry defaults (default store/region/date format), subtle DB ID labels, catalog delete toggle, **JSON (collection / database / all data) / CSV / Tab-Separated Physical Games CSV** backups, **Google Drive Backup & Restore**, and **Cover Cache Maintenance** (`Search missing covers` / `Refresh disk cache`).
+- **Options, Backups, Steam Import & Spending Analytics**:
+  - **Options Modal**: Customize language, default landing tab, visible navigation tabs, visible Collection & DB sub-tabs, header button visibility, new-entry defaults (default store/region/date format), subtle DB ID labels, catalog delete toggle, **JSON (collection / database / all data) / CSV / Tab-Separated Physical Games CSV** backups, **Google Drive Backup & Restore**, **Steam Library Import** (selective triage with purchase history matching), **Sync Conflicts** panel, and **Cover Cache Maintenance** (`Search missing covers` / `Refresh disk cache` / `Clean orphan images`).
   - **Spending Analytics**: Yearly, monthly, platform, store, and category-level spending breakdowns (`2011`–`2026+`) replacing legacy Access queries.
   - **Public Read-Only Profile**: Public collection showcase (`/u/:username`) that automatically strips purchase prices, stores, and private notes at the API boundary.
 
@@ -124,8 +124,9 @@ videogames_db/
             │   ├── badges.ts         # Platform hardware, region flag & condition styles
             │   ├── export.ts         # JSON (collection / database / full), CSV & tab-separated CSV exports
             │   ├── google-drive.ts   # Client-side Google Drive backup & restore (GIS OAuth)
+            │   ├── steamImport.ts    # Steam purchase history parser & 4-bucket title matcher
             │   └── wikipediaLookup.ts # Client-side ES/EN Wikipedia metadata extractor
-            ├── components/           # Modals (Collection/Catalog, Playlog, Wanted, Hall of Fame, Options, Scanner, catalog-assistant/)
+            ├── components/           # Modals (Collection/Catalog, Playlog, Wanted, Hall of Fame, Options, SteamImport, Scanner, catalog-assistant/)
             ├── tabs/                 # Lazy-loaded tab views (Store, Explorer, Backlog, HallOfFame, Wanted, Catalog, Analytics, Public)
             └── App.tsx               # App shell, navigation & modal history/back-button handling
 ```
@@ -198,6 +199,47 @@ To install and use the app on your phone over private **HTTPS** (required for PW
    ```
 3. Open the resulting `https://<your-pc>.<tailnet>.ts.net` URL in Chrome on Android, tap **Install app**, and tap **Sync** once to cache your collection in IndexedDB.
 4. You can then browse, search, add/edit game copies, and update backlog playlogs offline; tap **Sync** later when connected to your PC's server to push queued changes and pull updates.
+
+---
+
+## Steam Library Import
+
+GameVault includes a selective **Steam Library Import** wizard (`Options → Import from Steam`) designed so you can safely keep your Steam library in sync **without** duplicating existing games, overwriting manual data, or importing unwanted bundle filler.
+
+### Prerequisites
+1. **Steam Web API Key** *(free)* — generate one at `https://steamcommunity.com/dev/apikey`.
+   - Your API key is **never stored on the server**; the backend only forwards it to Steam's API through the stateless `POST /api/v1/metadata/steam/library` proxy (to avoid browser CORS errors).
+   - For convenience, the browser can remember your key and SteamID in `localStorage` on that device.
+2. **SteamID64, profile URL, or vanity name** — e.g. `76561198...`, `https://steamcommunity.com/id/yourname`, or `yourname` (vanity names are automatically resolved via `ResolveVanityURL`).
+3. **Public Game details** — in Steam, open **Profile → Edit Profile → Privacy Settings** and temporarily set **Game details** to **Public** so `GetOwnedGames` returns your library.
+
+### Step-by-Step Usage
+1. Open **Options → Import from Steam** (`SteamImportModal`).
+2. Enter your **Steam API Key** and **SteamID64 / profile name**.
+   - **Platform (PC)** and **Store (Steam)** are auto-detected from your database; adjust them only if they have custom names in your DB.
+3. *(Optional)* Expand **Paste Steam purchase history** to pull **purchase dates** and **prices** (Steam's Web API does not expose them):
+   - Open `https://store.steampowered.com/account/history/` in your browser.
+   - Scroll down and click **Load More Transactions** (*Cargar más transacciones*) until older purchases are loaded.
+   - Select the rows with your mouse (or press **`Ctrl+A` → `Ctrl+C`**) and paste (`Ctrl+V`) the plain text into the box. Both **English** (`Jan 14, 2024`, `$7.49`) and **Spanish** (`14 ene 2024`, `7,49€`) formats are supported, as well as JSON arrays. Refund lines are skipped automatically.
+   - The counter next to the toggle (`(N)`) confirms how many purchase entries were parsed.
+4. Click **Fetch Library**. GameVault matches every Steam game against your catalog and collection (stripping `™`/`®`, punctuation, diacritics, and common edition suffixes) and sorts them into **4 buckets**:
+
+| Bucket | Meaning | Default Selection | What Happens on Import |
+| :--- | :--- | :--- | :--- |
+| **Complete** | Already owned on Steam/PC with cover, date, price, and playtime up to date | Disabled (skipped) | Nothing — already complete |
+| **Update** | Already owned on Steam/PC, missing cover, date, price, or has higher Steam playtime | **Checked** | Fills **only missing fields** (never overwrites values you entered manually) |
+| **In DB (no Steam)** | Matched an existing catalog game, but no Steam/PC digital copy exists yet | **Checked** | Adds a `digital` PC / Steam copy (and fills missing cover/hours) |
+| **New** | No match found in your catalog | **Unchecked** | Creates a new catalog game with Steam's vertical cover (`library_600x900_2x.jpg`) + a `digital` PC / Steam copy |
+
+5. **Triage before importing**:
+   - Use the bucket pills, **search box**, **Only played (> 0h)** checkbox, and **Sort (Playtime / Title)** to focus on the games you actually want.
+   - Toggle **Sync hours to backlog** if you want Steam's `playtime_forever` written into `game_playlogs.hoursPlayed` (only when blank or higher than the existing value).
+   - **Fix false matches**: click the **Link** button on any row (even **Complete** rows) to:
+     - **Search & select** a different existing game in your DB.
+     - Click **Treat as new** to unlink a wrong auto-match (e.g. `Age of Empires: Definitive Edition` matching `Age of Empires Complete`) and create it as its own catalog entry.
+     - Click **Auto** to revert to automatic matching.
+6. Review the indigo change preview on each checked row (e.g. `+ Steam digital copy · + 2024-01-14 · + 7.49€ · + 12.3h`), then click **Import selected (N)**.
+   - When finished, GameVault triggers a full sync, refreshes IndexedDB, and displays a summary of created games, added copies, updated entries, updated playlogs, and any errors.
 
 ---
 
