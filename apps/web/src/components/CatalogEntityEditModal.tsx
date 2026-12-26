@@ -108,10 +108,10 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
     payload: Record<string, any>,
     existingId?: number
   ): Promise<number> => {
-    const nextId =
-      existingId && existingId > 0
-        ? existingId
-        : -Math.floor(Math.random() * 1_000_000);
+    const hasExistingId = existingId !== undefined && existingId !== 0;
+    const nextId = hasExistingId
+      ? existingId
+      : -Math.floor(Math.random() * 1_000_000);
     const bundle = await offlineDb.lookupBundles.get('current');
     if (!bundle) return nextId;
 
@@ -120,7 +120,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
       buildItem: (id: number) => T
     ): T[] => {
       const item = buildItem(nextId);
-      return existingId && existingId > 0
+      return hasExistingId
         ? list.map((x) => (x.id === existingId ? item : x))
         : [...list, item];
     };
@@ -236,11 +236,11 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
         ? baseEndpoints[entityType]
         : `${baseEndpoints[entityType]}/${entity.id}`;
 
-      if (!navigator.onLine) {
+      if (!isCreateMode && entity.id < 0) {
+        // Offline-created entity not yet on the server — queue update with its original temp ID
         await queueOrExecuteMutation('UPSERT_CATALOG_ENTITY', {
           entityType,
-          id: isCreateMode ? null : entity.id,
-          ...(isCreateMode ? { tempId: localId } : {}),
+          id: entity.id,
           data: payload,
         });
       } else {
@@ -249,7 +249,7 @@ export const CatalogEntityEditModal: React.FC<CatalogEntityEditModalProps> = ({
             method: isCreateMode ? 'POST' : 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(15000),
           });
           if (!res.ok) throw new Error('Catalog entity save failed');
         } catch {
