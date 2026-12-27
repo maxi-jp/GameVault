@@ -4,6 +4,13 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.5] - 2026-12-27
+
+### Changed
+- Converted **Add data to backlog** in `SteamImportModal` from a single global checkbox into a per-game **Backlog** checkbox (unchecked by default on each row), so backlog syncing can be chosen individually per game.
+- Per-row **Achievements** (`Trophy`) button, achievement date badge, **Finished** checkbox, and backlog preview tags now appear only for rows whose **Backlog** checkbox is checked; unchecking **Backlog** clears **Finished** for that row.
+- Kept **Sync hours to backlog** and **Estimate start date (earliest achievement)** visible in the filter bar so they apply to all rows with **Backlog** checked.
+
 ## [1.15.4] - 2026-12-27
 
 ### Added

@@ -103,10 +103,10 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyPlayed, setOnlyPlayed] = useState(false);
   const [sortBy, setSortBy] = useState<'playtime' | 'title'>('playtime');
-  const [addToBacklog, setAddToBacklog] = useState(false);
   const [syncPlaytime, setSyncPlaytime] = useState(true);
   const [estimateStartedFromAchievements, setEstimateStartedFromAchievements] = useState(false);
   const [selectedAppIds, setSelectedAppIds] = useState<Set<number>>(() => new Set());
+  const [backlogAppIds, setBacklogAppIds] = useState<Set<number>>(() => new Set());
   const [finishedAppIds, setFinishedAppIds] = useState<Set<number>>(() => new Set());
   const [achievementsByAppId, setAchievementsByAppId] = useState<Record<number, AchievementInfo>>({});
   const [manualMatchOverrides, setManualMatchOverrides] = useState<Record<number, number | 'new'>>({});
@@ -266,6 +266,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
             .map((r) => r.steamGame.appId)
         )
       );
+      setBacklogAppIds(new Set());
       setFinishedAppIds(new Set());
       setAchievementsByAppId({});
       setManualMatchOverrides({});
@@ -357,6 +358,32 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
       const next = new Set(prev);
       if (next.has(appId)) next.delete(appId);
       else next.add(appId);
+      return next;
+    });
+  };
+
+  const toggleBacklog = (appId: number) => {
+    setBacklogAppIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(appId)) {
+        next.delete(appId);
+        // Unchecking Backlog also clears Finished for this row
+        setFinishedAppIds((fin) => {
+          if (!fin.has(appId)) return fin;
+          const n = new Set(fin);
+          n.delete(appId);
+          return n;
+        });
+      } else {
+        next.add(appId);
+        // Ensure row is selected for import when user enables Backlog for it
+        setSelectedAppIds((sel) => {
+          if (sel.has(appId)) return sel;
+          const n = new Set(sel);
+          n.add(appId);
+          return n;
+        });
+      }
       return next;
     });
   };
@@ -484,8 +511,8 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
             updatedEntries += 1;
           }
 
-          // 3. Optionally add/update Backlog entry (only when user enables addToBacklog)
-          if (addToBacklog) {
+          // 3. Optionally add/update Backlog entry (only for rows with per-game Backlog checked)
+          if (backlogAppIds.has(row.steamGame.appId)) {
             const markFinished = finishedAppIds.has(row.steamGame.appId);
             const needHours = syncPlaytime && row.needsHours && row.proposedHours !== null;
             const validLastPlayed = isValidSteamDate(row.steamGame.lastPlayedDate)
@@ -566,6 +593,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
       await handleSync(true);
       await loadFromIndexedDb();
       setSelectedAppIds(new Set());
+      setBacklogAppIds(new Set());
       setFinishedAppIds(new Set());
       setImportSummary(
         t('steamImport.summary', {
@@ -805,35 +833,22 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                   />
                   {t('steamImport.onlyPlayed')}
                 </label>
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
                   <input
                     type="checkbox"
-                    checked={addToBacklog}
-                    onChange={(e) => setAddToBacklog(e.target.checked)}
-                    className="accent-indigo-500"
+                    checked={syncPlaytime}
+                    onChange={(e) => setSyncPlaytime(e.target.checked)}
                   />
-                  {t('steamImport.addToBacklog')}
+                  {t('steamImport.syncPlaytime')}
                 </label>
-                {addToBacklog && (
-                  <>
-                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={syncPlaytime}
-                        onChange={(e) => setSyncPlaytime(e.target.checked)}
-                      />
-                      {t('steamImport.syncPlaytime')}
-                    </label>
-                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={estimateStartedFromAchievements}
-                        onChange={(e) => setEstimateStartedFromAchievements(e.target.checked)}
-                      />
-                      {t('steamImport.estimateStartedDate')}
-                    </label>
-                  </>
-                )}
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={estimateStartedFromAchievements}
+                    onChange={(e) => setEstimateStartedFromAchievements(e.target.checked)}
+                  />
+                  {t('steamImport.estimateStartedDate')}
+                </label>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'playtime' | 'title')}
@@ -882,12 +897,13 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                     if (row.needsCover && row.bucket !== 'new') {
                       changes.push(`+ ${t('steamImport.changeCover')}`);
                     }
+                    const isBacklogChecked = backlogAppIds.has(row.steamGame.appId);
                     const achInfo = achievementsByAppId[row.steamGame.appId];
                     const effectiveLastPlayed = isValidSteamDate(row.steamGame.lastPlayedDate)
                       ? row.steamGame.lastPlayedDate
                       : (achInfo?.latestDate ?? null);
-                    const isFinishedChecked = addToBacklog && finishedAppIds.has(row.steamGame.appId);
-                    if (addToBacklog) {
+                    const isFinishedChecked = isBacklogChecked && finishedAppIds.has(row.steamGame.appId);
+                    if (isBacklogChecked) {
                       if (syncPlaytime && row.needsHours && row.proposedHours !== null) {
                         changes.push(`+ ${row.proposedHours}h`);
                       }
@@ -914,11 +930,11 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                       <div key={row.steamGame.appId} className="transition">
                         <div
                           onClick={() =>
-                            (row.bucket !== 'complete' || isFinishedChecked) &&
+                            (row.bucket !== 'complete' || isBacklogChecked) &&
                             toggleRow(row.steamGame.appId)
                           }
                           className={`flex items-center gap-3 px-3 py-2.5 transition ${
-                            row.bucket === 'complete' && !isFinishedChecked
+                            row.bucket === 'complete' && !isBacklogChecked
                               ? 'opacity-75'
                               : 'cursor-pointer hover:bg-slate-900/80'
                           }`}
@@ -926,7 +942,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={row.bucket === 'complete' && !isFinishedChecked}
+                            disabled={row.bucket === 'complete' && !isBacklogChecked}
                             onChange={() => toggleRow(row.steamGame.appId)}
                             onClick={(e) => e.stopPropagation()}
                             className="h-4 w-4 shrink-0 accent-indigo-500"
@@ -963,7 +979,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                                 <Clock className="h-3 w-3 text-slate-500" />
                                 {row.steamGame.playtimeHours}h
                               </span>
-                              {addToBacklog && achInfo?.checked && (
+                              {isBacklogChecked && achInfo?.checked && (
                                 <span
                                   className={`inline-flex items-center gap-1 tabular-nums ${
                                     achInfo.earliestDate
@@ -997,7 +1013,24 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                               )}
                             </div>
                           </div>
-                          {addToBacklog && (
+                          <label
+                            onClick={(e) => e.stopPropagation()}
+                            title={t('steamImport.addToBacklog')}
+                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                              isBacklogChecked
+                                ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-200'
+                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isBacklogChecked}
+                              onChange={() => toggleBacklog(row.steamGame.appId)}
+                              className="h-3.5 w-3.5 accent-indigo-500"
+                            />
+                            <span className="hidden sm:inline">{t('steamImport.backlogRowLabel')}</span>
+                          </label>
+                          {isBacklogChecked && (
                             <>
                               <button
                                 type="button"
