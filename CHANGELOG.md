@@ -4,6 +4,12 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.4] - 2026-12-27
+
+### Added
+- Added a master **Add data to backlog** checkbox (unchecked by default) in `SteamImportModal` that gates all backlog syncing, sub-options (`Sync hours`, `Estimate start date`), and per-row **Achievements** / **Finished** controls.
+- Surfaced actual Steam achievements API errors (e.g. `HTTP 404`, `Profile is not public`) on row badges instead of silently showing `No achievements`.
+
 ## [1.15.3] - 2026-12-27
 
 ### Added

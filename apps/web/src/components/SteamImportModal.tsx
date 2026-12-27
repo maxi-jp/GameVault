@@ -41,6 +41,7 @@ interface AchievementInfo {
   latestDate: string | null;
   unlockedCount: number;
   totalCount: number;
+  error?: string;
   loading?: boolean;
   checked?: boolean;
 }
@@ -102,6 +103,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyPlayed, setOnlyPlayed] = useState(false);
   const [sortBy, setSortBy] = useState<'playtime' | 'title'>('playtime');
+  const [addToBacklog, setAddToBacklog] = useState(false);
   const [syncPlaytime, setSyncPlaytime] = useState(true);
   const [estimateStartedFromAchievements, setEstimateStartedFromAchievements] = useState(false);
   const [selectedAppIds, setSelectedAppIds] = useState<Set<number>>(() => new Set());
@@ -310,6 +312,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
           latestDate: null,
           unlockedCount: 0,
           totalCount: 0,
+          error: `HTTP ${achRes.status}`,
           loading: false,
           checked: true,
         };
@@ -321,23 +324,26 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
         latestDate?: string | null;
         unlockedCount?: number;
         totalCount?: number;
+        error?: string;
       };
       const info: AchievementInfo = {
         earliestDate: achData.earliestDate ?? null,
         latestDate: achData.latestDate ?? null,
         unlockedCount: achData.unlockedCount ?? 0,
         totalCount: achData.totalCount ?? 0,
+        error: achData.error,
         loading: false,
         checked: true,
       };
       setAchievementsByAppId((prev) => ({ ...prev, [appId]: info }));
       return info;
-    } catch {
+    } catch (err) {
       const empty: AchievementInfo = {
         earliestDate: null,
         latestDate: null,
         unlockedCount: 0,
         totalCount: 0,
+        error: err instanceof Error ? err.message : 'Network error',
         loading: false,
         checked: true,
       };
@@ -478,74 +484,76 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
             updatedEntries += 1;
           }
 
-          // 3. Optionally sync playtime hours, finished status/date, and/or estimated start date to Backlog
-          const markFinished = finishedAppIds.has(row.steamGame.appId);
-          const needHours = syncPlaytime && row.needsHours && row.proposedHours !== null;
-          const validLastPlayed = isValidSteamDate(row.steamGame.lastPlayedDate)
-            ? row.steamGame.lastPlayedDate
-            : null;
-          const needStartDate =
-            estimateStartedFromAchievements &&
-            (!row.existingPlaylog || !row.existingPlaylog.startedDate);
-          const needFinishedFallback =
-            markFinished &&
-            !validLastPlayed &&
-            (!row.existingPlaylog || !row.existingPlaylog.finishedDate);
-
-          let achInfo: AchievementInfo | null =
-            achievementsByAppId[row.steamGame.appId]?.checked
-              ? achievementsByAppId[row.steamGame.appId]
+          // 3. Optionally add/update Backlog entry (only when user enables addToBacklog)
+          if (addToBacklog) {
+            const markFinished = finishedAppIds.has(row.steamGame.appId);
+            const needHours = syncPlaytime && row.needsHours && row.proposedHours !== null;
+            const validLastPlayed = isValidSteamDate(row.steamGame.lastPlayedDate)
+              ? row.steamGame.lastPlayedDate
               : null;
-          if ((needStartDate || needFinishedFallback) && !achInfo) {
-            achInfo = await fetchAchievementsForApp(row.steamGame.appId);
-          }
+            const needStartDate =
+              estimateStartedFromAchievements &&
+              (!row.existingPlaylog || !row.existingPlaylog.startedDate);
+            const needFinishedFallback =
+              markFinished &&
+              !validLastPlayed &&
+              (!row.existingPlaylog || !row.existingPlaylog.finishedDate);
 
-          const earliestAchievementDate = needStartDate ? (achInfo?.earliestDate ?? null) : null;
-          const effectiveFinishedDate = validLastPlayed ?? (achInfo?.latestDate ?? null);
+            let achInfo: AchievementInfo | null =
+              achievementsByAppId[row.steamGame.appId]?.checked
+                ? achievementsByAppId[row.steamGame.appId]
+                : null;
+            if ((needStartDate || needFinishedFallback) && !achInfo) {
+              achInfo = await fetchAchievementsForApp(row.steamGame.appId);
+            }
 
-          if (needHours || markFinished || earliestAchievementDate) {
-            if (row.existingPlaylog) {
-              const playlogPatch: Record<string, unknown> = {};
-              if (needHours) playlogPatch.hoursPlayed = row.proposedHours;
-              if (markFinished) {
-                if (
-                  row.existingPlaylog.status !== 'completed' &&
-                  row.existingPlaylog.status !== 'mastered'
-                ) {
-                  playlogPatch.status = 'completed';
+            const earliestAchievementDate = needStartDate ? (achInfo?.earliestDate ?? null) : null;
+            const effectiveFinishedDate = validLastPlayed ?? (achInfo?.latestDate ?? null);
+
+            if (needHours || markFinished || earliestAchievementDate) {
+              if (row.existingPlaylog) {
+                const playlogPatch: Record<string, unknown> = {};
+                if (needHours) playlogPatch.hoursPlayed = row.proposedHours;
+                if (markFinished) {
+                  if (
+                    row.existingPlaylog.status !== 'completed' &&
+                    row.existingPlaylog.status !== 'mastered'
+                  ) {
+                    playlogPatch.status = 'completed';
+                  }
+                  if (!row.existingPlaylog.finishedDate && effectiveFinishedDate) {
+                    playlogPatch.finishedDate = effectiveFinishedDate;
+                  }
                 }
-                if (!row.existingPlaylog.finishedDate && effectiveFinishedDate) {
-                  playlogPatch.finishedDate = effectiveFinishedDate;
+                if (earliestAchievementDate && !row.existingPlaylog.startedDate) {
+                  playlogPatch.startedDate = earliestAchievementDate;
                 }
-              }
-              if (earliestAchievementDate && !row.existingPlaylog.startedDate) {
-                playlogPatch.startedDate = earliestAchievementDate;
-              }
-              if (Object.keys(playlogPatch).length > 0) {
-                const plRes = await fetch(`/api/v1/playlogs/${row.existingPlaylog.id}`, {
-                  method: 'PATCH',
+                if (Object.keys(playlogPatch).length > 0) {
+                  const plRes = await fetch(`/api/v1/playlogs/${row.existingPlaylog.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(playlogPatch),
+                    signal: AbortSignal.timeout(15000),
+                  });
+                  if (plRes.ok) updatedPlaylogs += 1;
+                }
+              } else {
+                const plRes = await fetch('/api/v1/playlogs', {
+                  method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(playlogPatch),
+                  body: JSON.stringify({
+                    gameId,
+                    platformId: targetPcId,
+                    status: markFinished ? 'completed' : 'to_play',
+                    hoursPlayed: needHours ? row.proposedHours : null,
+                    addedDate: row.proposedDate ?? new Date().toISOString().slice(0, 10),
+                    startedDate: earliestAchievementDate ?? null,
+                    finishedDate: markFinished ? effectiveFinishedDate : null,
+                  }),
                   signal: AbortSignal.timeout(15000),
                 });
                 if (plRes.ok) updatedPlaylogs += 1;
               }
-            } else {
-              const plRes = await fetch('/api/v1/playlogs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  gameId,
-                  platformId: targetPcId,
-                  status: markFinished ? 'completed' : 'to_play',
-                  hoursPlayed: needHours ? row.proposedHours : null,
-                  addedDate: row.proposedDate ?? new Date().toISOString().slice(0, 10),
-                  startedDate: earliestAchievementDate ?? null,
-                  finishedDate: markFinished ? effectiveFinishedDate : null,
-                }),
-                signal: AbortSignal.timeout(15000),
-              });
-              if (plRes.ok) updatedPlaylogs += 1;
             }
           }
         } catch (err) {
@@ -797,22 +805,35 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                   />
                   {t('steamImport.onlyPlayed')}
                 </label>
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
                   <input
                     type="checkbox"
-                    checked={syncPlaytime}
-                    onChange={(e) => setSyncPlaytime(e.target.checked)}
+                    checked={addToBacklog}
+                    onChange={(e) => setAddToBacklog(e.target.checked)}
+                    className="accent-indigo-500"
                   />
-                  {t('steamImport.syncPlaytime')}
+                  {t('steamImport.addToBacklog')}
                 </label>
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={estimateStartedFromAchievements}
-                    onChange={(e) => setEstimateStartedFromAchievements(e.target.checked)}
-                  />
-                  {t('steamImport.estimateStartedDate')}
-                </label>
+                {addToBacklog && (
+                  <>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={syncPlaytime}
+                        onChange={(e) => setSyncPlaytime(e.target.checked)}
+                      />
+                      {t('steamImport.syncPlaytime')}
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={estimateStartedFromAchievements}
+                        onChange={(e) => setEstimateStartedFromAchievements(e.target.checked)}
+                      />
+                      {t('steamImport.estimateStartedDate')}
+                    </label>
+                  </>
+                )}
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'playtime' | 'title')}
@@ -861,27 +882,29 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                     if (row.needsCover && row.bucket !== 'new') {
                       changes.push(`+ ${t('steamImport.changeCover')}`);
                     }
-                    if (syncPlaytime && row.needsHours && row.proposedHours !== null) {
-                      changes.push(`+ ${row.proposedHours}h`);
-                    }
                     const achInfo = achievementsByAppId[row.steamGame.appId];
                     const effectiveLastPlayed = isValidSteamDate(row.steamGame.lastPlayedDate)
                       ? row.steamGame.lastPlayedDate
                       : (achInfo?.latestDate ?? null);
-                    const isFinishedChecked = finishedAppIds.has(row.steamGame.appId);
-                    if (isFinishedChecked) {
-                      changes.push(
-                        effectiveLastPlayed
-                          ? `+ ${t('steamImport.changeFinished')} (${effectiveLastPlayed})`
-                          : `+ ${t('steamImport.changeFinished')}`
-                      );
-                    }
-                    if (
-                      estimateStartedFromAchievements &&
-                      achInfo?.earliestDate &&
-                      (!row.existingPlaylog || !row.existingPlaylog.startedDate)
-                    ) {
-                      changes.push(`+ start ${achInfo.earliestDate}`);
+                    const isFinishedChecked = addToBacklog && finishedAppIds.has(row.steamGame.appId);
+                    if (addToBacklog) {
+                      if (syncPlaytime && row.needsHours && row.proposedHours !== null) {
+                        changes.push(`+ ${row.proposedHours}h`);
+                      }
+                      if (isFinishedChecked) {
+                        changes.push(
+                          effectiveLastPlayed
+                            ? `+ ${t('steamImport.changeFinished')} (${effectiveLastPlayed})`
+                            : `+ ${t('steamImport.changeFinished')}`
+                        );
+                      }
+                      if (
+                        estimateStartedFromAchievements &&
+                        achInfo?.earliestDate &&
+                        (!row.existingPlaylog || !row.existingPlaylog.startedDate)
+                      ) {
+                        changes.push(`+ start ${achInfo.earliestDate}`);
+                      }
                     }
 
                     const isEditingLink = editingLinkAppId === row.steamGame.appId;
@@ -940,10 +963,14 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                                 <Clock className="h-3 w-3 text-slate-500" />
                                 {row.steamGame.playtimeHours}h
                               </span>
-                              {achInfo?.checked && (
+                              {addToBacklog && achInfo?.checked && (
                                 <span
                                   className={`inline-flex items-center gap-1 tabular-nums ${
-                                    achInfo.earliestDate ? 'text-amber-300/90' : 'text-slate-500'
+                                    achInfo.earliestDate
+                                      ? 'text-amber-300/90'
+                                      : achInfo.error
+                                        ? 'text-rose-400'
+                                        : 'text-slate-500'
                                   }`}
                                 >
                                   <Trophy className="h-3 w-3 shrink-0" />
@@ -953,7 +980,9 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                                           ? ` → ${achInfo.latestDate}`
                                           : ''
                                       } (${achInfo.unlockedCount}/${achInfo.totalCount})`
-                                    : t('steamImport.noAchievements')}
+                                    : achInfo.error
+                                      ? achInfo.error
+                                      : t('steamImport.noAchievements')}
                                 </span>
                               )}
                               {row.matchedCatalogGame && (
@@ -968,48 +997,52 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                               )}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            disabled={achInfo?.loading}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void fetchAchievementsForApp(row.steamGame.appId);
-                            }}
-                            title={t('steamImport.checkAchievementsTitle')}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
-                              achInfo?.earliestDate
-                                ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-                            }`}
-                          >
-                            {achInfo?.loading ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Trophy className="h-3 w-3" />
-                            )}
-                            <span className="hidden md:inline">{t('steamImport.checkAchievementsBtn')}</span>
-                          </button>
-                          <label
-                            onClick={(e) => e.stopPropagation()}
-                            title={
-                              effectiveLastPlayed
-                                ? `${t('steamImport.markFinishedLabel')} (${effectiveLastPlayed})`
-                                : t('steamImport.markFinishedLabel')
-                            }
-                            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                              isFinishedChecked
-                                ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
-                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isFinishedChecked}
-                              onChange={() => toggleFinished(row.steamGame.appId)}
-                              className="h-3.5 w-3.5 accent-emerald-500"
-                            />
-                            <span className="hidden sm:inline">{t('steamImport.markFinishedLabel')}</span>
-                          </label>
+                          {addToBacklog && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={achInfo?.loading}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void fetchAchievementsForApp(row.steamGame.appId);
+                                }}
+                                title={t('steamImport.checkAchievementsTitle')}
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                                  achInfo?.earliestDate
+                                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                                    : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                                }`}
+                              >
+                                {achInfo?.loading ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Trophy className="h-3 w-3" />
+                                )}
+                                <span className="hidden md:inline">{t('steamImport.checkAchievementsBtn')}</span>
+                              </button>
+                              <label
+                                onClick={(e) => e.stopPropagation()}
+                                title={
+                                  effectiveLastPlayed
+                                    ? `${t('steamImport.markFinishedLabel')} (${effectiveLastPlayed})`
+                                    : t('steamImport.markFinishedLabel')
+                                }
+                                className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                                  isFinishedChecked
+                                    ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
+                                    : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isFinishedChecked}
+                                  onChange={() => toggleFinished(row.steamGame.appId)}
+                                  className="h-3.5 w-3.5 accent-emerald-500"
+                                />
+                                <span className="hidden sm:inline">{t('steamImport.markFinishedLabel')}</span>
+                              </label>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {

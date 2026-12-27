@@ -1191,17 +1191,32 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
         apiKey
       )}&steamid=${encodeURIComponent(steamId)}&appid=${appId}&format=json`;
       const res = await fetchWithTimeout(url, {}, 8000);
-      if (!res.ok) {
-        return { appId, earliestDate: null, latestDate: null, unlockedCount: 0, totalCount: 0 };
-      }
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         playerstats?: {
           success?: boolean;
+          error?: string;
           achievements?: Array<{ achieved?: number; unlocktime?: number }>;
         };
-      };
-      if (!data.playerstats?.success || !Array.isArray(data.playerstats.achievements)) {
-        return { appId, earliestDate: null, latestDate: null, unlockedCount: 0, totalCount: 0 };
+      } | null;
+      if (!res.ok) {
+        return {
+          appId,
+          earliestDate: null,
+          latestDate: null,
+          unlockedCount: 0,
+          totalCount: 0,
+          error: data?.playerstats?.error ?? `Steam HTTP ${res.status}`,
+        };
+      }
+      if (!data?.playerstats?.success || !Array.isArray(data.playerstats.achievements)) {
+        return {
+          appId,
+          earliestDate: null,
+          latestDate: null,
+          unlockedCount: 0,
+          totalCount: 0,
+          error: data?.playerstats?.error ?? undefined,
+        };
       }
       let minUnlock = Infinity;
       let maxUnlock = -Infinity;
@@ -1227,8 +1242,15 @@ export async function registerMetadataRoutes(app: FastifyInstance) {
         unlockedCount,
         totalCount,
       };
-    } catch {
-      return { appId, earliestDate: null, latestDate: null, unlockedCount: 0, totalCount: 0 };
+    } catch (err) {
+      return {
+        appId,
+        earliestDate: null,
+        latestDate: null,
+        unlockedCount: 0,
+        totalCount: 0,
+        error: err instanceof Error ? err.message : 'Request failed',
+      };
     }
   });
 
