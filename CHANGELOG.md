@@ -4,6 +4,12 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.1] - 2026-12-27
+
+### Fixed
+- In `SteamImportModal`, manually checking **Achievements** on a row with **Backlog** checked now previews (`+ start YYYY-MM-DD`) and applies the earliest unlocked achievement date even if the global **Estimate start date** checkbox is not toggled.
+- When importing an achievement `startedDate` for a game that is not marked **Finished**, set backlog status to `on_hold` instead of `to_play` (both on create and when upgrading an existing `to_play` playlog) so `PlaylogFormModal` displays and preserves the date instead of disabling/clearing it.
+
 ## [1.16.0] - 2026-12-27
 
 ### Added

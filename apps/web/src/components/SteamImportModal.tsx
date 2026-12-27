@@ -584,18 +584,18 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
             const validLastPlayed = isValidSteamDate(row.steamGame.lastPlayedDate)
               ? row.steamGame.lastPlayedDate
               : null;
+            const cachedAch = achievementsByAppId[row.steamGame.appId]?.checked
+              ? achievementsByAppId[row.steamGame.appId]
+              : null;
             const needStartDate =
-              estimateStartedFromAchievements &&
-              (!row.existingPlaylog || !row.existingPlaylog.startedDate);
+              (!row.existingPlaylog || !row.existingPlaylog.startedDate) &&
+              (estimateStartedFromAchievements || Boolean(cachedAch?.earliestDate));
             const needFinishedFallback =
               markFinished &&
               !validLastPlayed &&
               (!row.existingPlaylog || !row.existingPlaylog.finishedDate);
 
-            let achInfo: AchievementInfo | null =
-              achievementsByAppId[row.steamGame.appId]?.checked
-                ? achievementsByAppId[row.steamGame.appId]
-                : null;
+            let achInfo: AchievementInfo | null = cachedAch;
             if ((needStartDate || needFinishedFallback) && !achInfo) {
               achInfo = await fetchAchievementsForApp(row.steamGame.appId);
             }
@@ -620,6 +620,9 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                 }
                 if (earliestAchievementDate && !row.existingPlaylog.startedDate) {
                   playlogPatch.startedDate = earliestAchievementDate;
+                  if (!markFinished && row.existingPlaylog.status === 'to_play') {
+                    playlogPatch.status = 'on_hold';
+                  }
                 }
                 if (Object.keys(playlogPatch).length > 0) {
                   const plRes = await fetch(`/api/v1/playlogs/${row.existingPlaylog.id}`, {
@@ -637,7 +640,11 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                   body: JSON.stringify({
                     gameId,
                     platformId: targetPcId,
-                    status: markFinished ? 'completed' : 'to_play',
+                    status: markFinished
+                      ? 'completed'
+                      : earliestAchievementDate
+                        ? 'on_hold'
+                        : 'to_play',
                     hoursPlayed: needHours ? row.proposedHours : null,
                     addedDate: row.proposedDate ?? new Date().toISOString().slice(0, 10),
                     startedDate: earliestAchievementDate ?? null,
@@ -994,7 +1001,6 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                         );
                       }
                       if (
-                        estimateStartedFromAchievements &&
                         achInfo?.earliestDate &&
                         (!row.existingPlaylog || !row.existingPlaylog.startedDate)
                       ) {
