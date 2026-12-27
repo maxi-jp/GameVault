@@ -382,8 +382,9 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
               <input
                 type="date"
                 value={startedDate}
+                disabled={status === 'to_play'}
                 onChange={(e) => setStartedDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white disabled:cursor-not-allowed disabled:opacity-45"
               />
             </div>
 

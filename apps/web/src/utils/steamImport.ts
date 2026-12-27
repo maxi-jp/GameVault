@@ -358,6 +358,10 @@ export function parseSteamPurchaseHistory(rawInput: string): SteamPurchaseEntry[
   return results.filter((r) => r.normalizedTitle.length >= 2);
 }
 
+function stripReleaseYear(norm: string): string {
+  return norm.replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function matchSteamLibrary(opts: {
   steamGames: SteamLibraryGame[];
   catalogGames: CachedCatalogGame[];
@@ -415,23 +419,30 @@ export function matchSteamLibrary(opts: {
     }
   }
 
-  // Build purchase history map (exact normalized title -> earliest purchase with data)
+  // Build purchase history maps (exact normalized title & year-stripped fallback)
   const purchaseByNorm = new Map<string, SteamPurchaseEntry>();
+  const purchaseByNormNoYear = new Map<string, SteamPurchaseEntry>();
+  const mergePurchase = (prev: SteamPurchaseEntry | undefined, next: SteamPurchaseEntry): SteamPurchaseEntry =>
+    prev
+      ? {
+          ...prev,
+          purchaseDate: prev.purchaseDate ?? next.purchaseDate,
+          price: prev.price ?? next.price,
+          notes: prev.notes ?? next.notes ?? null,
+        }
+      : next;
+
   for (const ph of purchaseHistory) {
-    const prev = purchaseByNorm.get(ph.normalizedTitle);
-    if (!prev) {
-      purchaseByNorm.set(ph.normalizedTitle, ph);
-    } else {
-      purchaseByNorm.set(ph.normalizedTitle, {
-        ...prev,
-        purchaseDate: prev.purchaseDate ?? ph.purchaseDate,
-        price: prev.price ?? ph.price,
-      });
+    purchaseByNorm.set(ph.normalizedTitle, mergePurchase(purchaseByNorm.get(ph.normalizedTitle), ph));
+    const noYear = stripReleaseYear(ph.normalizedTitle);
+    if (noYear && noYear.length >= 2) {
+      purchaseByNormNoYear.set(noYear, mergePurchase(purchaseByNormNoYear.get(noYear), ph));
     }
   }
 
   return steamGames.map((steamGame) => {
     const norm = normalizeSteamTitle(steamGame.name);
+    const normNoYear = stripReleaseYear(norm);
     const manualOverride = manualMatchOverrides[steamGame.appId];
     const matchedCatalogGame =
       manualOverride === 'new'
@@ -439,7 +450,10 @@ export function matchSteamLibrary(opts: {
         : typeof manualOverride === 'number'
           ? (catalogById.get(manualOverride) ?? null)
           : (catalogByExactNorm.get(norm) ?? null);
-    const matchedPurchase = purchaseByNorm.get(norm) ?? null;
+    const matchedPurchase =
+      purchaseByNorm.get(norm) ??
+      (normNoYear ? purchaseByNormNoYear.get(normNoYear) : undefined) ??
+      null;
 
     const existingEntries = matchedCatalogGame ? entriesByGameId.get(matchedCatalogGame.id) ?? [] : [];
     const existingSteamEntry =

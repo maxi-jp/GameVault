@@ -4,6 +4,13 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.15.6] - 2026-12-27
+
+### Fixed
+- Added year-stripped fallback title matching (`stripReleaseYear`) in `matchSteamLibrary` so Steam games with a year suffix (e.g. `Age of Empires II (2013)`) match pasted purchase history entries without the year (e.g. `Age of Empires II 4-Pack`), properly populating `purchaseDate`, divided `price`, bundle `notes`, and backlog `addedDate`.
+- Preserved `notes` when merging duplicate Steam purchase history entries.
+- Disabled the **Started On** (`startedDate`) input in `PlaylogFormModal` when status is `to_play` so the UI clearly reflects that it stays `null` for unstarted games.
+
 ## [1.15.5] - 2026-12-27
 
 ### Changed
