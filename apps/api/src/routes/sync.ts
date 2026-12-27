@@ -7,6 +7,7 @@ import {
   CreateGamePlaylogSchema,
   UserGameOverrideSchema,
   CreateWantedGameSchema,
+  CreateStashGameSchema,
   CreateCatalogGameSchema,
   CreateHallOfFameSchema,
   CatalogEntitySchemas,
@@ -78,6 +79,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         artbookEntriesList,
         playlogsList,
         wantedGamesList,
+        stashGamesList,
         hallOfFameList,
       ] = await Promise.all([
         db.select().from(schema.games),
@@ -104,6 +106,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
         db.select().from(schema.artbookEntries).where(eq(schema.artbookEntries.userId, jwtUser.id)),
         db.select().from(schema.gamePlaylogs).where(eq(schema.gamePlaylogs.userId, jwtUser.id)),
         db.select().from(schema.wantedGames).where(eq(schema.wantedGames.userId, jwtUser.id)),
+        db.select().from(schema.stashGames).where(eq(schema.stashGames.userId, jwtUser.id)),
         db.select().from(schema.hallOfFame).where(eq(schema.hallOfFame.userId, jwtUser.id)),
       ]);
 
@@ -147,6 +150,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
             ...w,
             maxPrice: w.maxPrice !== null ? Number(w.maxPrice) : null,
           })),
+          stashGames: stashGamesList,
           hallOfFame: hallOfFameList.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id),
         },
       };
@@ -184,6 +188,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const tempHofIdMap = new Map<number, number>();
     const tempPlaylogIdMap = new Map<number, number>();
     const tempWantedIdMap = new Map<number, number>();
+    const tempStashIdMap = new Map<number, number>();
     const tempCollectionItemIdMap = new Map<string, number>();
     const tempEntityIdMap = new Map<string, number>();
     const resolveGameId = (rawId: number) => tempGameIdMap.get(rawId) ?? rawId;
@@ -191,6 +196,7 @@ export async function registerSyncRoutes(app: FastifyInstance) {
     const resolveHofId = (rawId: number) => tempHofIdMap.get(rawId) ?? rawId;
     const resolvePlaylogId = (rawId: number) => tempPlaylogIdMap.get(rawId) ?? rawId;
     const resolveWantedId = (rawId: number) => tempWantedIdMap.get(rawId) ?? rawId;
+    const resolveStashId = (rawId: number) => tempStashIdMap.get(rawId) ?? rawId;
     const resolveCollectionItemId = (category: string, rawId: number) =>
       rawId > 0 ? rawId : (tempCollectionItemIdMap.get(`${category}:${rawId}`) ?? 0);
     const resolveEntityId = (
@@ -520,6 +526,58 @@ export async function registerSyncRoutes(app: FastifyInstance) {
               tempWantedIdMap.set(tempKey, insertedWanted.id);
             }
           }
+        }
+      } else if (mutation.action === 'UPSERT_STASH_GAME') {
+        const rawStashId = mutation.payload.id ? Number(mutation.payload.id) : 0;
+        const stashId = rawStashId !== 0 ? resolveStashId(rawStashId) : 0;
+        if (rawStashId < 0 && !mutation.payload.tempId && stashId <= 0) {
+          throw new Error(`Unresolved negative stashGame id=${rawStashId} in UPSERT_STASH_GAME`);
+        }
+        const stashParsed = CreateStashGameSchema.safeParse(mutation.payload);
+        if (stashParsed.success) {
+          const d = stashParsed.data;
+          const values = {
+            title: d.title.trim(),
+            storeId: resolveEntityId('stores', d.storeId),
+            platformId: resolveEntityId('platforms', d.platformId),
+            externalAppId: d.externalAppId ?? null,
+            notes: d.notes?.trim() || null,
+            addedDate: d.addedDate ?? null,
+          };
+          assertNoNegativeIds(mutation.action, values);
+          if (stashId > 0) {
+            await db
+              .update(schema.stashGames)
+              .set({ ...values, updatedAt: new Date() })
+              .where(
+                and(eq(schema.stashGames.id, stashId), eq(schema.stashGames.userId, jwtUser.id))
+              );
+          } else {
+            const [insertedStash] = await db
+              .insert(schema.stashGames)
+              .values({
+                userId: jwtUser.id,
+                ...values,
+              })
+              .returning({ id: schema.stashGames.id });
+            const tempKey = mutation.payload.tempId
+              ? Number(mutation.payload.tempId)
+              : rawStashId < 0
+                ? rawStashId
+                : 0;
+            if (insertedStash && tempKey < 0) {
+              tempStashIdMap.set(tempKey, insertedStash.id);
+            }
+          }
+        }
+      } else if (mutation.action === 'DELETE_STASH_GAME') {
+        const stashId = resolveStashId(Number(mutation.payload.id));
+        if (stashId > 0) {
+          await db
+            .delete(schema.stashGames)
+            .where(
+              and(eq(schema.stashGames.id, stashId), eq(schema.stashGames.userId, jwtUser.id))
+            );
         }
       } else if (mutation.action === 'REORDER_PLAYLOGS') {
         const orderedIds = Array.isArray(mutation.payload.orderedIds)

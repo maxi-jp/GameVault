@@ -49,6 +49,7 @@ export interface AppOptions {
     backlog: boolean;
     hallOfFame: boolean;
     wanted: boolean;
+    stash: boolean;
     catalog: boolean;
     analytics: boolean;
     public: boolean;
@@ -84,6 +85,7 @@ export const DEFAULT_APP_OPTIONS: AppOptions = {
     backlog: true,
     hallOfFame: true,
     wanted: true,
+    stash: true,
     catalog: true,
     analytics: true,
     public: true,

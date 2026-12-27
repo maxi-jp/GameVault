@@ -15,6 +15,7 @@ import { registerSyncRoutes } from './routes/sync.js';
 import { registerMetadataRoutes } from './routes/metadata.js';
 import { registerPublicRoutes } from './routes/public.js';
 import { registerWantedRoutes } from './routes/wanted.js';
+import { registerStashRoutes } from './routes/stash.js';
 import { registerPlaylogRoutes } from './routes/playlogs.js';
 import { registerHallOfFameRoutes } from './routes/hallOfFame.js';
 
@@ -75,6 +76,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   await registerMetadataRoutes(app);
   await registerPublicRoutes(app);
   await registerWantedRoutes(app);
+  await registerStashRoutes(app);
   await registerPlaylogRoutes(app);
   await registerHallOfFameRoutes(app);
 

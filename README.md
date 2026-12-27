@@ -245,6 +245,17 @@ GameVault includes a selective **Steam Library Import** wizard (`Options → Imp
 
 ---
 
+## Digital Stash (`Archivo Digital`)
+
+Keep hundreds of freebies or low-priority digital titles (Steam, Epic Games Store, GOG, Prime Gaming, itch.io) **outside** your main catalog, stats, cover cache, and Missing Data lists using the **Digital Stash** view (`#/stash`, toggleable in **Options → Visible Views**).
+
+- **Add individually** (`title`, `store`, `platform`, `addedDate`, `externalAppId`, `notes`) or use **Bulk Paste** to import one title per line (duplicates per store/AppID are skipped automatically).
+- **Discreet Quick Check lookup**: Searching in **Quick Check** reveals a compact **Also in your Digital Stash** strip only when there are matches, so you can verify ownership without cluttering browse views.
+- **Move to Collection (Promote)**: Click **Move to Collection** on any stash row (or from the Quick Check strip) to match an existing catalog game (or create one), add a `digital` copy (`price: 0`, `purchaseDate: addedDate`, notes preserved), and remove it from the stash — offline-safe.
+- **Steam Importer integration**: Games already in the Stash display an **In Stash** badge in `SteamImportModal`, and **Send unchecked new to Stash** archives unwanted filler games in one click.
+
+---
+
 ## Environment Variables
 
 No `.env` file is required for local development—by default, the API persists data to an embedded PostgreSQL instance at `apps/api/data/pglite`.

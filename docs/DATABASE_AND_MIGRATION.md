@@ -34,6 +34,7 @@ All 20 tables from `Videojuegos.accdb` are mapped 1:1 into strongly-typed Postgr
 | `Guia` | 99 | `guide_entries` | Per-User | Maps `Idioma` -> `language_raw` + normalized ISO `language_code` (`es`, `en`, etc.) |
 | `Libro de Arte` | 83 | `artbook_entries` | Per-User | Maps `Título` -> `title`, `Juego` -> `game_id` |
 | *(New)* | 0 | `wanted_games` | Per-User | Searched/wanted games tracker (`name`, `platform_id`, `max_price`, `game_id`, `purchased_game_entry_id`, `added_date`) |
+| *(New)* | 0 | `stash_games` | Per-User | Lightweight Digital Stash for low-priority/freebie digital games (`title`, `store_id`, `platform_id`, `external_app_id`, `notes`, `added_date`) kept outside the main catalog |
 | *(New)* | 0 | `game_playlogs` | Per-User | Backlog & playthrough tracker (`status`, `added_date`, `started_date`, `finished_date`, `hours_played`, `score` `0.0–10.0`, `comments`, `sort_order`) |
 | *(New)* | 0 | `hall_of_fame` | Per-User | Curated Hall of Fame showcase referencing `game_entries(id)` (`ON DELETE CASCADE`) with `reason` and `sort_order` |
 | *(New)* | 0 | `processed_mutations` | Per-User | Idempotency log (`client_mutation_id`) for offline mutation sync |

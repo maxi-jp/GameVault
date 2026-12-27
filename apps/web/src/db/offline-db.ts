@@ -80,6 +80,18 @@ export interface CachedWantedGame {
   updatedAt?: string;
 }
 
+export interface CachedStashGame {
+  id: number;
+  title: string;
+  storeId: number | null;
+  platformId: number | null;
+  externalAppId?: number | null;
+  notes?: string | null;
+  addedDate?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface CachedHallOfFameItem {
   id: number;
   gameEntryId: number;
@@ -109,6 +121,7 @@ export interface CachedLookupBundle {
   >;
   playlogs?: CachedGamePlaylog[];
   wantedGames?: CachedWantedGame[];
+  stashGames?: CachedStashGame[];
   hallOfFame?: CachedHallOfFameItem[];
   // Cached raw items for all non-game categories so tab & category switching is 100% instant (0 network requests)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -245,6 +258,7 @@ export async function syncSnapshotFromServer(
         ancillaryCountsByGame,
         playlogs: data.collection.playlogs ?? [],
         wantedGames: data.collection.wantedGames ?? [],
+        stashGames: data.collection.stashGames ?? [],
         hallOfFame: data.collection.hallOfFame ?? [],
         otherCategories: {
           platforms: data.collection.platforms ?? [],
@@ -411,6 +425,43 @@ export async function queueOrExecuteMutation(
         await offlineDb.lookupBundles.put({
           ...bundle,
           wantedGames: [optimistic, ...prevWanted.filter((w) => w.id !== wantedId)],
+        });
+      }
+    }
+  } else if (action === 'UPSERT_STASH_GAME' || action === 'DELETE_STASH_GAME') {
+    const bundle = await offlineDb.lookupBundles.get('current');
+    if (bundle) {
+      const prevStash = bundle.stashGames ?? [];
+      if (action === 'DELETE_STASH_GAME') {
+        const delId = Number(payload.id);
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          stashGames: prevStash.filter((s) => s.id !== delId),
+        });
+      } else {
+        const rawId = payload.id ? Number(payload.id) : 0;
+        const hasExistingId = rawId !== 0;
+        const stashId = hasExistingId
+          ? rawId
+          : payload.tempId && Number(payload.tempId) < 0
+            ? Number(payload.tempId)
+            : nextTempId();
+        if (!hasExistingId) {
+          payload.tempId = stashId;
+          assignedTempId = stashId;
+        }
+        const optimistic: CachedStashGame = {
+          id: stashId,
+          title: String(payload.title ?? '').trim(),
+          storeId: payload.storeId ? Number(payload.storeId) : null,
+          platformId: payload.platformId ? Number(payload.platformId) : null,
+          externalAppId: payload.externalAppId ? Number(payload.externalAppId) : null,
+          notes: payload.notes ? String(payload.notes).trim() : null,
+          addedDate: payload.addedDate ? String(payload.addedDate) : null,
+        };
+        await offlineDb.lookupBundles.put({
+          ...bundle,
+          stashGames: [optimistic, ...prevStash.filter((s) => s.id !== stashId)],
         });
       }
     }

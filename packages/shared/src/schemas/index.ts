@@ -144,6 +144,24 @@ export type CreateWantedGameInput = z.infer<typeof CreateWantedGameSchema>;
 export const UpdateWantedGameSchema = CreateWantedGameSchema.partial();
 export type UpdateWantedGameInput = z.infer<typeof UpdateWantedGameSchema>;
 
+export const CreateStashGameSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  storeId: z.number().int().nullable().optional(),
+  platformId: z.number().int().nullable().optional(),
+  externalAppId: z.number().int().positive().nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  addedDate: z.string().nullable().optional(),
+});
+export type CreateStashGameInput = z.infer<typeof CreateStashGameSchema>;
+
+export const UpdateStashGameSchema = CreateStashGameSchema.partial();
+export type UpdateStashGameInput = z.infer<typeof UpdateStashGameSchema>;
+
+export const BulkCreateStashGamesSchema = z.object({
+  items: z.array(CreateStashGameSchema).min(1).max(500),
+});
+export type BulkCreateStashGamesInput = z.infer<typeof BulkCreateStashGamesSchema>;
+
 export const CreateHallOfFameSchema = z.object({
   gameEntryId: z.number().int(),
   reason: z.string().max(1000).nullable().optional(),
@@ -164,6 +182,8 @@ export const OfflineMutationSchema = z.object({
     'REORDER_PLAYLOGS',
     'UPSERT_WANTED_GAME',
     'DELETE_WANTED_GAME',
+    'UPSERT_STASH_GAME',
+    'DELETE_STASH_GAME',
     'UPSERT_COLLECTION_ITEM',
     'DELETE_COLLECTION_ITEM',
     'UPSERT_CATALOG_ENTITY',

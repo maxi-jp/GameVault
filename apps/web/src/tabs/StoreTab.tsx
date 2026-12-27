@@ -17,13 +17,17 @@ import {
   SlidersHorizontal,
   ChevronDown,
   Cloud,
+  Archive,
+  ArrowUpRight,
 } from 'lucide-react';
 import type {
   CachedGameEntry,
   CachedGamePlaylog,
   CachedHallOfFameItem,
+  CachedStashGame,
   CachedWantedGame,
 } from '../db/offline-db.js';
+import { promoteStashGameToCollection } from '../utils/stashPromote.js';
 import {
   useAppData,
   matchesOwnershipFilter,
@@ -63,6 +67,7 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
     openHallOfFameModal,
     openScannerModal,
     setLightboxCover,
+    loadFromIndexedDb,
   } = useAppData();
 
   const [storeQuery, setStoreQuery] = useState(externalQuery ?? '');
@@ -87,7 +92,36 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
   const [storeSortDir, setStoreSortDir] = useState<'asc' | 'desc'>('desc');
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [promotingStashId, setPromotingStashId] = useState<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const stashMatches = useMemo<CachedStashGame[]>(() => {
+    const q = storeQuery.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const list = lookups?.stashGames ?? [];
+    if (list.length === 0) return [];
+    return list
+      .filter((s) => s.title.toLowerCase().includes(q) || (s.notes?.toLowerCase().includes(q) ?? false))
+      .slice(0, 10);
+  }, [storeQuery, lookups?.stashGames]);
+
+  const handlePromoteFromStore = async (item: CachedStashGame) => {
+    if (!window.confirm(t('stash.promoteConfirm', { title: item.title }))) return;
+    setPromotingStashId(item.id);
+    try {
+      const pcPlatform = (lookups?.platforms ?? []).find(
+        (p) => p.abbreviation.trim().toUpperCase() === 'PC' || p.name.trim().toUpperCase() === 'PC'
+      );
+      await promoteStashGameToCollection({
+        stashGame: item,
+        catalogGames,
+        defaultPcPlatformId: pcPlatform?.id ?? null,
+        loadFromIndexedDb,
+      });
+    } finally {
+      setPromotingStashId(null);
+    }
+  };
 
   useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 300);
@@ -1191,6 +1225,43 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
           );
         })}
       </div>
+
+      {/* Discreet Digital Stash Match Banner (only when actively searching) */}
+      {stashMatches.length > 0 && (
+        <div className="rounded-2xl border border-slate-700/70 bg-slate-900/60 p-3 text-xs">
+          <div className="mb-2 flex items-center gap-1.5 font-semibold text-slate-300">
+            <Archive className="h-3.5 w-3.5 text-indigo-400" />
+            <span>{t('stash.quickCheckMatches', { count: stashMatches.length })}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {stashMatches.map((sm) => {
+              const stName = sm.storeId ? lookupMaps.stMap.get(sm.storeId)?.name : null;
+              return (
+                <div
+                  key={sm.id}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5"
+                >
+                  <span className="font-medium text-slate-200">{sm.title}</span>
+                  {stName && (
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                      {stName}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={promotingStashId === sm.id}
+                    onClick={() => void handlePromoteFromStore(sm)}
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+                  >
+                    <ArrowUpRight className="h-3 w-3" />
+                    {t('stash.promoteShort')}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div ref={sentinelRef} className="flex items-center justify-center py-4">
         {visibleCount < storeFilteredGames.length ? (

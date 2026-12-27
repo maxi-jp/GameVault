@@ -4,6 +4,17 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.0] - 2026-12-27
+
+### Added
+- Added **Digital Stash** (`Archivo Digital`, `#/stash`), a lightweight separate table (`stash_games`) for low-priority or freebie digital games kept outside the main catalog, stats, and cover cache.
+- Added `GET /api/v1/stash-games`, `POST /api/v1/stash-games`, `POST /api/v1/stash-games/bulk`, `PATCH /api/v1/stash-games/:id`, and `DELETE /api/v1/stash-games/:id` endpoints with offline-first sync (`UPSERT_STASH_GAME`, `DELETE_STASH_GAME`, `tempStashIdMap`, `resolveStashId`).
+- Added **Digital Stash** visibility toggle in **Options → Visible Views** and **Default landing view**.
+- Added `StashTab.tsx` (search, store count pills, platform filter, sorting, **Bulk Paste** importer for GOG/Epic/Prime freebies, edit/delete) and `StashGameFormModal.tsx`.
+- Added one-click **Move to Collection** (`promoteStashGameToCollection`), which links to an existing catalog game (or creates one), adds a `digital` copy (`price: 0`, `purchaseDate: addedDate`, notes preserved), and removes the stash row.
+- Added a discreet **Digital Stash** match strip in **Quick Check** (`StoreTab.tsx`) shown only when actively searching and matches exist, with one-click promote.
+- Integrated Digital Stash with `SteamImportModal`: shows **In Stash** badges on already-stashed games and adds **Send unchecked new to Stash** bulk button.
+
 ## [1.15.6] - 2026-12-27
 
 ### Fixed

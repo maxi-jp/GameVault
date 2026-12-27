@@ -324,6 +324,16 @@ Atomically restores both the catalog database and all user collection data from 
 
 ---
 
+## Digital Stash ([stash.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/stash.ts))
+
+- `GET /api/v1/stash-games`: Lists all `stash_games` for the authenticated user.
+- `POST /api/v1/stash-games`: Creates a single stash entry (`{ title, storeId, platformId, externalAppId, notes, addedDate }`).
+- `POST /api/v1/stash-games/bulk`: Bulk-creates up to 500 stash entries, skipping duplicates by normalized `(title, storeId)` or `externalAppId`. Returns `{ createdCount, skippedCount, items }`.
+- `PATCH /api/v1/stash-games/:id`: Updates a stash entry.
+- `DELETE /api/v1/stash-games/:id`: Deletes a stash entry.
+
+---
+
 ## Spending Analytics & Public Showcase
 
 - `GET /api/v1/analytics/summary?includeFamily=true|false` ([analytics.ts](file:///c:/Users/mmira/Dev/videogames_db/apps/api/src/routes/analytics.ts)):

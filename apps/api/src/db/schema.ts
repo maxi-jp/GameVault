@@ -345,6 +345,26 @@ export const artbookEntries = pgTable('artbook_entries', {
   imageUrl: text('image_url'),
 });
 
+// Digital Stash (Lightweight table for low-priority / freebie digital games kept outside the main catalog)
+export const stashGames = pgTable(
+  'stash_games',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    storeId: integer('store_id').references(() => stores.id, { onDelete: 'set null' }),
+    platformId: integer('platform_id').references(() => platforms.id, { onDelete: 'set null' }),
+    externalAppId: integer('external_app_id'),
+    notes: text('notes'),
+    addedDate: text('added_date'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_stash_games_user').on(table.userId)]
+);
+
 // Wanted Games (Standalone or catalog-linked wanted list with max price)
 export const wantedGames = pgTable(
   'wanted_games',

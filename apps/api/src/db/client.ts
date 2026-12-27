@@ -332,6 +332,21 @@ ALTER TABLE wanted_games ADD COLUMN IF NOT EXISTS purchased_game_entry_id INTEGE
 
 CREATE INDEX IF NOT EXISTS idx_wanted_games_user ON wanted_games(user_id);
 
+CREATE TABLE IF NOT EXISTS stash_games (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  store_id INTEGER REFERENCES stores(id) ON DELETE SET NULL,
+  platform_id INTEGER REFERENCES platforms(id) ON DELETE SET NULL,
+  external_app_id INTEGER,
+  notes TEXT,
+  added_date TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_stash_games_user ON stash_games(user_id);
+
 CREATE TABLE IF NOT EXISTS game_playlogs (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

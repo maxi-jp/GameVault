@@ -6,6 +6,7 @@ export type ActiveTab =
   | 'backlog'
   | 'hallOfFame'
   | 'wanted'
+  | 'stash'
   | 'catalog'
   | 'analytics'
   | 'public';
@@ -16,6 +17,7 @@ const TAB_TO_SLUG: Record<ActiveTab, string> = {
   backlog: 'backlog',
   hallOfFame: 'hall-of-fame',
   wanted: 'wanted',
+  stash: 'stash',
   catalog: 'db',
   analytics: 'analytics',
   public: 'public',
@@ -30,6 +32,7 @@ const SLUG_TO_TAB: Record<string, ActiveTab> = {
   'hall-of-fame': 'hallOfFame',
   hallOfFame: 'hallOfFame',
   wanted: 'wanted',
+  stash: 'stash',
   db: 'catalog',
   catalog: 'catalog',
   analytics: 'analytics',

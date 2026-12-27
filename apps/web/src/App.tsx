@@ -18,6 +18,7 @@ import {
   Trophy,
   Crown,
   Bookmark,
+  Archive,
   Settings,
   X,
 } from 'lucide-react';
@@ -47,6 +48,9 @@ const HallOfFameTab = lazy(() =>
 );
 const WantedTab = lazy(() =>
   import('./tabs/WantedTab.js').then((m) => ({ default: m.WantedTab }))
+);
+const StashTab = lazy(() =>
+  import('./tabs/StashTab.js').then((m) => ({ default: m.StashTab }))
 );
 const CatalogTab = lazy(() =>
   import('./tabs/CatalogTab.js').then((m) => ({ default: m.CatalogTab }))
@@ -111,6 +115,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     { id: 'backlog', label: t('nav.backlog'), icon: Trophy },
     { id: 'hallOfFame', label: t('nav.hallOfFame'), icon: Crown },
     { id: 'wanted', label: t('nav.wanted'), icon: Bookmark },
+    { id: 'stash', label: t('nav.stash'), icon: Archive },
     { id: 'catalog', label: t('nav.catalog'), icon: Sparkles },
     { id: 'analytics', label: t('nav.analytics'), icon: BarChart3 },
     { id: 'public', label: t('nav.publicProfile'), icon: Share2 },
@@ -462,6 +467,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             />
           )}
           {activeTab === 'wanted' && <WantedTab onPurchased={handlePurchasedFromWanted} />}
+          {activeTab === 'stash' && <StashTab />}
           {activeTab === 'catalog' && (
             <CatalogTab
               initialSubTab={routeParams.get('sub')}

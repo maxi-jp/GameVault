@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Archive,
   Check,
   CheckSquare,
   ChevronDown,
@@ -18,6 +19,7 @@ import {
 import { useAppData } from '../context/AppDataContext.js';
 import {
   matchSteamLibrary,
+  normalizeSteamTitle,
   parseSteamPurchaseHistory,
   type SteamLibraryGame,
   type SteamMatchBucket,
@@ -114,8 +116,27 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
   const [linkSearchQuery, setLinkSearchQuery] = useState('');
 
   const [importing, setImporting] = useState(false);
+  const [stashing, setStashing] = useState(false);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const [importSummary, setImportSummary] = useState<string | null>(null);
+
+  const stashAppIds = useMemo(
+    () =>
+      new Set(
+        (lookups?.stashGames ?? [])
+          .map((s) => s.externalAppId)
+          .filter((id): id is number => typeof id === 'number' && id > 0)
+      ),
+    [lookups?.stashGames]
+  );
+
+  const stashNormTitles = useMemo(
+    () => new Set((lookups?.stashGames ?? []).map((s) => normalizeSteamTitle(s.title))),
+    [lookups?.stashGames]
+  );
+
+  const isRowInStash = (game: SteamLibraryGame) =>
+    stashAppIds.has(game.appId) || stashNormTitles.has(normalizeSteamTitle(game.name));
 
   const purchaseHistory = useMemo(
     () => parseSteamPurchaseHistory(purchaseText),
@@ -418,6 +439,51 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
   };
 
   const clearSelection = () => setSelectedAppIds(new Set());
+
+  const handleSendUncheckedNewToStash = async () => {
+    const candidates = matchedRows.filter(
+      (r) =>
+        r.bucket === 'new' &&
+        !selectedAppIds.has(r.steamGame.appId) &&
+        !isRowInStash(r.steamGame)
+    );
+    if (candidates.length === 0) return;
+    if (!window.confirm(t('steamImport.sendToStashConfirm', { count: candidates.length }))) {
+      return;
+    }
+    setStashing(true);
+    setImportSummary(null);
+    const targetPcId = pcPlatformId ?? defaultPcPlatformId;
+    const targetSteamStoreId = steamStoreId ?? defaultSteamStoreId;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      const res = await fetch('/api/v1/stash-games/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: candidates.map((r) => ({
+            title: r.steamGame.name,
+            storeId: targetSteamStoreId,
+            platformId: targetPcId,
+            externalAppId: r.steamGame.appId,
+            addedDate: r.proposedDate ?? today,
+            notes: r.proposedNotes ?? null,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error('Bulk stash failed');
+      const data = (await res.json()) as { createdCount: number; skippedCount: number };
+      await handleSync(true);
+      await loadFromIndexedDb();
+      setImportSummary(
+        t('stash.bulkResult', { created: data.createdCount, skipped: data.skippedCount })
+      );
+    } catch (err) {
+      setFetchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStashing(false);
+    }
+  };
 
   const handleImportSelected = async () => {
     const targets = matchedRows.filter((r) => selectedAppIds.has(r.steamGame.appId));
@@ -873,6 +939,19 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                   <Square className="h-3 w-3" />
                   {t('steamImport.clearSelection')}
                 </button>
+                <button
+                  type="button"
+                  disabled={stashing || importing}
+                  onClick={() => void handleSendUncheckedNewToStash()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-amber-200/90 hover:border-amber-500/40 hover:bg-amber-500/10 disabled:opacity-50"
+                >
+                  {stashing ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Archive className="h-3 w-3" />
+                  )}
+                  {t('steamImport.sendToStashBtn')}
+                </button>
               </div>
 
               {/* Rows list */}
@@ -971,6 +1050,12 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                               {hasManualOverride && (
                                 <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
                                   {t('steamImport.manualLinkBadge')}
+                                </span>
+                              )}
+                              {isRowInStash(row.steamGame) && (
+                                <span className="inline-flex items-center gap-1 rounded border border-slate-600/60 bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+                                  <Archive className="h-2.5 w-2.5" />
+                                  {t('steamImport.inStashBadge')}
                                 </span>
                               )}
                             </div>
