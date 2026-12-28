@@ -48,7 +48,7 @@ export function normalizeSteamTitle(raw: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[™®©]/g, '')
-    .replace(/[:\-–—_.,!?'’"()[\]]/g, ' ')
+    .replace(/[:\-–—_.,!?'‘’´`ʼ′"“”()[\]]/g, ' ')
     .replace(
       /\b(game of the year|goty|definitive|enhanced|complete|remastered|special|deluxe|ultimate|director s cut|edition|hd)\b/g,
       ' '
@@ -450,10 +450,32 @@ export function matchSteamLibrary(opts: {
         : typeof manualOverride === 'number'
           ? (catalogById.get(manualOverride) ?? null)
           : (catalogByExactNorm.get(norm) ?? null);
-    const matchedPurchase =
+    let matchedPurchase =
       purchaseByNorm.get(norm) ??
       (normNoYear ? purchaseByNormNoYear.get(normNoYear) : undefined) ??
       null;
+    // Fallback: if Steam title didn't match purchase history (e.g. odd punctuation/alias),
+    // also check the matched (or manually linked) catalog game's titles
+    if (!matchedPurchase && matchedCatalogGame) {
+      const catTitles = [
+        matchedCatalogGame.title,
+        matchedCatalogGame.canonicalTitle,
+        matchedCatalogGame.localizedTitles?.en,
+        matchedCatalogGame.localizedTitles?.es,
+      ].filter((k): k is string => Boolean(k));
+      for (const ct of catTitles) {
+        const cn = normalizeSteamTitle(ct);
+        const cnNoYear = stripReleaseYear(cn);
+        const found =
+          purchaseByNorm.get(cn) ??
+          (cnNoYear ? purchaseByNormNoYear.get(cnNoYear) : undefined) ??
+          null;
+        if (found) {
+          matchedPurchase = found;
+          break;
+        }
+      }
+    }
 
     const existingEntries = matchedCatalogGame ? entriesByGameId.get(matchedCatalogGame.id) ?? [] : [];
     const existingSteamEntry =

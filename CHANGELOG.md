@@ -4,6 +4,12 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.7] - 2026-12-29
+
+### Fixed
+- Normalized additional apostrophe/quote lookalikes (including acute accent `´`, `` ` ``, `‘`, `ʼ`, `′`, `“`, `”`) in `normalizeSteamTitle` (`steamImport.ts`) so titles like `Don´t` match `Don't` across both the DB catalog and pasted Steam purchase history.
+- Added purchase-history matching fallback in `matchSteamLibrary` against the matched/manually linked catalog game's titles (`title`, `canonicalTitle`, `localizedTitles.en`, `localizedTitles.es`, exact + year-stripped) so manually linked games still pull `purchaseDate` and `price` when Steam's title differs.
+
 ## [1.16.6] - 2026-12-28
 
 ### Added
