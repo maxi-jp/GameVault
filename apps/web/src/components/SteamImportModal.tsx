@@ -108,6 +108,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
   const [syncPlaytime, setSyncPlaytime] = useState(true);
   const [estimateStartedFromAchievements, setEstimateStartedFromAchievements] = useState(false);
   const [selectedAppIds, setSelectedAppIds] = useState<Set<number>>(() => new Set());
+  const [stashSelectedAppIds, setStashSelectedAppIds] = useState<Set<number>>(() => new Set());
   const [backlogAppIds, setBacklogAppIds] = useState<Set<number>>(() => new Set());
   const [finishedAppIds, setFinishedAppIds] = useState<Set<number>>(() => new Set());
   const [achievementsByAppId, setAchievementsByAppId] = useState<Record<number, AchievementInfo>>({});
@@ -287,6 +288,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
             .map((r) => r.steamGame.appId)
         )
       );
+      setStashSelectedAppIds(new Set());
       setBacklogAppIds(new Set());
       setFinishedAppIds(new Set());
       setAchievementsByAppId({});
@@ -377,8 +379,37 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
   const toggleRow = (appId: number) => {
     setSelectedAppIds((prev) => {
       const next = new Set(prev);
-      if (next.has(appId)) next.delete(appId);
-      else next.add(appId);
+      if (next.has(appId)) {
+        next.delete(appId);
+      } else {
+        next.add(appId);
+        // Selecting for main catalog unchecks Stash selection
+        setStashSelectedAppIds((st) => {
+          if (!st.has(appId)) return st;
+          const n = new Set(st);
+          n.delete(appId);
+          return n;
+        });
+      }
+      return next;
+    });
+  };
+
+  const toggleStashRow = (appId: number) => {
+    setStashSelectedAppIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(appId)) {
+        next.delete(appId);
+      } else {
+        next.add(appId);
+        // Selecting for Stash unchecks main catalog import
+        setSelectedAppIds((sel) => {
+          if (!sel.has(appId)) return sel;
+          const n = new Set(sel);
+          n.delete(appId);
+          return n;
+        });
+      }
       return next;
     });
   };
@@ -438,14 +469,30 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
     });
   };
 
-  const clearSelection = () => setSelectedAppIds(new Set());
+  const clearSelection = () => {
+    setSelectedAppIds(new Set());
+    setStashSelectedAppIds(new Set());
+  };
 
-  const handleSendUncheckedNewToStash = async () => {
+  const handleMarkUncheckedNewForStash = () => {
+    setStashSelectedAppIds((prev) => {
+      const next = new Set(prev);
+      for (const r of matchedRows) {
+        if (
+          r.bucket === 'new' &&
+          !selectedAppIds.has(r.steamGame.appId) &&
+          !isRowInStash(r.steamGame)
+        ) {
+          next.add(r.steamGame.appId);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleMoveSelectedToStash = async () => {
     const candidates = matchedRows.filter(
-      (r) =>
-        r.bucket === 'new' &&
-        !selectedAppIds.has(r.steamGame.appId) &&
-        !isRowInStash(r.steamGame)
+      (r) => stashSelectedAppIds.has(r.steamGame.appId) && !isRowInStash(r.steamGame)
     );
     if (candidates.length === 0) return;
     if (!window.confirm(t('steamImport.sendToStashConfirm', { count: candidates.length }))) {
@@ -475,6 +522,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
       const data = (await res.json()) as { createdCount: number; skippedCount: number };
       await handleSync(true);
       await loadFromIndexedDb();
+      setStashSelectedAppIds(new Set());
       setImportSummary(
         t('stash.bulkResult', { created: data.createdCount, skipped: data.skippedCount })
       );
@@ -949,15 +997,11 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                 <button
                   type="button"
                   disabled={stashing || importing}
-                  onClick={() => void handleSendUncheckedNewToStash()}
+                  onClick={handleMarkUncheckedNewForStash}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-amber-200/90 hover:border-amber-500/40 hover:bg-amber-500/10 disabled:opacity-50"
                 >
-                  {stashing ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Archive className="h-3 w-3" />
-                  )}
-                  {t('steamImport.sendToStashBtn')}
+                  <Archive className="h-3 w-3" />
+                  {t('steamImport.markForStashBtn')}
                 </button>
               </div>
 
@@ -1104,6 +1148,25 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
                               )}
                             </div>
                           </div>
+                          {row.bucket === 'new' && !isRowInStash(row.steamGame) && (
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              title={t('steamImport.stashRowTitle')}
+                              className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                                stashSelectedAppIds.has(row.steamGame.appId)
+                                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                                  : 'border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-amber-200'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={stashSelectedAppIds.has(row.steamGame.appId)}
+                                onChange={() => toggleStashRow(row.steamGame.appId)}
+                                className="h-3.5 w-3.5 accent-amber-500"
+                              />
+                              <span className="hidden sm:inline">{t('steamImport.stashRowLabel')}</span>
+                            </label>
+                          )}
                           <label
                             onClick={(e) => e.stopPropagation()}
                             title={t('steamImport.addToBacklog')}
@@ -1274,9 +1337,14 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
           <div className="text-xs text-slate-400">
             {importProgress && importing
               ? t('steamImport.progress', importProgress)
-              : t('steamImport.selectedCount', { count: selectedAppIds.size })}
+              : stashSelectedAppIds.size > 0
+                ? `${t('steamImport.selectedCount', { count: selectedAppIds.size })} · ${t(
+                    'steamImport.stashSelectedCount',
+                    { count: stashSelectedAppIds.size }
+                  )}`
+                : t('steamImport.selectedCount', { count: selectedAppIds.size })}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -1285,19 +1353,34 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
               {t('options.close')}
             </button>
             {steamGames && (
-              <button
-                type="button"
-                disabled={importing || selectedAppIds.size === 0}
-                onClick={() => void handleImportSelected()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                {importing ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Check className="h-3.5 w-3.5" />
-                )}
-                {t('steamImport.importBtn', { count: selectedAppIds.size })}
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={stashing || importing || stashSelectedAppIds.size === 0}
+                  onClick={() => void handleMoveSelectedToStash()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                >
+                  {stashing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Archive className="h-3.5 w-3.5" />
+                  )}
+                  {t('steamImport.moveSelectedToStashBtn', { count: stashSelectedAppIds.size })}
+                </button>
+                <button
+                  type="button"
+                  disabled={importing || stashing || selectedAppIds.size === 0}
+                  onClick={() => void handleImportSelected()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {importing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                  {t('steamImport.importBtn', { count: selectedAppIds.size })}
+                </button>
+              </>
             )}
           </div>
         </div>

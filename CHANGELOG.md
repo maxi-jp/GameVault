@@ -4,6 +4,13 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.2] - 2026-12-28
+
+### Changed
+- Replaced the one-shot **Send unchecked new to Stash** action in `SteamImportModal` with per-row **Stash** (`Archivo`) checkboxes on `new` games not already in the Digital Stash, mutually exclusive with main catalog selection.
+- Replaced the top button with **Mark unmarked for Stash** (`Marcar no seleccionados para Archivo`) to auto-check all `new` games not selected for the main catalog.
+- Added **Move selected to Stash (N)** (`Mover seleccionados al Archivo (N)`) in the modal footer alongside **Import selected (N)**, showing both selection counts when Stash rows are checked.
+
 ## [1.16.1] - 2026-12-27
 
 ### Fixed
