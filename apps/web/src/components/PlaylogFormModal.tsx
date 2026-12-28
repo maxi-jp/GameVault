@@ -76,7 +76,7 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
       setStatus(initialStatus);
       setAddedDate(editingPlaylog.addedDate ?? '');
       setStartedDate(initialStatus === 'to_play' ? '' : (editingPlaylog.startedDate ?? ''));
-      setFinishedDate(editingPlaylog.finishedDate ?? '');
+      setFinishedDate(initialStatus === 'to_play' ? '' : (editingPlaylog.finishedDate ?? ''));
       setHoursPlayed(
         editingPlaylog.hoursPlayed !== null && editingPlaylog.hoursPlayed !== undefined
           ? String(editingPlaylog.hoursPlayed)
@@ -157,7 +157,7 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
         status,
         addedDate: addedDate || null,
         startedDate: status === 'to_play' ? null : startedDate || null,
-        finishedDate: finishedDate || null,
+        finishedDate: status === 'to_play' ? null : finishedDate || null,
         hoursPlayed: hoursPlayed !== '' ? Number(hoursPlayed) : null,
         score: score !== '' ? Number(score) : null,
         comments: comments.trim() || null,
@@ -320,6 +320,7 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
                 setStatus(nextStatus);
                 if (nextStatus === 'to_play') {
                   setStartedDate('');
+                  setFinishedDate('');
                 } else if (nextStatus === 'playing' && !startedDate) {
                   setStartedDate(new Date().toISOString().slice(0, 10));
                 }
@@ -395,8 +396,9 @@ export const PlaylogFormModal: React.FC<PlaylogFormModalProps> = ({
               <input
                 type="date"
                 value={finishedDate}
+                disabled={status === 'to_play'}
                 onChange={(e) => setFinishedDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white disabled:cursor-not-allowed disabled:opacity-45"
               />
             </div>
           </div>

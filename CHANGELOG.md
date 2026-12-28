@@ -4,6 +4,11 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.3] - 2026-12-28
+
+### Fixed
+- Disabled and cleared **Finished On** (`finishedDate`) in `PlaylogFormModal` when status is `to_play`, matching the existing `startedDate` rule.
+
 ## [1.16.2] - 2026-12-28
 
 ### Changed
