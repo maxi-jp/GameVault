@@ -35,6 +35,7 @@ import {
 } from '../context/AppDataContext.js';
 import { SearchInput } from '../components/SearchInput.js';
 import { GameCoverThumbnail } from '../components/GameCoverThumbnail.js';
+import { StoreLogo, hasStoreLogo } from '../components/StoreLogo.js';
 import { getGenreIcon } from '../utils/genreIcons.js';
 
 interface StoreTabProps {
@@ -1061,6 +1062,11 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                           )}
                           {copy.ownershipType && copy.ownershipType !== 'physical' && (
                             <span
+                              title={
+                                copy.store?.name
+                                  ? `${t(`fields.ownershipTypes.${copy.ownershipType}`)} | ${copy.store.name}`
+                                  : t(`fields.ownershipTypes.${copy.ownershipType}`)
+                              }
                               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                                 copy.ownershipType === 'subscription'
                                   ? 'bg-sky-500/20 text-sky-300'
@@ -1070,8 +1076,17 @@ export const StoreTab: React.FC<StoreTabProps> = ({ externalQuery }) => {
                               {copy.ownershipType === 'digital' && (
                                 <Cloud className="h-3 w-3 shrink-0" />
                               )}
-                              {t(`fields.ownershipTypes.${copy.ownershipType}`)}
-                              {copy.store?.name ? ` | ${copy.store.name}` : ''}
+                              <span>{t(`fields.ownershipTypes.${copy.ownershipType}`)}</span>
+                              {copy.store?.name && (
+                                <>
+                                  <span className="opacity-60">|</span>
+                                  {hasStoreLogo(copy.store.name) ? (
+                                    <StoreLogo storeName={copy.store.name} className="h-3.5 w-3.5 shrink-0" />
+                                  ) : (
+                                    <span>{copy.store.name}</span>
+                                  )}
+                                </>
+                              )}
                             </span>
                           )}
                         </div>

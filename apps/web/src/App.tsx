@@ -22,6 +22,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { APP_VERSION } from '@videogames-db/shared';
 import { AppDataProvider, useAppData } from './context/AppDataContext.js';
 import { useHashRoute, type ActiveTab } from './hooks/useHashRoute.js';
 import { CollectionItemFormModal } from './components/CollectionItemFormModal.js';
@@ -322,12 +323,19 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white">{t('appTitle')}</h1>
+                <h1 className="text-lg font-bold leading-tight tracking-tight text-white">
+                  {t('appTitle')}
+                </h1>
                 <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[11px] font-semibold text-indigo-300">
                   {t('headerStats', { games: catalogGames.length, copies: gameEntries.length })}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 hidden sm:block">{t('appSubtitle')}</p>
+              <div className="flex items-center gap-2">
+                <p className="hidden text-xs text-slate-400 sm:block">{t('appSubtitle')}</p>
+                <span className="rounded-full border border-slate-700/70 bg-slate-900/80 px-1.5 py-0.2 font-mono text-[9px] font-medium text-slate-400">
+                  v{APP_VERSION}
+                </span>
+              </div>
             </div>
           </div>
 

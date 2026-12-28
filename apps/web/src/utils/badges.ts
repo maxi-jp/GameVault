@@ -271,6 +271,20 @@ const PLATFORM_STYLE_BY_ABBR: Record<string, BadgeVisualStyle> = {
     border: '#FB7185',
     dot: '#FDA4AF',
   },
+  ANDROID: {
+    // Android Official Green
+    bg: '#166534',
+    text: '#ECFDF5',
+    border: '#3DDC84',
+    dot: '#3DDC84',
+  },
+  AND: {
+    // Android Official Green
+    bg: '#166534',
+    text: '#ECFDF5',
+    border: '#3DDC84',
+    dot: '#3DDC84',
+  },
   MULTI: {
     bg: '#312E81',
     text: '#E0E7FF',

@@ -4,6 +4,14 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.5] - 2026-12-28
+
+### Added
+- Added **Android** platform SVG logo (`h-[10px]`, keys `ANDROID` / `AND`) in `PlatformLogo.tsx` and official Android green badge colors in `badges.ts`.
+- Added `StoreLogo.tsx` with monochrome `currentColor` logos for **Steam**, **GOG**, **Epic Games Store** (`evenodd` knockout cutout), **Nintendo eShop**, **PlayStation Store** (`PSN`), and **Xbox Store** (`MS Store` / `Microsoft Store`).
+- Rendered store logos next to the **Digital** / **Subscription** ownership label with a `|` separator (`[Cloud] Digital | [StoreLogo]`) in `StoreTab.tsx`, falling back to store name text for other stores.
+- Added a compact `v{APP_VERSION}` badge under the **GameVault** header in `App.tsx` (visible on mobile and desktop).
+
 ## [1.16.4] - 2026-12-28
 
 ### Changed
