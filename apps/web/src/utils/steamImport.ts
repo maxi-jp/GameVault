@@ -479,13 +479,23 @@ export function matchSteamLibrary(opts: {
 
     const existingEntries = matchedCatalogGame ? entriesByGameId.get(matchedCatalogGame.id) ?? [] : [];
     const existingSteamEntry =
-      existingEntries.find(
-        (e) =>
-          (steamStoreId && e.storeId === steamStoreId) ||
-          (pcPlatformId &&
+      existingEntries.find((e) => {
+        if (steamStoreId) {
+          if (e.storeId === steamStoreId) return true;
+          // Only match a PC digital copy with NO store set; never treat Epic/GOG/etc. as Steam
+          return (
+            !e.storeId &&
+            Boolean(pcPlatformId) &&
             e.platformId === pcPlatformId &&
-            (e.ownershipType === 'digital' || e.ownershipType === 'subscription'))
-      ) ?? null;
+            (e.ownershipType === 'digital' || e.ownershipType === 'subscription')
+          );
+        }
+        return (
+          Boolean(pcPlatformId) &&
+          e.platformId === pcPlatformId &&
+          (e.ownershipType === 'digital' || e.ownershipType === 'subscription')
+        );
+      }) ?? null;
 
     const existingPlaylog = matchedCatalogGame
       ? playlogByGameId.get(matchedCatalogGame.id) ?? null

@@ -4,6 +4,11 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.9] - 2026-12-29
+
+### Fixed
+- Fixed `existingSteamEntry` matching in `matchSteamLibrary` (`steamImport.ts`) so PC digital copies from other stores (e.g. Epic Games Store, GOG, Prime Gaming) are no longer treated as an existing Steam copy when `steamStoreId` is known; only copies with `storeId === steamStoreId` or a store-less PC digital copy match.
+
 ## [1.16.8] - 2026-12-29
 
 ### Fixed
