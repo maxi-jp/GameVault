@@ -5,6 +5,7 @@ import { PaginationBar } from '../../components/PaginationBar.js';
 import { BarcodeEditModal, type BarcodeRecord } from '../../components/BarcodeEditModal.js';
 import { useAppData } from '../../context/AppDataContext.js';
 import { offlineDb, queueOrExecuteMutation } from '../../db/offline-db.js';
+import { getGenreIcon } from '../../utils/genreIcons.js';
 import type { CatalogSubTab } from '../CatalogTab.js';
 
 interface CatalogEntityTablesProps {
@@ -752,25 +753,33 @@ export const CatalogEntityTables: React.FC<CatalogEntityTablesProps> = ({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-800/60">
-          {genreList.map((g) => (
-            <tr key={g.id} className="hover:bg-slate-800/40">
-              <td className="px-4 py-2.5 font-mono text-indigo-300">{g.code}</td>
-              <td className="px-4 py-2.5 font-medium text-white">
-                {g.nameEs}
-                {renderDbId(g.id)}
-              </td>
-              <td className="px-4 py-2.5 text-slate-300">{g.nameEn}</td>
-              <td className="px-4 py-2.5 text-right">
-                <button
-                  type="button"
-                  onClick={() => openCatalogEntityModal('genres', g)}
-                  className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                </button>
-              </td>
-            </tr>
-          ))}
+          {genreList.map((g) => {
+            const GenreIcon = getGenreIcon(g.code, g.nameEs, g.nameEn);
+            return (
+              <tr key={g.id} className="hover:bg-slate-800/40">
+                <td className="px-4 py-2.5 font-mono text-indigo-300">
+                  <span className="inline-flex items-center gap-2">
+                    <GenreIcon className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+                    <span>{g.code}</span>
+                  </span>
+                </td>
+                <td className="px-4 py-2.5 font-medium text-white">
+                  {g.nameEs}
+                  {renderDbId(g.id)}
+                </td>
+                <td className="px-4 py-2.5 text-slate-300">{g.nameEn}</td>
+                <td className="px-4 py-2.5 text-right">
+                  <button
+                    type="button"
+                    onClick={() => openCatalogEntityModal('genres', g)}
+                    className="rounded-lg border border-slate-700 p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

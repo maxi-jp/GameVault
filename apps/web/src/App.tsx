@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Search,
   Layers,
-  Sparkles,
+  Database,
   BarChart3,
   Share2,
   Gamepad2,
@@ -116,7 +116,7 @@ const AppShell: React.FC<AppShellProps> = ({ modalProps }) => {
     { id: 'hallOfFame', label: t('nav.hallOfFame'), icon: Crown },
     { id: 'wanted', label: t('nav.wanted'), icon: Bookmark },
     { id: 'stash', label: t('nav.stash'), icon: Archive },
-    { id: 'catalog', label: t('nav.catalog'), icon: Sparkles },
+    { id: 'catalog', label: t('nav.catalog'), icon: Database },
     { id: 'analytics', label: t('nav.analytics'), icon: BarChart3 },
     { id: 'public', label: t('nav.publicProfile'), icon: Share2 },
   ];

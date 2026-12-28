@@ -1,6 +1,23 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Plus, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Barcode,
+  Building2,
+  ChevronDown,
+  Code2,
+  Cpu,
+  Gamepad2,
+  Layers,
+  Library,
+  Nfc,
+  Plus,
+  SlidersHorizontal,
+  Store,
+  Tag,
+} from 'lucide-react';
 import { SearchInput } from '../components/SearchInput.js';
 import { useAppData } from '../context/AppDataContext.js';
 import { hasNegativeRefs, queueOrExecuteMutation } from '../db/offline-db.js';
@@ -475,29 +492,57 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     setNewCatalogUrl('');
   };
 
-  const allSubTabs: Array<{ id: CatalogSubTab; label: string; count: number }> = [
-    { id: 'games', label: t('catalogTabs.games'), count: catalogGames.length },
-    { id: 'platforms', label: t('catalogTabs.platforms'), count: lookups?.platforms.length ?? 0 },
-    { id: 'stores', label: t('catalogTabs.stores'), count: lookups?.stores.length ?? 0 },
+  const allSubTabs: Array<{
+    id: CatalogSubTab;
+    label: string;
+    count: number;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'games', label: t('catalogTabs.games'), count: catalogGames.length, icon: Gamepad2 },
+    {
+      id: 'platforms',
+      label: t('catalogTabs.platforms'),
+      count: lookups?.platforms.length ?? 0,
+      icon: Cpu,
+    },
+    { id: 'stores', label: t('catalogTabs.stores'), count: lookups?.stores.length ?? 0, icon: Store },
     {
       id: 'nfcTypes',
       label: t('catalogTabs.nfcTypes'),
       count: lookups?.nfcFigureTypes.length ?? 0,
+      icon: Nfc,
     },
     {
       id: 'nfcSeries',
       label: t('catalogTabs.nfcSeries'),
       count: lookups?.nfcFigureSeries.length ?? 0,
+      icon: Layers,
     },
-    { id: 'series', label: t('catalogTabs.series'), count: lookups?.series.length ?? 0 },
-    { id: 'companies', label: t('catalogTabs.companies'), count: lookups?.companies.length ?? 0 },
+    {
+      id: 'series',
+      label: t('catalogTabs.series'),
+      count: lookups?.series.length ?? 0,
+      icon: Library,
+    },
+    {
+      id: 'companies',
+      label: t('catalogTabs.companies'),
+      count: lookups?.companies.length ?? 0,
+      icon: Building2,
+    },
     {
       id: 'developers',
       label: t('catalogTabs.developers'),
       count: lookups?.developers.length ?? 0,
+      icon: Code2,
     },
-    { id: 'genres', label: t('catalogTabs.genres'), count: lookups?.genres.length ?? 0 },
-    { id: 'barcodes', label: t('catalogTabs.barcodes'), count: lookups?.barcodes.length ?? 0 },
+    { id: 'genres', label: t('catalogTabs.genres'), count: lookups?.genres.length ?? 0, icon: Tag },
+    {
+      id: 'barcodes',
+      label: t('catalogTabs.barcodes'),
+      count: lookups?.barcodes.length ?? 0,
+      icon: Barcode,
+    },
   ];
 
   const subTabs = allSubTabs.filter((st) => appOptions.visibleCatalogSubTabs[st.id]);
@@ -512,23 +557,27 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({ initialSubTab, onSubTabC
     <div className="space-y-4">
       {/* Sub-tab Selector Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2">
-        {subTabs.map((st) => (
-          <button
-            key={st.id}
-            type="button"
-            onClick={() => selectSubTab(st.id)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              catalogSubTab === st.id
-                ? 'bg-indigo-600 text-white shadow'
-                : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            <span>{st.label}</span>
-            <span className="rounded-full bg-slate-950/60 px-2 py-0.5 text-[10px]">
-              {st.count}
-            </span>
-          </button>
-        ))}
+        {subTabs.map((st) => {
+          const Icon = st.icon;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => selectSubTab(st.id)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                catalogSubTab === st.id
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{st.label}</span>
+              <span className="rounded-full bg-slate-950/60 px-2 py-0.5 text-[10px]">
+                {st.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filter & Action Toolbar */}

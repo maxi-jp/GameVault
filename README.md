@@ -245,7 +245,7 @@ GameVault includes a selective **Steam Library Import** wizard (`Options → Imp
 
 ---
 
-## Digital Stash (`Archivo Digital`)
+## Digital Stash (`Trastero`)
 
 Keep hundreds of freebies or low-priority digital titles (Steam, Epic Games Store, GOG, Prime Gaming, itch.io) **outside** your main catalog, stats, cover cache, and Missing Data lists using the **Digital Stash** view (`#/stash`, toggleable in **Options → Visible Views**).
 

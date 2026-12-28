@@ -4,6 +4,18 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.4] - 2026-12-28
+
+### Changed
+- Renamed the Spanish label for **Digital Stash** from **Archivo Digital** to **Trastero** in `apps/web/src/i18n/index.ts` and `README.md`.
+- Changed the **DB** navigation tab icon from `Sparkles` to `Database` in `App.tsx`.
+- Added Lucide icons to all 10 DB sub-tab buttons in `CatalogTab.tsx` (`Gamepad2`, `Cpu`, `Store`, `Nfc`, `Layers`, `Library`, `Building2`, `Code2`, `Tag`, `Barcode`).
+- Added live genre icons on the left of each row in **DB → Genres** (`CatalogEntityTables.tsx`).
+- Expanded and reordered `genreIcons.ts` with 36+ custom genre icons (ordered most-specific first so `survival horror` keeps `Skull` while `supervivencia` uses `TentTree`, `gestión deportiva` uses `Cap`, `cinematic platform` / `plataformas con puzzles` / `platform-adventure` / `action platformer` keep `Footprints`, and `Trivia`/`Vehicular combat` fall back to `CircleQuestionMark`/`CarFront`).
+
+### Fixed
+- Added word-boundary regex matching for short 1–3 letter acronyms in `genreIcons.ts` so `rts` no longer matches inside `Sports` (fixing `Deportivo` icon to `Football`).
+
 ## [1.16.3] - 2026-12-28
 
 ### Fixed
