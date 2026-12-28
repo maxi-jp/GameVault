@@ -4,6 +4,11 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.8] - 2026-12-29
+
+### Fixed
+- Restored `cursor: pointer` on enabled `<button>`, `[role="button"]`, and `<select>` elements via `@layer base` in `apps/web/src/index.css` (Tailwind CSS v4 Preflight defaults buttons to `cursor: default`).
+
 ## [1.16.7] - 2026-12-29
 
 ### Fixed
