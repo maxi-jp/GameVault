@@ -4,6 +4,14 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.6] - 2026-12-28
+
+### Added
+- Added a **Default game filter (physical / digital)** selector under **Options → General** (`AppOptions.defaultOwnershipFilter`) that persists in `localStorage` and updates the active ownership filter immediately.
+
+### Changed
+- Replaced the generic `Gamepad2` icon on the **Import from Steam** button in **Options** (`OptionsModal.tsx`) with `<StoreLogo storeName="Steam" />`.
+
 ## [1.16.5] - 2026-12-28
 
 ### Added

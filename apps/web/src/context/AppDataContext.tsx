@@ -74,6 +74,7 @@ export interface AppOptions {
   defaultStoreId: number | null;
   defaultMarketId: number | null;
   defaultOwnershipType: OwnershipType;
+  defaultOwnershipFilter: OwnershipFilter;
   dateFormat: DateFormatOption;
 }
 
@@ -120,6 +121,7 @@ export const DEFAULT_APP_OPTIONS: AppOptions = {
   defaultStoreId: null,
   defaultMarketId: null,
   defaultOwnershipType: 'physical',
+  defaultOwnershipFilter: 'physical',
   dateFormat: 'auto',
 };
 
@@ -357,7 +359,9 @@ export const AppDataProvider: React.FC<AppDataProviderProps> = ({ children }) =>
 
   const [hidePrices, setHidePrices] = useState(() => loadAppOptions().hidePricesByDefault);
   const [includeFamily, setIncludeFamily] = useState(true);
-  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('physical');
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>(
+    () => loadAppOptions().defaultOwnershipFilter
+  );
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);

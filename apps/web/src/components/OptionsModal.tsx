@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud, AlertTriangle, Gamepad2 } from 'lucide-react';
+import { X, Settings, RefreshCw, RotateCcw, Download, Upload, Image, Trash2, Loader2, ChevronDown, Cloud, AlertTriangle } from 'lucide-react';
 import {
   APP_VERSION,
   COLLECTION_CATEGORIES,
@@ -8,7 +8,11 @@ import {
   type OwnershipType,
   type ResolveCoversBatchResponse,
 } from '@videogames-db/shared';
-import { useAppData, type DateFormatOption } from '../context/AppDataContext.js';
+import {
+  useAppData,
+  type DateFormatOption,
+  type OwnershipFilter,
+} from '../context/AppDataContext.js';
 import type { ActiveTab } from '../hooks/useHashRoute.js';
 import {
   exportFullJsonBackup,
@@ -26,6 +30,7 @@ import {
   type DriveBackupFile,
 } from '../utils/google-drive.js';
 import { SteamImportModal } from './SteamImportModal.js';
+import { StoreLogo } from './StoreLogo.js';
 
 interface OptionsModalProps {
   isOpen: boolean;
@@ -52,6 +57,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
     updateAppOptions,
     resetAppOptions,
     setHidePrices,
+    setOwnershipFilter,
   } = useAppData();
 
   const [coverTaskBusy, setCoverTaskBusy] = useState(false);
@@ -470,6 +476,29 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                     ))}
                 </select>
               </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-slate-400">
+                  {t('options.defaultOwnershipFilter')}
+                </label>
+                <select
+                  value={appOptions.defaultOwnershipFilter}
+                  onChange={(e) => {
+                    const next = e.target.value as OwnershipFilter;
+                    updateAppOptions({ defaultOwnershipFilter: next });
+                    setOwnershipFilter(next);
+                  }}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  {(['physical', 'owned', 'all', 'digital_and_sub', 'digital'] as const).map(
+                    (opt) => (
+                      <option key={opt} value={opt}>
+                        {t(`toggles.ownershipFilter.${opt}`)}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
             </div>
           </section>
 
@@ -829,6 +858,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 onClick={() => {
                   resetAppOptions();
                   setHidePrices(false);
+                  setOwnershipFilter('physical');
                 }}
                 className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
               >
@@ -840,7 +870,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({ isOpen, onClose }) =
                 onClick={() => setSteamImportOpen(true)}
                 className="flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25"
               >
-                <Gamepad2 className="h-3.5 w-3.5" />
+                <StoreLogo storeName="Steam" className="h-3.5 w-3.5 shrink-0" />
                 {t('steamImport.openBtn')}
               </button>
               <button
