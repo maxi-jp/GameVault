@@ -4,6 +4,11 @@ All notable changes to **GameVault** (`videogames_db`) are documented in this fi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.16.10] - 2026-12-29
+
+### Changed
+- Replaced the generic `Gamepad2` icon in the `SteamImportModal` header with `<StoreLogo storeName="Steam" />`.
+
 ## [1.16.9] - 2026-12-29
 
 ### Fixed

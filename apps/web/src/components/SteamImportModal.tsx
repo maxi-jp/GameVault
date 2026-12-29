@@ -6,7 +6,6 @@ import {
   CheckSquare,
   ChevronDown,
   Clock,
-  Gamepad2,
   Link2,
   Loader2,
   RefreshCw,
@@ -17,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppData } from '../context/AppDataContext.js';
+import { StoreLogo } from './StoreLogo.js';
 import {
   matchSteamLibrary,
   normalizeSteamTitle,
@@ -742,7 +742,7 @@ export const SteamImportModal: React.FC<SteamImportModalProps> = ({ isOpen, onCl
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <Gamepad2 className="h-5 w-5 text-indigo-400" />
+            <StoreLogo storeName="Steam" className="h-5 w-5 shrink-0 text-indigo-400" />
             <h3 className="text-base font-bold text-white">{t('steamImport.title')}</h3>
           </div>
           <button
